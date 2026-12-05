@@ -120,11 +120,11 @@ export const routeConfig = [
   },
   {
     path: '/yard/reefer',
-    allowedRoles: [ROLES.YARD_OPERATOR, ROLES.DISPATCHER, ROLES.ADMINISTRATOR],
+    allowedRoles: [ROLES.YARD_OPERATOR, ROLES.ADMINISTRATOR],
   },
   {
     path: '/reefer',
-    allowedRoles: [ROLES.YARD_OPERATOR, ROLES.DISPATCHER, ROLES.ADMINISTRATOR],
+    allowedRoles: [ROLES.YARD_OPERATOR, ROLES.ADMINISTRATOR],
   },
   {
     path: '/dispatcher/gate-bookings',

@@ -693,8 +693,12 @@ export default function BookingManagement() {
         if (statusFilter === 'All' && isReady(a) !== isReady(b)) return isReady(a) ? -1 : 1
         const timeA = Date.parse(a.appointmentStart || a.createdAt || '')
         const timeB = Date.parse(b.appointmentStart || b.createdAt || '')
-        return (Number.isFinite(timeA) ? timeA : Number.MAX_SAFE_INTEGER)
-          - (Number.isFinite(timeB) ? timeB : Number.MAX_SAFE_INTEGER)
+        const diff = (Number.isFinite(timeB) ? timeB : -Infinity)
+          - (Number.isFinite(timeA) ? timeA : -Infinity)
+        if (diff !== 0) return diff
+        const createdA = Date.parse(a.createdAt || '')
+        const createdB = Date.parse(b.createdAt || '')
+        return (Number.isFinite(createdB) ? createdB : 0) - (Number.isFinite(createdA) ? createdA : 0)
       })
       setBookings(selected)
       setTotalCount(selected.length)

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import gateService from '../../services/gateService'
+import apiClient from '../../services/apiClient'
 
 export default function GateCameras() {
   const [currentTime, setCurrentTime] = useState('')
@@ -44,9 +45,39 @@ export default function GateCameras() {
     })
   }, [])
 
+  const refreshGateStats = useCallback(async () => {
+    try {
+      const res = await apiClient.get('/gate-overview', { timeout: 10000 })
+      const data = res.data?.data
+      if (!data) return
+      const recent = Array.isArray(data.recent) ? data.recent : []
+      const lastIn = recent.find((r) => r.gateType === 'gate_in')
+      const lastOut = recent.find((r) => r.gateType === 'gate_out')
+      const fmtTime = (ts) => ts ? new Date(ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
+
+      setCameras((prev) => prev.map((cam) => {
+        const isIn = cam.lane === 'IN'
+        const last = isIn ? lastIn : lastOut
+        return {
+          ...cam,
+          vehiclesProcessed: isIn ? Number(data.today?.gateIn || 0) : Number(data.today?.gateOut || 0),
+          lastPlate: last?.plate || '—',
+          lastContainer: last?.container || null,
+          lastTime: fmtTime(last?.checkedAt),
+        }
+      }))
+    } catch (_) { /* ignore */ }
+  }, [])
+
+  useEffect(() => {
+    refreshGateStats()
+    const statsPoll = setInterval(refreshGateStats, 10000)
+    return () => clearInterval(statsPoll)
+  }, [refreshGateStats])
+
   useEffect(() => {
     refreshCameraStatus()
-    const poll = setInterval(refreshCameraStatus, 2000)
+    const poll = setInterval(refreshCameraStatus, 4000)
     return () => clearInterval(poll)
   }, [refreshCameraStatus])
 

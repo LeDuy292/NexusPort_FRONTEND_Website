@@ -98,9 +98,11 @@ export default function DriverAppointments({ onSelectQR }) {
               gate: o.gateInCode || 'Cổng A',
               driverName: o.driverName || 'Tài xế',
               qrData: `NEXUSPORT_DRIVER_${o.orderCode || o.tripCode || o.bookingCode || o.id}`,
+              sortTs: Date.parse(o.appointmentStart || o.createdAt || '') || 0,
               tabGroup,
             }
           })
+          mapped.sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0))
           setAppointments(mapped)
         }
       })
