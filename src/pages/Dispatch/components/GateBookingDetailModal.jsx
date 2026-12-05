@@ -302,15 +302,8 @@ export default function GateBookingDetailModal({
                     </div>
                   )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onOpenEportSync}
-                    className="epc-button secondary !min-h-[32px] !py-1 !px-3 !text-[11px]"
-                  >
-                    Đối chiếu 2 bên
-                  </button>
-                  {eportComparison?.order && (
+                {eportComparison?.order && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onOpenEportOrder?.(eportComparison.order.id)}
@@ -318,8 +311,8 @@ export default function GateBookingDetailModal({
                     >
                       Xem đơn ePort
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </section>
 

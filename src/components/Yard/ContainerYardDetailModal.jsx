@@ -73,18 +73,18 @@ export default function ContainerYardDetailModal({
   );
 
   const statusLabel = isInYard
-    ? '🟢 ĐÃ DỠ TÀU & LƯU BÃI (IN YARD)'
+    ? 'ĐÃ DỠ TÀU & LƯU BÃI'
     : isReserved
-    ? '🟡 ĐÃ GIỮ CHỖ TRƯỚC (BOOKING)'
+    ? 'ĐÃ GIỮ CHỖ TRƯỚC'
     : isDischarge
-    ? '🟢 ĐÃ DỠ TÀU & LƯU BÃI (IN YARD)'
-    : '🟢 ĐANG LƯU BÃI (OCCUPIED)';
+    ? 'ĐÃ DỠ TÀU & LƯU BÃI'
+    : 'ĐANG LƯU BÃI';
 
   const gateStatusLabel = isReserved
-    ? 'CHỜ CHECK-IN CỔNG'
+    ? 'Chờ Check-in Cổng'
     : isDischarge
-    ? 'DỠ TÀU VỀ BÃI (HOÀN TẤT)'
-    : 'ĐÃ GATE-IN & HẠ BÃI';
+    ? 'Dỡ tàu về bãi (Hoàn tất)'
+    : 'Đã Gate-In & Hạ bãi';
 
   const booking = containerData.bookingDetails || {}
 
@@ -153,312 +153,299 @@ export default function ContainerYardDetailModal({
       aria-modal="true"
     >
       <div
-        className={`bg-white rounded-3xl shadow-2xl border border-chalk flex flex-col overflow-hidden transition-all duration-200 ${
+        className={`bg-white shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-200 ${
           isFullscreen
-            ? 'w-full h-full max-w-none max-h-none rounded-none p-5 sm:p-7'
-            : 'w-full max-w-6xl max-h-[94vh] p-5 sm:p-7'
+            ? 'w-full h-full max-w-none max-h-none rounded-none'
+            : 'w-full max-w-5xl max-h-[92vh] rounded-2xl'
         }`}
       >
         {/* Header Modal */}
-        <div className="flex justify-between items-start border-b border-chalk pb-4">
-          <div className="flex items-center gap-3.5">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex justify-between items-center gap-3 shrink-0 bg-white">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs ${
-                isReserved ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+                isReserved
+                  ? 'bg-amber-50 text-amber-600 border-amber-200/80'
+                  : 'bg-emerald-50 text-emerald-600 border-emerald-200/80'
               }`}
             >
-              <span className="material-symbols-outlined text-2xl">
+              <span className="material-symbols-outlined text-[22px]">
                 {isReserved ? 'bookmark' : 'inventory_2'}
               </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-heading text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight leading-none">
+                  {containerNo}
+                </h3>
                 <span
-                  className={`text-[10px] font-extrabold uppercase font-mono px-2 py-0.5 rounded-md ${
+                  className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
                     isReserved
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   }`}
                 >
+                  <span className={`w-1.5 h-1.5 rounded-full ${isReserved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                   {statusLabel}
                 </span>
-                <span className="text-[11px] font-black font-mono text-signal-orange bg-orange-50 border border-orange-200 px-2 py-0.5 rounded">
-                  {size}FT {is40 ? 'HC (High Cube)' : 'GP (Tiêu chuẩn)'}
-                </span>
-                <span className="text-[11px] font-bold font-mono text-slate bg-fog border border-chalk px-2 py-0.5 rounded">
-                  {shippingLine.split('(')[0].trim()}
+                <span className="text-[11px] font-bold font-mono text-orange-700 bg-orange-50 border border-orange-200/80 px-2 py-0.5 rounded-md">
+                  {size}FT {is40 ? 'HC' : 'GP'}
                 </span>
               </div>
-              <h3 className="font-heading text-2xl sm:text-3xl font-black text-carbon font-mono mt-0.5 flex items-center gap-2">
-                {containerNo}
-                <span className="text-xs font-mono font-bold text-slate/70 px-2 py-0.5 rounded bg-slate-100">
-                  SLOT: {slotCode}
-                </span>
-              </h3>
+              <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-mono font-semibold text-slate-700">Slot {slotCode}</span>
+                <span className="text-slate-300">•</span>
+                <span className="truncate">{shippingLine.split('(')[0].trim()}</span>
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Nút Toggle Fullscreen */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="w-9 h-9 rounded-full bg-fog border border-chalk flex items-center justify-center text-slate hover:text-carbon hover:bg-chalk transition"
-              title={isFullscreen ? 'Thu nhỏ cửa sổ' : 'Phóng to toàn màn hình (Full Screen)'}
+              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition cursor-pointer"
+              title={isFullscreen ? 'Thu nhỏ cửa sổ' : 'Phóng to toàn màn hình'}
             >
-              <span className="material-symbols-outlined text-base">
+              <span className="material-symbols-outlined text-[18px]">
                 {isFullscreen ? 'fullscreen_exit' : 'fullscreen'}
               </span>
             </button>
-
-            {/* Nút Đóng */}
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-fog border border-chalk flex items-center justify-center text-slate hover:text-carbon hover:bg-chalk transition"
+              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
               title="Đóng chi tiết"
             >
-              <span className="material-symbols-outlined text-base">close</span>
+              <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           </div>
         </div>
 
-        {/* Tab Navigation Controls */}
-        <div className="flex items-center gap-2 overflow-x-auto py-2.5 border-b border-chalk text-xs font-bold select-none">
+        {/* Tab Navigation Controls (không có thanh cuộn dọc lỗi) */}
+        <div className="px-5 sm:px-6 py-2.5 border-b border-slate-200/80 bg-slate-50/70 flex flex-wrap items-center gap-2 text-xs font-semibold select-none shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
-            className={`px-4 py-2 rounded-xl transition flex items-center gap-2 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'overview'
-                ? 'bg-carbon text-white shadow-xs'
-                : 'bg-fog text-slate hover:text-carbon hover:bg-chalk'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            <span className="material-symbols-outlined text-base">grid_view</span>
-            <span>Tổng quan & Vị trí Bãi</span>
+            <span className="material-symbols-outlined text-[16px]">grid_view</span>
+            <span>Tổng quan &amp; Vị trí Bãi</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('documents')}
-            className={`px-4 py-2 rounded-xl transition flex items-center gap-2 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'documents'
-                ? 'bg-carbon text-white shadow-xs'
-                : 'bg-fog text-slate hover:text-carbon hover:bg-chalk'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            <span className="material-symbols-outlined text-base">folder_shared</span>
-            <span>Hồ sơ Giấy tờ & Bản Scan</span>
-            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-mono font-black">5/5</span>
+            <span className="material-symbols-outlined text-[16px]">folder_shared</span>
+            <span>Hồ sơ Giấy tờ &amp; Bản Scan</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${
+              activeTab === 'documents' ? 'bg-emerald-500/25 text-emerald-200' : 'bg-emerald-50 text-emerald-700'
+            }`}>5/5</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('inspection')}
-            className={`px-4 py-2 rounded-xl transition flex items-center gap-2 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg transition inline-flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'inspection'
-                ? 'bg-carbon text-white shadow-xs'
-                : 'bg-fog text-slate hover:text-carbon hover:bg-chalk'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            <span className="material-symbols-outlined text-base">photo_camera</span>
-            <span>Ảnh Chụp Thực Tế & OCR</span>
+            <span className="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span>Ảnh Chụp Thực Tế &amp; OCR</span>
           </button>
         </div>
 
         {/* Modal Main Content Area */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 bg-slate-50/40">
           
           {/* TAB 1: TỔNG QUAN CONTAINER & VỊ TRÍ BÃI */}
           {activeTab === 'overview' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Cột trái: Tọa độ & Sơ đồ Vị trí (7 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Cột trái (7 cols): Tọa độ bãi + Thông số kỹ thuật SOLAS VGM */}
               <div className="lg:col-span-7 space-y-4">
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-transparent border border-orange-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black uppercase text-signal-orange font-mono flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-base">location_on</span>
-                      TỌA ĐỘ VỊ TRÍ CHÍNH XÁC TẠI CẢNG TIÊN SA
+                {/* Card 1: Tọa độ vị trí tại bãi */}
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-orange-50/80 via-amber-50/40 to-white border border-orange-200/80 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-orange-700 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px]">location_on</span>
+                      Tọa độ vị trí tại Cảng Tiên Sa
                     </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-carbon bg-white px-2.5 py-1 rounded-lg border border-orange-200">
-                        MÃ SLOT: {slotCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleOpenChangeSlot}
-                        className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
-                        title="Đổi vị trí xếp bãi cho container này (Quy trình 2 phần: Chọn Bay & Chọn Chỗ)"
-                      >
-                        <span className="material-symbols-outlined text-sm">swap_horiz</span>
-                        <span>Đổi bãi</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenChangeSlot}
+                      className="px-3 py-1.5 bg-[#ff682c] hover:bg-[#e5531a] text-white rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
+                      title="Đổi vị trí xếp bãi cho container này"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">swap_horiz</span>
+                      <span>Đổi bãi</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-4 gap-2.5 text-center">
-                    <div className="bg-white p-2.5 rounded-xl border border-orange-100 shadow-xs">
-                      <span className="text-[10px] uppercase font-bold text-slate block">Block</span>
-                      <strong className="text-base font-black text-signal-orange font-mono">{blockCode}</strong>
+                    <div className="bg-white py-2.5 px-2 rounded-xl border border-orange-100 shadow-2xs">
+                      <span className="text-[10px] uppercase font-semibold text-slate-400 block">Block</span>
+                      <strong className="text-base font-black text-[#ff682c] font-mono mt-0.5 block">{blockCode}</strong>
                     </div>
-                    <div className="bg-white p-2.5 rounded-xl border border-orange-100 shadow-xs">
-                      <span className="text-[10px] uppercase font-bold text-slate block">Bay Danh Định</span>
-                      <strong className="text-base font-black text-carbon font-mono">Bay {bay}</strong>
+                    <div className="bg-white py-2.5 px-2 rounded-xl border border-orange-100 shadow-2xs">
+                      <span className="text-[10px] uppercase font-semibold text-slate-400 block">Bay</span>
+                      <strong className="text-base font-black text-slate-900 font-mono mt-0.5 block">Bay {bay}</strong>
                     </div>
-                    <div className="bg-white p-2.5 rounded-xl border border-orange-100 shadow-xs">
-                      <span className="text-[10px] uppercase font-bold text-slate block">Hàng (Row)</span>
-                      <strong className="text-base font-black text-carbon font-mono">Row {row}</strong>
+                    <div className="bg-white py-2.5 px-2 rounded-xl border border-orange-100 shadow-2xs">
+                      <span className="text-[10px] uppercase font-semibold text-slate-400 block">Hàng (Row)</span>
+                      <strong className="text-base font-black text-slate-900 font-mono mt-0.5 block">Row {row}</strong>
                     </div>
-                    <div className="bg-white p-2.5 rounded-xl border border-orange-100 shadow-xs">
-                      <span className="text-[10px] uppercase font-bold text-slate block">Tầng (Tier)</span>
-                      <strong className="text-base font-black text-carbon font-mono">T{tier}</strong>
+                    <div className="bg-white py-2.5 px-2 rounded-xl border border-orange-100 shadow-2xs">
+                      <span className="text-[10px] uppercase font-semibold text-slate-400 block">Tầng (Tier)</span>
+                      <strong className="text-base font-black text-slate-900 font-mono mt-0.5 block">T{tier}</strong>
                     </div>
                   </div>
 
-                  {is40 ? (
-                    <div className="p-2.5 rounded-xl bg-white/80 border border-orange-200 text-xs text-orange-950 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-signal-orange text-base flex-shrink-0">view_column</span>
+                  <div className="px-3 py-2 rounded-xl bg-white/90 border border-orange-200/70 text-[11px] text-slate-700 flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[#ff682c] text-[16px] shrink-0">
+                      {is40 ? 'view_column' : 'square'}
+                    </span>
+                    {is40 ? (
                       <span>
-                        Container 40ft High Cube dài 12m, tự động <strong>chiếm 2 ô bãi 20ft liền kề</strong>: 
-                        <strong className="font-mono text-signal-orange ml-1">Bay {coveredBays[0]} + Bay {coveredBays[1]}</strong>.
+                        Container 40ft High Cube (12m), chiếm 2 ô 20ft liền kề:{' '}
+                        <strong className="font-mono text-orange-700">Bay {coveredBays[0]} + Bay {coveredBays[1]}</strong>.
                       </span>
-                    </div>
-                  ) : (
-                    <div className="p-2.5 rounded-xl bg-white/80 border border-orange-200 text-xs text-orange-950 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-signal-orange text-base flex-shrink-0">square</span>
-                      <span>Container 20ft tiêu chuẩn chiếm 1 ô bãi đơn lẻ tại Bay {bay}.</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Bảng thông số kỹ thuật Container */}
-                <div className="border border-chalk rounded-2xl p-4 bg-white space-y-3">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate font-mono">
-                    THÔNG SỐ KỸ THUẬT & TẢI TRỌNG (SOLAS VGM)
-                  </h4>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                    <div className="p-2.5 rounded-xl bg-fog border border-chalk">
-                      <span className="text-[10px] text-slate block font-semibold">Quy cách vỏ:</span>
-                      <strong className="text-carbon font-mono font-extrabold">{size}FT HC (High Cube)</strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-fog border border-chalk">
-                      <span className="text-[10px] text-slate block font-semibold">Tự trọng (Tare):</span>
-                      <strong className="text-carbon font-mono font-extrabold">{tareWeight}</strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-fog border border-chalk">
-                      <span className="text-[10px] text-slate block font-semibold">Trọng lượng hàng (Payload):</span>
-                      <strong className="text-carbon font-mono font-extrabold">{payloadWeight}</strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-fog border border-chalk">
-                      <span className="text-[10px] text-slate block font-semibold">Tổng trọng VGM:</span>
-                      <strong className="text-emerald-700 font-mono font-black">{totalVGM}</strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-fog border border-chalk">
-                      <span className="text-[10px] text-slate block font-semibold">Tải trọng Max Gross:</span>
-                      <strong className="text-carbon font-mono font-extrabold">{maxGross}</strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-fog border border-chalk">
-                      <span className="text-[10px] text-slate block font-semibold">Số Chì (Seal):</span>
-                      <strong className="text-signal-orange font-mono font-extrabold">{containerData.sealNumber || (contPrefix.startsWith('NXP') ? 'EMC-98231-SEAL' : `${contPrefix}-77218-SEAL`)}</strong>
-                    </div>
+                    ) : (
+                      <span>Container 20ft tiêu chuẩn, chiếm 1 ô bãi đơn lẻ tại <strong className="font-mono text-orange-700">Bay {bay}</strong>.</span>
+                    )}
                   </div>
                 </div>
 
-                {/* Quy hoạch bãi theo Mục 4.5.1 */}
-                <div className="border border-chalk rounded-2xl p-4 bg-white space-y-2.5 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate font-mono flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-sm text-signal-orange">rule</span>
-                      QUY HOẠCH CHẤT XẾP BÃI (MỤC 4.5.1 TOS)
+                {/* Card 2: Thông số kỹ thuật & Tải trọng (SOLAS VGM) */}
+                <div className="border border-slate-200/90 rounded-2xl p-4 bg-white space-y-3 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-slate-400">scale</span>
+                      Thông số kỹ thuật &amp; Tải trọng (SOLAS VGM)
                     </h4>
-                    <span className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded border ${weightBadgeColor}`}>
+                    <span className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded-md border ${weightBadgeColor}`}>
                       {weightClass}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] text-slate block font-semibold">Phân loại hàng:</span>
-                      <strong className="text-carbon font-mono">{containerData.cargoType || 'FCL (Nguyên cont)'}</strong>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Quy cách vỏ</span>
+                      <strong className="text-slate-900 font-mono font-bold mt-0.5 block">{size}FT {is40 ? 'HC (High Cube)' : 'GP (Tiêu chuẩn)'}</strong>
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] text-slate block font-semibold">Nguyên tắc trọng lượng:</span>
-                      <strong className="text-carbon">{tier <= 2 ? 'Nặng ở dưới (Tầng 1-2)' : 'Nhẹ ở trên (Tầng 3+)'}</strong>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Tự trọng (Tare)</span>
+                      <strong className="text-slate-900 font-mono font-bold mt-0.5 block">{tareWeight}</strong>
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] text-slate block font-semibold">Gom nhóm:</span>
-                      <strong className="text-carbon font-mono">{containerData.blNumber ? `Lô B/L: ${containerData.blNumber}` : isDischarge ? 'Gom theo Vận đơn' : 'Gom theo Hãng tàu'}</strong>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Trọng lượng hàng</span>
+                      <strong className="text-slate-900 font-mono font-bold mt-0.5 block">{payloadWeight}</strong>
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                      <span className="text-[10px] text-slate block font-semibold">Khu vực chuyên trách:</span>
-                      <strong className="text-carbon">{size === 40 ? 'Bay chẵn (40ft/45ft)' : 'Bay lẻ (20ft)'}</strong>
+                    <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
+                      <span className="text-[10px] text-emerald-700 block font-medium">Tổng trọng VGM</span>
+                      <strong className="text-emerald-800 font-mono font-black mt-0.5 block">{totalVGM}</strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Tải trọng Max Gross</span>
+                      <strong className="text-slate-900 font-mono font-bold mt-0.5 block">{maxGross}</strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-orange-50/50 border border-orange-200/70">
+                      <span className="text-[10px] text-orange-700 block font-medium">Số Chì (Seal)</span>
+                      <strong className="text-orange-700 font-mono font-bold mt-0.5 block truncate" title={containerData.sealNumber || ''}>
+                        {containerData.sealNumber || (contPrefix.startsWith('NXP') ? 'EMC-98231-SEAL' : `${contPrefix}-77218-SEAL`)}
+                      </strong>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Cột phải: Trạng thái & Tác nghiệp Cổng (5 cols) */}
+              {/* Cột phải (5 cols): Điều độ Cổng & Phương tiện + Quy hoạch chất xếp bãi */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="border border-chalk rounded-2xl p-4 bg-[#fafbfc] space-y-3">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate font-mono block">
-                    ĐIỀU ĐỘ GATE & PHƯƠNG TIỆN TIẾP NHẬN
-                  </span>
-
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between py-1.5 border-b border-chalk">
-                      <span className="text-slate">{containerData.blNumber || isDischarge ? 'Mã Vận Đơn (B/L):' : 'Mã Booking:'}</span>
-                      <strong className="font-mono text-carbon">{containerData.blNumber || bookingCode}</strong>
-                    </div>
-                    {(containerData.vesselName || isDischarge) && (
-                      <div className="flex justify-between py-1.5 border-b border-chalk">
-                        <span className="text-slate">Tàu Dỡ Hàng:</span>
-                        <strong className="text-carbon font-semibold">{containerData.vesselName || 'EVER GLORY'} ({containerData.voyageNumber || 'EG-2605W'})</strong>
-                      </div>
-                    )}
-                    <div className="flex justify-between py-1.5 border-b border-chalk">
-                      <span className="text-slate">Hãng tàu quản lý:</span>
-                      <strong className="text-carbon truncate max-w-[180px]">{shippingLine}</strong>
-                    </div>
-                    <div className="flex justify-between py-1.5 border-b border-chalk">
-                      <span className="text-slate">Đơn vị vận tải:</span>
-                      <strong className="text-carbon truncate max-w-[180px]">{company}</strong>
-                    </div>
-                    {(containerData.equipmentCode || isDischarge) && (
-                      <div className="flex justify-between py-1.5 border-b border-chalk">
-                        <span className="text-slate">Cẩu bãi RTG:</span>
-                        <strong className="text-carbon font-mono">{containerData.equipmentCode || 'RTG-02'} ({containerData.operatorName || 'Võ Hoàng Nam'})</strong>
-                      </div>
-                    )}
-                    <div className="flex justify-between py-1.5 border-b border-chalk">
-                      <span className="text-slate">{isDischarge ? 'Trạng thái tác nghiệp:' : 'Trạng thái Cổng:'}</span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">
-                        {gateStatusLabel}
-                      </span>
-                    </div>
+                {/* Card 3: Điều độ Gate & Phương tiện tiếp nhận */}
+                <div className="border border-slate-200/90 rounded-2xl p-4 bg-white space-y-3 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-slate-400">local_shipping</span>
+                      Điều độ Cổng &amp; Phương tiện
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] border ${
+                      isReserved
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    }`}>
+                      {gateStatusLabel}
+                    </span>
                   </div>
 
-                  <div className="pt-2 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('documents')}
-                      className="w-full py-2.5 rounded-xl bg-carbon hover:bg-slate-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      Xem 5 Giấy Tờ Chứng Từ Scan Thật
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose?.()
-                        onOpenHistory?.({
-                          mode: 'slot',
-                          slotCode,
-                        })
-                      }}
-                      className="w-full py-2 rounded-xl bg-fog hover:bg-chalk border border-chalk text-carbon text-xs font-semibold transition flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-sm text-signal-orange">timeline</span>
-                      Xem Lịch Sử Slot Này
-                    </button>
+                  <dl className="divide-y divide-slate-100 text-xs">
+                    <div className="py-2 flex items-start justify-between gap-3">
+                      <dt className="text-slate-500 shrink-0">{containerData.blNumber || isDischarge ? 'Mã Vận Đơn (B/L)' : 'Mã Booking'}</dt>
+                      <dd className="font-mono font-bold text-slate-900 text-right">{containerData.blNumber || bookingCode}</dd>
+                    </div>
+                    {(containerData.vesselName || isDischarge) && (
+                      <div className="py-2 flex items-start justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0">Tàu / Chuyến</dt>
+                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'EVER GLORY'} ({containerData.voyageNumber || 'EG-2605W'})</dd>
+                      </div>
+                    )}
+                    <div className="py-2 flex items-start justify-between gap-3">
+                      <dt className="text-slate-500 shrink-0">Hãng tàu</dt>
+                      <dd className="font-semibold text-slate-900 text-right leading-snug">{shippingLine}</dd>
+                    </div>
+                    <div className="py-2 flex items-start justify-between gap-3">
+                      <dt className="text-slate-500 shrink-0">Đơn vị vận tải</dt>
+                      <dd className="font-semibold text-slate-900 text-right leading-snug">{company}</dd>
+                    </div>
+                    <div className="py-2 flex items-start justify-between gap-3">
+                      <dt className="text-slate-500 shrink-0">Xe / Tài xế</dt>
+                      <dd className="font-medium text-slate-800 text-right leading-snug">
+                        <span className="font-mono font-bold text-slate-900">{vehiclePlate}</span>
+                        <span className="text-slate-400"> · </span>
+                        <span>{driverName}</span>
+                      </dd>
+                    </div>
+                    {(containerData.equipmentCode || isDischarge) && (
+                      <div className="py-2 flex items-start justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0">Cẩu bãi RTG</dt>
+                        <dd className="font-mono font-semibold text-slate-900 text-right">{containerData.equipmentCode || 'RTG-02'} ({containerData.operatorName || 'Võ Hoàng Nam'})</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+
+                {/* Card 4: Quy hoạch chất xếp bãi (TOS) — đặt bên phải giúp 2 cột cân đối, không bị thừa khoảng trắng */}
+                <div className="border border-slate-200/90 rounded-2xl p-4 bg-white space-y-2.5 shadow-2xs">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-[#ff682c]">rule</span>
+                    Quy hoạch chất xếp bãi (TOS)
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Phân loại hàng</span>
+                      <strong className="text-slate-900 font-semibold mt-0.5 block">{containerData.cargoType || 'FCL (Nguyên cont)'}</strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Nguyên tắc tầng</span>
+                      <strong className="text-slate-900 font-semibold mt-0.5 block">{tier <= 2 ? 'Nặng dưới (T1–T2)' : 'Nhẹ trên (T3+)'}</strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Gom nhóm</span>
+                      <strong className="text-slate-900 font-semibold mt-0.5 block truncate">{containerData.blNumber ? `Lô B/L: ${containerData.blNumber}` : isDischarge ? 'Theo Vận đơn' : 'Theo Hãng tàu'}</strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <span className="text-[10px] text-slate-500 block font-medium">Phân khu Bay</span>
+                      <strong className="text-slate-900 font-semibold mt-0.5 block">{size === 40 ? 'Bay chẵn (40ft/45ft)' : 'Bay lẻ (20ft)'}</strong>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -673,19 +660,9 @@ export default function ContainerYardDetailModal({
 
         </div>
 
-        {/* Footer Actions */}
-        <div className="pt-3.5 border-t border-chalk flex flex-wrap items-center justify-between gap-3 bg-white">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleOpenChangeSlot}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
-              title="Mở sơ đồ 2 phần (Chọn Bay & Chọn Chỗ) để đổi vị trí xếp bãi"
-            >
-              <span className="material-symbols-outlined text-sm">swap_horiz</span>
-              <span>Đổi bãi</span>
-            </button>
-
+        {/* Footer Actions — gọn gàng, không lặp nút với Header / Card */}
+        <div className="px-5 sm:px-6 py-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 bg-white shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -695,10 +672,10 @@ export default function ContainerYardDetailModal({
                   containerNo,
                 })
               }}
-              className="px-4 py-2 rounded-xl bg-fog hover:bg-chalk border border-chalk text-carbon text-xs font-bold transition flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-sm text-signal-orange">history</span>
-              Lịch sử Cont
+              <span className="material-symbols-outlined text-[16px] text-[#ff682c]">history</span>
+              <span>Lịch sử Cont</span>
             </button>
 
             <button
@@ -710,33 +687,20 @@ export default function ContainerYardDetailModal({
                   slotCode,
                 })
               }}
-              className="px-4 py-2 rounded-xl bg-fog hover:bg-chalk border border-chalk text-carbon text-xs font-bold transition flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-sm text-signal-orange">timeline</span>
-              Lịch sử Slot {slotCode}
+              <span className="material-symbols-outlined text-[16px] text-[#ff682c]">timeline</span>
+              <span>Lịch sử Slot {slotCode}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setIsFullscreen(!isFullscreen)}
-              className="px-4 py-2 rounded-xl border border-chalk bg-fog hover:bg-chalk text-carbon text-xs font-bold transition flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-sm">
-                {isFullscreen ? 'fullscreen_exit' : 'fullscreen'}
-              </span>
-              <span>{isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình (Full)'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-6 py-2 rounded-xl bg-signal-orange hover:bg-signal-orange/90 text-white text-xs font-extrabold transition shadow-xs cursor-pointer"
-            >
-              Đóng Cửa Sổ
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2 rounded-xl bg-[#ff682c] hover:bg-[#e5531a] text-white text-xs font-bold transition shadow-xs cursor-pointer"
+          >
+            Đóng
+          </button>
         </div>
 
       </div>

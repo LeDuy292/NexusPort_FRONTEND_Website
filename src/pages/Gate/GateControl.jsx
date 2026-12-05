@@ -238,10 +238,13 @@ export default function GateControl() {
       const result=await gateService.commandBarrier({requestId:barrierRequestRef.current.requestId,gateCode:mappedGateCode,
         action,source,verificationRecordId:verificationRecordId||null,reason:source==='manual'?reason:undefined})
       if(result.status!=='simulated'&&result.status!=='acknowledged')throw new Error('Lệnh chưa được bộ điều khiển xác nhận.')
+      // Backend đã tạo commandId thành công: xóa requestId cache ngay để lần bấm sau không dùng lại commandId cũ bị hết hạn 409
+      barrierRequestRef.current=null
       if (action === 'open' && physical && !outbound) {
         setBarrierState('opening')
         try {
           await gateService.openAuthorizedInboundBarrier(result.commandId)
+          setBarrierState('opened')
         } catch (error) {
           setBarrierState('closed')
           throw error
@@ -251,7 +254,6 @@ export default function GateControl() {
         if (action === 'close') void gateService.manualBarrierClose(outbound ? 'OUT' : 'IN')
         setBarrierState(action === 'open' ? 'opened' : 'closed')
       }
-      barrierRequestRef.current=null
       return result
     }finally{barrierInFlightRef.current=false;setBarrierBusy(false)}
   }
@@ -335,7 +337,7 @@ export default function GateControl() {
     const gateCode = inbound ? 'GATE-01' : activeGate?.code === 'GATE_OUT' ? 'GATE-02' : activeGate?.code
     // Chỉ chờ cảm biến barie khi ESP32 thật sự đang kết nối. Nếu không có thiết bị (lệnh barie ở chế độ mô phỏng),
     // dùng đếm ngược mô phỏng để tự ghi nhận xe qua cổng, kể cả khi lượt quét đến từ camera / thiết bị nhận diện.
-    const physical = inbound && Boolean(hwStatus?.esp32?.connected)
+    const physical = inbound && Boolean(hwStatus?.esp32?.connected || webSerialGate.connected)
     if (!activeGate || gateError) { showToast('Vui lòng chọn cổng thực tế đang hoạt động trước khi xác minh.'); return }
     if (barrierState === 'opened' || barrierState === 'opening') return // Cổng đang mở: giữ nguyên, không quét lại làm giật servo
     if (verificationInFlightRef.current || simulationLockRef.current || verificationBusy || gateOutBusy ||

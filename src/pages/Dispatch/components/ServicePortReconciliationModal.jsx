@@ -257,14 +257,6 @@ export default function ServicePortReconciliationModal({
               <div className="flex items-center justify-center gap-2 pt-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => loadEportMatches?.('EMCU1234567')}
-                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
-                >
-                  <span className="material-symbols-outlined text-sm">bolt</span>
-                  <span>Nạp đơn ePort mẫu 2 Cont (EMCU1234567 &amp; EMCU1234568)</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
                     onClose?.()
                     setActiveListType?.('eport')
