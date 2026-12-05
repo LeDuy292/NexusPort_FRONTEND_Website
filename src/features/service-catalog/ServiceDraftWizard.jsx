@@ -4258,6 +4258,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
                   draftId={id}
                   payload={payload()}
                   flow={form.flow}
+                  source={form.source}
                   containers={form.lines.map(l => snapshots[l.sourceContainerId] || l.declaration).filter(Boolean)}
                   documents={form.delivery.documents || []}
                   fleetTrips={form.delivery.trips || []}

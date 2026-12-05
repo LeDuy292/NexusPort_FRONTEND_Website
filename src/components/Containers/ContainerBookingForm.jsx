@@ -270,11 +270,12 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
   const [aiDocBusyIdx, setAiDocBusyIdx] = useState(null)
   const [aiDocFeedback, setAiDocFeedback] = useState({})
 
-  // Tự động chạy AI quét chứng từ ngay khi người dùng upload ảnh B/L, eDO, Booking Note, Tờ khai Hải quan
+  // Tự động chạy AI quét chứng từ ngay khi người dùng upload ảnh hoặc PDF (B/L, eDO, Booking Note, Tờ khai Hải quan)
   const autoScanUploadedDocument = async (idx, file, uploadedDocType = 'AUTO') => {
     if (!file) return
     const isImage = file.type?.startsWith('image/') || /\.(jpe?g|png|webp|bmp)$/i.test(file.name || '')
-    if (!isImage) return
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')
+    if (!isImage && !isPdf) return
 
     setAiDocBusyIdx(idx)
     setAiDocFeedback((prev) => ({ ...prev, [idx]: null }))

@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Eye,
   FileCheck2,
@@ -10,18 +11,34 @@ import {
   Scale,
   ShieldCheck,
   Snowflake,
+  Sparkles,
   Trash2,
   Truck,
   Upload,
   UserCheck,
 } from 'lucide-react'
 import { bookingService } from '../../services/bookingService'
+import aiVisionService from '../../services/aiVisionService'
 import { draftError } from './serviceDraftsApi'
+
+const SPEC_TO_AI_DOCTYPE = {
+  CarrierBookingReference: 'BOOKING',
+  CustomsDeclaration: 'CUSTOMS',
+  VgmCertificate: 'VGM',
+  DeliveryOrder: 'EDO',
+  BillOfLading: 'BL',
+  ReeferInstructions: 'REEFER',
+}
+
+function normalizeCode(val) {
+  return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
 
 export function ServiceDocumentsStep({
   draftId,
   payload,
   flow,
+  source = {},
   containers = [],
   documents = [],
   onChangeDocuments,
@@ -29,6 +46,8 @@ export function ServiceDocumentsStep({
   fleetTrips = [],
 }) {
   const [uploading, setUploading] = useState({})
+  const [aiScanning, setAiScanning] = useState({})
+  const [aiResults, setAiResults] = useState({})
   const [error, setError] = useState('')
   const fileInputRefs = useRef({})
 
@@ -112,6 +131,91 @@ export function ServiceDocumentsStep({
     }
   }
 
+  const runAiScanForSpec = async (spec, file) => {
+    if (!file) return
+    const isImage = file.type?.startsWith('image/') || /\.(jpe?g|png|webp|bmp)$/i.test(file.name || '')
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')
+    if (!isImage && !isPdf) return
+
+    setAiScanning(prev => ({ ...prev, [spec.type]: true }))
+    setAiResults(prev => ({ ...prev, [spec.type]: null }))
+    try {
+      const result = await aiVisionService.extractDocument(file, SPEC_TO_AI_DOCTYPE[spec.type] || 'AUTO')
+      const ext = result?.extracted || {}
+      const warnings = [...(result?.warnings || [])]
+      const matchedItems = []
+
+      // Đối chiếu mã container trong đơn dịch vụ
+      const expectedContainers = containers
+        .map(c => normalizeCode(c.containerNumber || c.containerNo))
+        .filter(Boolean)
+      const detectedContainers = (ext.containerNumbers || [])
+        .map(c => normalizeCode(c.code))
+        .filter(Boolean)
+
+      if (detectedContainers.length > 0 && expectedContainers.length > 0) {
+        const matched = detectedContainers.filter(code => expectedContainers.includes(code))
+        if (matched.length > 0) {
+          matchedItems.push(`Khớp container: ${matched.join(', ')}`)
+        } else {
+          warnings.unshift(
+            `Lệch container: chứng từ ghi ${detectedContainers[0]} nhưng đơn đang đăng ký ${expectedContainers.join(', ')}. Vui lòng kiểm tra lại!`
+          )
+        }
+      }
+
+      // Đối chiếu số B/L, Booking, eDO với nguồn đã khai báo ở Bước 1
+      const srcBl = normalizeCode(source?.blNumber)
+      const srcBooking = normalizeCode(source?.bookingNumber)
+      const srcRef = normalizeCode(source?.referenceNumber)
+
+      if (ext.billOfLadingNumber && srcBl) {
+        if (normalizeCode(ext.billOfLadingNumber) === srcBl) {
+          matchedItems.push(`Khớp B/L: ${ext.billOfLadingNumber}`)
+        } else {
+          warnings.push(`Số B/L trên chứng từ (${ext.billOfLadingNumber}) khác với Bước 1 (${source.blNumber}).`)
+        }
+      }
+      if (ext.carrierBookingNumber && srcBooking) {
+        if (normalizeCode(ext.carrierBookingNumber) === srcBooking) {
+          matchedItems.push(`Khớp Booking: ${ext.carrierBookingNumber}`)
+        } else {
+          warnings.push(`Số Booking trên chứng từ (${ext.carrierBookingNumber}) khác với Bước 1 (${source.bookingNumber}).`)
+        }
+      }
+      if (ext.deliveryOrderNumber && srcRef) {
+        if (normalizeCode(ext.deliveryOrderNumber) === srcRef) {
+          matchedItems.push(`Khớp eDO: ${ext.deliveryOrderNumber}`)
+        } else {
+          warnings.push(`Số eDO trên chứng từ (${ext.deliveryOrderNumber}) khác với Bước 1 (${source.referenceNumber}).`)
+        }
+      }
+
+      setAiResults(prev => ({
+        ...prev,
+        [spec.type]: {
+          ok: true,
+          confidence: result?.confidence ?? 0,
+          sourceFormat: result?.sourceFormat || (isPdf ? 'pdf' : 'image'),
+          fieldsDetectedCount: result?.fieldsDetectedCount || 0,
+          extracted: ext,
+          matchedItems,
+          warnings,
+        },
+      }))
+    } catch (scanErr) {
+      setAiResults(prev => ({
+        ...prev,
+        [spec.type]: {
+          ok: false,
+          error: scanErr?.response?.data?.message || scanErr?.message || 'Không thể quét AI tệp chứng từ này.',
+        },
+      }))
+    } finally {
+      setAiScanning(prev => ({ ...prev, [spec.type]: false }))
+    }
+  }
+
   const handleFileChange = async (spec, event) => {
     const file = event.target.files?.[0]
     if (!file) return
@@ -156,6 +260,9 @@ export function ServiceDocumentsStep({
       const nextDocs = [...documents.filter(d => d.documentType !== spec.type), newDoc]
       onChangeDocuments(nextDocs)
 
+      // Tự động chạy AI Nhóm 1 quét & đối chiếu chứng từ ngay sau khi tải lên (hỗ trợ cả Ảnh và PDF)
+      void runAiScanForSpec(spec, file)
+
     } catch (failure) {
       setError(draftError(failure))
     } finally {
@@ -167,6 +274,11 @@ export function ServiceDocumentsStep({
   const handleDeleteDoc = specType => {
     const nextDocs = documents.filter(d => d.documentType !== specType)
     onChangeDocuments(nextDocs)
+    setAiResults(prev => {
+      const next = { ...prev }
+      delete next[specType]
+      return next
+    })
     if (specType === 'CustomsDeclaration') {
       onConfirmedScope?.('')
     }
@@ -296,8 +408,137 @@ export function ServiceDocumentsStep({
                       onClick={() => handleUploadClick(spec.type)}
                     >
                       <Upload size={15} />
-                      <span>Tải lên tệp chứng từ</span>
+                      <span>Tải lên tệp chứng từ (AI tự quét Ảnh & PDF)</span>
                     </button>
+                  )}
+
+                  {/* Khối kết quả AI Nhóm 1: OCR & Đối chiếu chứng từ tự động */}
+                  {aiScanning[spec.type] && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontSize: 12,
+                        color: '#1d4ed8',
+                      }}
+                    >
+                      <Loader2 size={14} className="epc-spin" />
+                      <span>AI Vision đang quét OCR & đối chiếu mã chứng từ...</span>
+                    </div>
+                  )}
+
+                  {!aiScanning[spec.type] && aiResults[spec.type] && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: aiResults[spec.type].ok
+                          ? (aiResults[spec.type].warnings?.length > 0 ? '#fffbeb' : '#f0fdf4')
+                          : '#fef2f2',
+                        border: `1px solid ${
+                          aiResults[spec.type].ok
+                            ? (aiResults[spec.type].warnings?.length > 0 ? '#fcd34d' : '#86efac')
+                            : '#fecaca'
+                        }`,
+                        fontSize: 12,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {aiResults[spec.type].ok ? (
+                        <>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                            <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0f172a' }}>
+                              <Sparkles size={13} style={{ color: '#2563eb' }} />
+                              AI Vision ({aiResults[spec.type].sourceFormat === 'pdf' ? 'PDF' : 'Ảnh'}) · Độ tin cậy {Math.round((aiResults[spec.type].confidence || 0) * 100)}%
+                            </strong>
+                            {aiResults[spec.type].extracted?.containerIsoValid === true && (
+                              <span style={{ fontSize: 11, fontWeight: 600, color: '#047857', background: '#d1fae5', padding: '1px 6px', borderRadius: 999 }}>
+                                ✓ ISO 6346
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Các trường AI trích xuất được */}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: aiResults[spec.type].matchedItems?.length || aiResults[spec.type].warnings?.length ? 6 : 0 }}>
+                            {aiResults[spec.type].extracted?.containerNumber && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                Cont: <b>{aiResults[spec.type].extracted.containerNumber}</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.billOfLadingNumber && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                B/L: <b>{aiResults[spec.type].extracted.billOfLadingNumber}</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.carrierBookingNumber && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                Booking: <b>{aiResults[spec.type].extracted.carrierBookingNumber}</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.deliveryOrderNumber && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                eDO: <b>{aiResults[spec.type].extracted.deliveryOrderNumber}</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.customsDeclarationNumber && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                Tờ khai HQ: <b>{aiResults[spec.type].extracted.customsDeclarationNumber}</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.sealNumber && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                Seal: <b>{aiResults[spec.type].extracted.sealNumber}</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.grossWeightKg && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                VGM: <b>{Number(aiResults[spec.type].extracted.grossWeightKg).toLocaleString('vi-VN')} kg</b>
+                              </span>
+                            )}
+                            {aiResults[spec.type].extracted?.expiryDate && (
+                              <span style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: '2px 7px', color: '#0f172a' }}>
+                                Hạn: <b>{aiResults[spec.type].extracted.expiryDate}</b>
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Kết quả đối chiếu khớp */}
+                          {aiResults[spec.type].matchedItems?.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, color: '#047857', fontWeight: 500 }}>
+                              {aiResults[spec.type].matchedItems.map((msg, i) => (
+                                <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                  <CheckCircle2 size={13} /> {msg}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Cảnh báo sai lệch / hết hạn / OCR */}
+                          {aiResults[spec.type].warnings?.length > 0 && (
+                            <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 3, color: '#b45309' }}>
+                              {aiResults[spec.type].warnings.map((w, i) => (
+                                <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 5 }}>
+                                  <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 2 }} />
+                                  <span>{w}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b91c1c' }}>
+                          <AlertCircle size={13} />
+                          <span>AI chưa quét được tệp này: {aiResults[spec.type].error}</span>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
