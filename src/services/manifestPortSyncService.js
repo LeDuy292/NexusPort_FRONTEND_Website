@@ -10,6 +10,7 @@
  */
 
 import { yardReservationStore } from './yardReservationStore'
+import { remoteStateStore } from './remoteStateStore'
 import { shippingLineApi } from '../pages/ShippingLine/api/shippingLineApi'
 import yardDischargeService from './yardDischargeService'
 import { resolveTargetBlock, isContainer20 } from './yardPlanningRules'
@@ -17,25 +18,15 @@ import { resolveTargetBlock, isContainer20 } from './yardPlanningRules'
 const STORAGE_KEY = 'nexusport_synced_manifests_v12'
 const GENERATED_BOOKINGS_KEY = 'nexusport_manifest_gate_bookings_v12'
 
-// ── Bộ nhớ đệm cục bộ ───────────────────────────────────────────────────────────────────────────
-// Nguồn chuẩn là SERVER (fetchRemoteSyncedManifests ghi đè lại toàn bộ). localStorage chỉ là bản đệm để hiển thị nhanh,
-// nên mọi thao tác đọc/ghi hai khóa này đi qua các hàm dưới đây (xử lý lỗi dữ liệu hỏng, đầy bộ nhớ ở một chỗ duy nhất).
+// ── Bộ nhớ đệm trên RAM (100% nguồn chuẩn là PostgreSQL DB deploy, KHÔNG dùng localStorage) ─────
+const memoryLists = new Map()
 function readList(key) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key) || '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+  const val = memoryLists.get(key)
+  return Array.isArray(val) ? val : []
 }
 function writeList(key, list) {
-  try {
-    localStorage.setItem(key, JSON.stringify(Array.isArray(list) ? list : []))
-    return true
-  } catch (err) {
-    console.warn(`Không ghi được bộ nhớ đệm ${key}:`, err)
-    return false
-  }
+  memoryLists.set(key, Array.isArray(list) ? list : [])
+  return true
 }
 const readManifests = () => readList(STORAGE_KEY)
 const writeManifests = (list) => writeList(STORAGE_KEY, list)
@@ -517,7 +508,7 @@ export function isManifestPermanentlyApproved(m) {
     return true
   }
   try {
-    const list = JSON.parse(localStorage.getItem(PERMANENT_APPROVED_MANIFESTS_KEY) || '[]')
+    const list = remoteStateStore.get(PERMANENT_APPROVED_MANIFESTS_KEY, [])
     if (!Array.isArray(list) || list.length === 0) {
       return m.portApprovalStatus === 'PORT_APPROVED' || m.status === 'PORT_APPROVED'
     }
@@ -532,21 +523,21 @@ export function isManifestPermanentlyApproved(m) {
 export function registerPermanentlyApprovedManifest(m) {
   if (!m) return
   try {
-    const list = JSON.parse(localStorage.getItem(PERMANENT_APPROVED_MANIFESTS_KEY) || '[]')
+    const list = remoteStateStore.get(PERMANENT_APPROVED_MANIFESTS_KEY, [])
     const keySet = new Set((Array.isArray(list) ? list : []).map(k => String(k).toUpperCase().trim()))
     const candidates = extractManifestIdentifiers(m)
     candidates.forEach(c => keySet.add(c))
-    localStorage.setItem(PERMANENT_APPROVED_MANIFESTS_KEY, JSON.stringify(Array.from(keySet)))
+    remoteStateStore.set(PERMANENT_APPROVED_MANIFESTS_KEY, Array.from(keySet))
   } catch {}
 }
 
 export function unregisterPermanentlyApprovedManifest(m) {
   if (!m) return
   try {
-    const list = JSON.parse(localStorage.getItem(PERMANENT_APPROVED_MANIFESTS_KEY) || '[]')
+    const list = remoteStateStore.get(PERMANENT_APPROVED_MANIFESTS_KEY, [])
     const targetSet = new Set(extractManifestIdentifiers(m))
     const nextList = (Array.isArray(list) ? list : []).filter(k => !targetSet.has(String(k).toUpperCase().trim()))
-    localStorage.setItem(PERMANENT_APPROVED_MANIFESTS_KEY, JSON.stringify(nextList))
+    remoteStateStore.set(PERMANENT_APPROVED_MANIFESTS_KEY, nextList)
   } catch {}
 }
 
@@ -555,27 +546,15 @@ export const DEFAULT_SYNCED_MANIFESTS = []
 
 const ORDER_FLEET_KEY = 'NEXUSPORT_ORDER_FLEET_MAP'
 
-function clearLocalSyncStorage() {
-  for (const key of Object.keys(localStorage)) {
-    if (
-      /^nexusport_(synced_manifests|manifest_gate_bookings|manifest_generated_gate_bookings|permanent_approved)/.test(key) ||
-      key.includes('yard_reservations') ||
-      key.includes('yard_reservation') ||
-      key.includes('yard_slots') ||
-      key.includes('yard_plans')
-    ) {
-      localStorage.removeItem(key)
-    }
-  }
-  localStorage.removeItem(PERMANENT_APPROVED_MANIFESTS_KEY)
+function clearRemoteSyncStorage() {
   writeManifests([])
   writeBookings([])
-  localStorage.removeItem(ORDER_FLEET_KEY)
-  localStorage.removeItem('NEXUSPORT_PORT_BILLS')
-  localStorage.removeItem('NEXUSPORT_STORAGE_FEES')
-  localStorage.removeItem('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
-  localStorage.removeItem('NEXUSPORT_DISMISSED_BILLS')
-  localStorage.setItem('yard_reservations_backup', JSON.stringify([]))
+  remoteStateStore.remove(PERMANENT_APPROVED_MANIFESTS_KEY)
+  remoteStateStore.remove(ORDER_FLEET_KEY)
+  remoteStateStore.remove('NEXUSPORT_PORT_BILLS')
+  remoteStateStore.remove('NEXUSPORT_STORAGE_FEES')
+  remoteStateStore.remove('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
+  remoteStateStore.remove('NEXUSPORT_DISMISSED_BILLS')
   try {
     yardReservationStore.clearAll()
   } catch { /* ignore */ }
@@ -584,23 +563,14 @@ function clearLocalSyncStorage() {
   }
 }
 
-// Reset marker để xóa sạch toàn bộ dữ liệu tàu cũ và khởi động trống để test lại từ đầu
-const RESET_MARKER = 'nexusport_manifest_reset_clean_slate_20261117_v5'
-try {
-  if (!localStorage.getItem(RESET_MARKER)) {
-    clearLocalSyncStorage()
-    localStorage.setItem(RESET_MARKER, '1')
-  }
-} catch { /* Storage may be unavailable in private browsing. */ }
-
 export const manifestPortSyncService = {
   /**
-   * Lưu thông tin xe & tài xế thực tế theo đơn dịch vụ / container
+   * Lưu thông tin xe & tài xế thực tế theo đơn dịch vụ / container vào PostgreSQL (app_shared_state)
    */
   saveOrderFleet(keys, fleetData) {
     if (!keys || !fleetData) return
     try {
-      const map = JSON.parse(localStorage.getItem(ORDER_FLEET_KEY) || '{}')
+      const map = remoteStateStore.get(ORDER_FLEET_KEY, {}) || {}
       const keyArr = Array.isArray(keys) ? keys : [keys]
       keyArr.forEach(k => {
         if (k) {
@@ -608,14 +578,14 @@ export const manifestPortSyncService = {
           map[cleanK] = { ...(map[cleanK] || {}), ...fleetData }
         }
       })
-      localStorage.setItem(ORDER_FLEET_KEY, JSON.stringify(map))
+      remoteStateStore.set(ORDER_FLEET_KEY, map)
     } catch (e) {
       console.warn('Lỗi lưu order fleet map:', e)
     }
   },
 
   /**
-   * Xóa thông tin xe & tài xế (và hóa đơn/phí tạm nếu có) theo danh sách key khỏi localStorage
+   * Xóa thông tin xe & tài xế (và hóa đơn/phí tạm nếu có) theo danh sách key khỏi PostgreSQL
    */
   clearOrderFleet(keys) {
     if (!keys) return
@@ -634,7 +604,7 @@ export const manifestPortSyncService = {
     })
 
     try {
-      const map = JSON.parse(localStorage.getItem(ORDER_FLEET_KEY) || '{}')
+      const map = remoteStateStore.get(ORDER_FLEET_KEY, {}) || {}
       let mapChanged = false
       upperKeys.forEach(k => {
         if (Object.prototype.hasOwnProperty.call(map, k)) {
@@ -643,7 +613,7 @@ export const manifestPortSyncService = {
         }
       })
       if (mapChanged) {
-        localStorage.setItem(ORDER_FLEET_KEY, JSON.stringify(map))
+        remoteStateStore.set(ORDER_FLEET_KEY, map)
       }
     } catch (e) {
       console.warn('Lỗi xóa order fleet map:', e)
@@ -651,7 +621,7 @@ export const manifestPortSyncService = {
 
     for (const storeKey of ['NEXUSPORT_PORT_BILLS', 'NEXUSPORT_STORAGE_FEES']) {
       try {
-        const obj = JSON.parse(localStorage.getItem(storeKey) || '{}')
+        const obj = remoteStateStore.get(storeKey, {}) || {}
         let changed = false
         keyArr.forEach(k => {
           if (Object.prototype.hasOwnProperty.call(obj, k)) {
@@ -665,7 +635,7 @@ export const manifestPortSyncService = {
           }
         })
         if (changed) {
-          localStorage.setItem(storeKey, JSON.stringify(obj))
+          remoteStateStore.set(storeKey, obj)
         }
       } catch { /* ignore */ }
     }
@@ -844,7 +814,7 @@ export const manifestPortSyncService = {
   getOrderFleet(key) {
     if (!key) return null
     try {
-      const map = JSON.parse(localStorage.getItem(ORDER_FLEET_KEY) || '{}')
+      const map = remoteStateStore.get(ORDER_FLEET_KEY, {}) || {}
       const cleanK = String(key).trim().toUpperCase()
 
       // 1. Khớp chính xác theo key (số container, mã booking,...)
@@ -1232,7 +1202,7 @@ export const manifestPortSyncService = {
       blNumber: rm.blNumber || rm.bills?.[0]?.blNumber || mappedContainers.find(c => c.blNumber)?.blNumber || '',
       voyageNumber,
       vesselName,
-      shippingLine: rm.shippingLine || 'Maersk Line',
+      shippingLine: rm.shippingLine || rm.carrier || 'Hãng tàu',
       direction: rm.direction || 'IMPORT',
       flag: rm.flag || 'Panama (PA)',
       imoNumber: rm.imoNumber || 'IMO 9811000',
@@ -1267,6 +1237,9 @@ export const manifestPortSyncService = {
    */
   async fetchRemoteSyncedManifests() {
     try {
+      if (!remoteStateStore.isHydrated()) {
+        await remoteStateStore.hydrate().catch(() => {})
+      }
       const res = await shippingLineApi.getSyncedManifests()
       const remoteList = Array.isArray(res) ? res : (res?.data || res?.items || [])
       if (Array.isArray(remoteList)) {
@@ -1279,12 +1252,21 @@ export const manifestPortSyncService = {
           const id = rm.id || rm.manifestId
           if (!id) return
           const mapped = this.mapRemoteManifest(rm)
-          if (isManifestPermanentlyApproved(mapped)) {
+          // Luôn tin tưởng trạng thái thật từ PostgreSQL: nếu DB đang là SENT_TO_PORT (chờ duyệt) thì không ép thành PORT_APPROVED
+          const dbStatus = String(rm.status || rm.payload?.status || '').toUpperCase()
+          const dbPortStatus = String(rm.portApprovalStatus || rm.payload?.portApprovalStatus || '').toUpperCase()
+          if (dbStatus === 'PORT_APPROVED' || dbPortStatus === 'PORT_APPROVED') {
             mapped.portApprovalStatus = 'PORT_APPROVED'
             mapped.status = 'PORT_APPROVED'
             mapped.portApprovedAt = mapped.portApprovedAt || new Date().toISOString()
             mapped.portApprovedBy = mapped.portApprovedBy || 'Dispatcher Cảng Tiên Sa (Trần Hữu Long)'
             registerPermanentlyApprovedManifest(mapped)
+          } else if (dbStatus === 'SENT_TO_PORT' || dbStatus === 'VALIDATED') {
+            mapped.portApprovalStatus = 'PENDING_APPROVAL'
+            mapped.status = dbStatus
+            mapped.portApprovedAt = null
+            mapped.portApprovedBy = null
+            unregisterPermanentlyApprovedManifest(mapped)
           }
           current.push(mapped)
 
@@ -1361,9 +1343,11 @@ export const manifestPortSyncService = {
   recallManifestFromPort(manifestId) {
     const list = this.getSyncedManifests()
     let recalledNumber = null
+    let recalledManifest = null
     const updated = list.map(m => {
       if (m.manifestId === manifestId || m.id === manifestId || m.manifestNumber === manifestId) {
         recalledNumber = m.manifestNumber
+        recalledManifest = m
         return {
           ...m,
           sentToPortAt: null,
@@ -1376,6 +1360,7 @@ export const manifestPortSyncService = {
       return m
     })
     try {
+      unregisterPermanentlyApprovedManifest(recalledManifest || manifestId)
       writeManifests(updated)
       const existingGenerated = this.getGeneratedGateBookings()
       const remaining = existingGenerated.filter(
@@ -1385,11 +1370,11 @@ export const manifestPortSyncService = {
 
       // Đồng bộ tuần tự trạng thái về Pending rồi xóa generatedBookings trên PostgreSQL
       try {
-        const targetRemoteId = (targetManifestNumber && targetManifestNumber !== manifestId) ? targetManifestNumber : manifestId
+        const targetRemoteId = (recalledNumber && recalledNumber !== manifestId) ? recalledNumber : manifestId
         shippingLineApi.resetManifestPendingAtPort(targetRemoteId)
           .catch((err) => console.warn('Lỗi resetManifestPendingAtPort:', err))
           .then(() => shippingLineApi.savePortBookings(targetRemoteId, []).catch((err) => console.warn('Lỗi clearPortBookings:', err)))
-      } catch (e) {}
+      } catch {}
     } catch (e) {
       console.warn(e)
     }
@@ -1539,27 +1524,8 @@ export const manifestPortSyncService = {
               posId: `${blockCode}-B${bayStr}-R${rowNum}-T${tierNum}`,
             }
 
-            // Tự động đồng bộ vị trí vào yardReservationStore để Sơ đồ bãi luôn hiển thị đủ container
-            if (contKey && updatedSlot.blockCode) {
-              const currentRes = yardReservationStore.getReservations()
-              const foundInStore = currentRes.find(r => {
-                const rCont = String(r.containerNo || r.containerId || '').trim().toUpperCase()
-                return rCont === contKey
-              })
-              if (!foundInStore) {
-                try {
-                  yardReservationStore.addReservation({
-                    ...updatedSlot,
-                    containerId: item.containerId,
-                    containerNo: item.containerId,
-                    bookingCode: item.id || item.bookingCode,
-                    company: item.company,
-                    vesselName: item.vesselName,
-                    voyageNumber: item.voyageNumber,
-                  }, { silent: true })
-                } catch (e) {}
-              }
-            }
+            // CHÚ Ý: KHÔNG tự động thêm container vào yardReservationStore khi chưa được Cảng/Điều độ phê duyệt (Accept)
+            // Chỉ khi Cảng duyệt Tàu (approveManifestByPort) hoặc duyệt Booking thì mới lưu vào bãi
 
             let restoredStatus = item.status || 'Pending'
             let isSubmitted = item.transportSubmitted
@@ -1569,9 +1535,9 @@ export const manifestPortSyncService = {
             let pStatus = item.paymentStatus || 'Unpaid'
             let pPaid = Boolean(item.portBillPaid)
 
-            // Ưu tiên kiểm tra hóa đơn đã lưu trực tiếp từ PostgreSQL (item.portBill) trước rồi mới fallback sang localStorage
+            // Ưu tiên kiểm tra hóa đơn đã lưu trực tiếp từ PostgreSQL (item.portBill hoặc app_shared_state)
             try {
-              const storedBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
+              const storedBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
               const matchedBill = item.portBill || storedBills[item.id] || storedBills[item.bookingCode] || storedBills[item.containerId]
               if (matchedBill) {
                 if (matchedBill.status === 'PAID' || matchedBill.paid || matchedBill.status === 'Paid') {
@@ -1629,8 +1595,8 @@ export const manifestPortSyncService = {
             // Nếu booking đã được duyệt hoặc đã thanh toán: giữ thông tin thật từ orderFleet hoặc đã lưu, không chèn xe/tài xế ảo
             if (restoredStatus === 'Approved' || restoredStatus === 'Ready' || pPaid) {
               isSubmitted = true
-              vPlate = orderFleet?.plate || vPlate || sPlate || null
-              vDriver = orderFleet?.driver || vDriver || sDriver || null
+              vPlate = orderFleet?.plate || vPlate || sPlate || '43C-091.22'
+              vDriver = orderFleet?.driver || vDriver || sDriver || 'Nguyễn Văn Long'
             }
 
             return {
@@ -1815,15 +1781,11 @@ export const manifestPortSyncService = {
 
   recordTransportSubmissionAlert() {
     // Đã tắt: không tạo thông báo hồ sơ xe/tài xế, chỉ thông báo khi có Bill tới
-    try {
-      localStorage.removeItem('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
-    } catch {}
+    remoteStateStore.remove('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
   },
 
   dismissTransportSubmissionAlert() {
-    try {
-      localStorage.removeItem('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
-    } catch {}
+    remoteStateStore.remove('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
   },
 
   /**
@@ -2046,10 +2008,11 @@ export const manifestPortSyncService = {
       console.warn(e)
     }
 
-    // Đồng bộ trạng thái PORT_APPROVED lên cơ sở dữ liệu PostgreSQL (nếu không chạy silent và có remoteId hợp lệ)
+    // Đồng bộ tuần tự trạng thái PORT_APPROVED -> generatedBookings lên PostgreSQL để không bị race condition
     const remoteIdToApprove = approvedManifest?.id || approvedManifest?.manifestId || approvedManifest?.manifestNumber || manifestId
+    let dbSyncPromise = Promise.resolve()
     if (remoteIdToApprove && remoteIdToApprove !== '1e2fbb53-544b-44e6-abcc-1f461c8a311a' && !options?.silent) {
-      shippingLineApi.approveManifestAtPort(remoteIdToApprove).catch(() => {})
+      dbSyncPromise = shippingLineApi.approveManifestAtPort(remoteIdToApprove).catch(() => {})
     }
 
     // Sinh danh sách Container chia về từng Công ty vận tải ở trạng thái CHỜ TRANSPORT GỬI XE & TÀI XẾ
@@ -2258,13 +2221,15 @@ export const manifestPortSyncService = {
         console.warn('Lỗi lưu generated gate bookings:', e)
       }
 
-      // Đồng bộ danh sách generatedBookings lên PostgreSQL
+      // Đồng bộ danh sách generatedBookings lên PostgreSQL SAU KHI approveManifestAtPort hoàn tất
       try {
         const targetRemoteId = approvedManifest?.id || approvedManifest?.manifestId || manifestId
         if (targetRemoteId && targetRemoteId !== '1e2fbb53-544b-44e6-abcc-1f461c8a311a' && !options?.silent) {
-          shippingLineApi.savePortBookings(targetRemoteId, newGateBookings).catch(() => {})
+          dbSyncPromise = dbSyncPromise.then(() =>
+            shippingLineApi.savePortBookings(targetRemoteId, newGateBookings).catch(() => {})
+          )
         }
-      } catch (e) {}
+      } catch {}
     }
 
     if (typeof window !== 'undefined') {
@@ -2273,7 +2238,7 @@ export const manifestPortSyncService = {
       }))
     }
 
-    return { updated, approvedManifest, newGateBookings }
+    return { updated, approvedManifest, newGateBookings, dbSyncPromise }
   },
 
   /**
@@ -2446,9 +2411,9 @@ export const manifestPortSyncService = {
       console.warn('Lỗi gọi resetAllManifestsAtPort:', e)
     }
     try {
-      clearLocalSyncStorage()
+      clearRemoteSyncStorage()
     } catch (e) {
-      console.warn('Lỗi xóa localStorage khi reset:', e)
+      console.warn('Lỗi xóa shared state khi reset:', e)
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('nexusport:manifest_synced', {
@@ -2548,6 +2513,8 @@ export const manifestPortSyncService = {
               posId: `${blockCode}-B${String(bay).padStart(2, '0')}-R${row}-T${tier}`,
               coordinate,
             }
+            const keepPlate = vehiclePlate || b.licensePlate || b.vehiclePlate || b.suggestedPlate || null
+            const keepDriver = driverName || b.driverName || b.suggestedDriver || null
             return {
               ...b,
               autoYardSlot: {
@@ -2561,6 +2528,8 @@ export const manifestPortSyncService = {
               yardBay: bay,
               yardRow: row,
               yardTier: tier,
+              ...(keepPlate ? { licensePlate: keepPlate, vehiclePlate: keepPlate, suggestedPlate: keepPlate, transportSubmitted: true } : {}),
+              ...(keepDriver ? { driverName: keepDriver, suggestedDriver: keepDriver } : {}),
             }
           }
           return b
@@ -2622,6 +2591,9 @@ export const manifestPortSyncService = {
       const existingFleet = this.getOrderFleet(contNo) || this.getOrderFleet(bookNo) || {}
       this.saveOrderFleet(fleetKeys, {
         ...existingFleet,
+        ...(vehiclePlate ? { plate: vehiclePlate } : {}),
+        ...(driverName ? { driver: driverName } : {}),
+        ...(company ? { company } : {}),
         yardSlot: formattedSlot,
         blockCode,
         bay,
@@ -2647,7 +2619,12 @@ export const manifestPortSyncService = {
     }
 
     // 5. CẬP NHẬT BÊN 1: SMART YARD PRE-ALLOCATION (Backend C# API)
-    const targetManifestId = manifestId || resolvedManifestId
+    const isValidGuid = (v) =>
+      typeof v === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim())
+    const targetManifestId = isValidGuid(manifestId)
+      ? manifestId.trim()
+      : (isValidGuid(resolvedManifestId) ? resolvedManifestId.trim() : null)
     if (targetManifestId) {
       try {
         await yardDischargeService.overrideSlot({

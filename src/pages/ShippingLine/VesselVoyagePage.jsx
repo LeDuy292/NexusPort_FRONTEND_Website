@@ -322,8 +322,9 @@ export default function VesselVoyagePage() {
       await shippingLineApi.createVoyage({
         ...createForm,
         vesselId: effectiveVesselId,
-        // Sinh lại theo dữ liệu cuối cùng trên form (tàu, ETA, chiều tuyến); backend kiểm tra trùng lần cuối
+        // Sinh mã theo dữ liệu cuối cùng; nếu mã tự sinh bị trùng với hãng tàu khác thì backend tự tăng STT kế tiếp
         voyageNumber: generateVoyageNumber(effectiveVesselId, createForm),
+        autoGenerate: true,
       });
       setShowCreateModal(false);
       loadData();

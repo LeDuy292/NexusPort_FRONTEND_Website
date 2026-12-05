@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth'
 import { openGoogleOAuthTab, getGoogleClientId } from '../../services/googleAuthService'
@@ -89,8 +89,15 @@ export default function Login() {
   const [errors, setErrors] = useState({
     username: '',
     password: '',
+    captcha: '',
     general: '',
   })
+
+  // State CAPTCHA bảo mật đăng nhập
+  const [captchaId, setCaptchaId] = useState('')
+  const [captchaSvg, setCaptchaSvg] = useState('')
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
+  const [captchaLoading, setCaptchaLoading] = useState(false)
 
   // State Đăng nhập bằng Google
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -204,7 +211,8 @@ export default function Login() {
       setUsername('')
       setPassword('')
     }
-    setErrors({ username: '', password: '', general: '' })
+    setErrors({ username: '', password: '', captcha: '', general: '' })
+    setCaptchaAnswer('')
     setShowDuplicateWarning(false)
     window.history.replaceState({}, '', '/login')
     setTimeout(() => {
@@ -229,7 +237,7 @@ export default function Login() {
 
   // Validate form đăng nhập phía client
   const validateLoginForm = () => {
-    const newErrors = { username: '', password: '', general: '' }
+    const newErrors = { username: '', password: '', captcha: '', general: '' }
     let isValid = true
 
     const trimmedUser = username.trim()
@@ -249,6 +257,14 @@ export default function Login() {
       isValid = false
     }
 
+    if (!captchaAnswer.trim()) {
+      newErrors.captcha = 'Vui lòng nhập mã xác thực CAPTCHA.'
+      isValid = false
+    } else if (captchaAnswer.trim().length < 5) {
+      newErrors.captcha = 'Mã CAPTCHA gồm 5 ký tự.'
+      isValid = false
+    }
+
     setErrors(newErrors)
     return isValid
   }
@@ -261,6 +277,30 @@ export default function Login() {
     return raw
   }
 
+  const loadCaptcha = useCallback(async () => {
+    setCaptchaLoading(true)
+    setCaptchaAnswer('')
+    try {
+      const apiBase = getAuthBaseUrl()
+      const res = await fetch(`${apiBase}/auth/captcha`, { cache: 'no-store' })
+      const data = await res.json()
+      if (res.ok && data?.success && data?.data?.captchaId) {
+        setCaptchaId(data.data.captchaId)
+        setCaptchaSvg(data.data.svg || '')
+      }
+    } catch (err) {
+      console.error('Load CAPTCHA error:', err)
+    } finally {
+      setCaptchaLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (step === 2) {
+      loadCaptcha()
+    }
+  }, [step, loadCaptcha])
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault()
     if (!validateLoginForm()) {
@@ -269,7 +309,7 @@ export default function Login() {
     }
 
     setLoading(true)
-    setErrors({ username: '', password: '', general: '' })
+    setErrors({ username: '', password: '', captcha: '', general: '' })
 
     try {
       const apiBase = getAuthBaseUrl()
@@ -283,6 +323,9 @@ export default function Login() {
           password: password.trim(),
           rememberMe,
           expectedRole: selectedRole?.roleName || undefined,
+          captchaRequired: true,
+          captchaId,
+          captchaAnswer: captchaAnswer.trim(),
         })
       })
 
@@ -293,15 +336,21 @@ export default function Login() {
         const fieldErrs = {
           username: '',
           password: '',
+          captcha: '',
           general: result.message || 'Đăng nhập không thành công.',
         }
         if (result.errors && Array.isArray(result.errors)) {
           result.errors.forEach((err) => {
             if (err.field === 'username') fieldErrs.username = err.message
             if (err.field === 'password') fieldErrs.password = err.message
+            if (err.field === 'captcha') {
+              fieldErrs.captcha = err.message
+              fieldErrs.general = ''
+            }
           })
         }
         setErrors(fieldErrs)
+        loadCaptcha()
         showToastMessage(result.message || 'Đăng nhập thất bại!', 'error', 'error')
         return
       }
@@ -800,7 +849,8 @@ export default function Login() {
                       type="button"
                       onClick={() => {
                         setStep(1)
-                        setErrors({ username: '', password: '', general: '' })
+                        setErrors({ username: '', password: '', captcha: '', general: '' })
+                        setCaptchaAnswer('')
                       }}
                       className="w-8 h-8 rounded-full border border-white/12 flex items-center justify-center text-white/50 hover:text-white hover:border-white/25 transition-all"
                       title="Chọn lại vai trò"
@@ -901,6 +951,74 @@ export default function Login() {
                         <p className="mt-1.5 text-[12px] text-red-400 flex items-center gap-1 font-medium animate-fadeIn">
                           <span className="material-symbols-outlined text-[14px]">error</span>
                           {errors.password}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* TRƯỜNG MÃ XÁC THỰC CAPTCHA */}
+                    <div>
+                      <label className="block text-[12px] font-semibold text-white/45 uppercase tracking-[0.08em] mb-2">
+                        Mã xác thực (CAPTCHA) <span className="text-[#ff682c]">*</span>
+                      </label>
+                      <div className="flex items-stretch gap-2.5">
+                        <div className="relative flex-1">
+                          <span className={`material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] transition-colors ${errors.captcha ? 'text-red-400' : 'text-white/25'}`}>
+                            verified_user
+                          </span>
+                          <input
+                            type="text"
+                            value={captchaAnswer}
+                            maxLength={5}
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(e) => {
+                              setCaptchaAnswer(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                              if (errors.captcha) setErrors((prev) => ({ ...prev, captcha: '' }))
+                              if (errors.general) setErrors((prev) => ({ ...prev, general: '' }))
+                            }}
+                            placeholder="Nhập 5 ký tự..."
+                            className={`w-full h-12 rounded-lg py-2.5 pl-10 pr-3 text-white text-[14px] font-mono font-bold tracking-[0.22em] uppercase outline-none transition-all placeholder:text-white/30 placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:normal-case ${errors.captcha
+                                ? 'bg-red-500/[0.06] border border-red-500/70 focus:border-red-400 focus:ring-2 focus:ring-red-500/20'
+                                : 'bg-white/5 border border-white/12 focus:border-[#ff682c]/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#ff682c]/10'
+                              }`}
+                          />
+                        </div>
+
+                        <div
+                          onClick={loadCaptcha}
+                          title="Nhấn để đổi mã CAPTCHA khác"
+                          className="h-12 w-[144px] flex-shrink-0 rounded-lg border border-white/15 bg-[#0b0d13] overflow-hidden flex items-center justify-center cursor-pointer select-none hover:border-[#ff682c]/60 transition-colors"
+                        >
+                          {captchaLoading ? (
+                            <span className="text-[11px] text-white/40 font-medium">Đang tải...</span>
+                          ) : captchaSvg ? (
+                            <img
+                              src={`data:image/svg+xml;utf8,${encodeURIComponent(captchaSvg)}`}
+                              alt="Mã CAPTCHA"
+                              className="w-full h-full object-contain pointer-events-none"
+                              draggable={false}
+                            />
+                          ) : (
+                            <span className="text-[11px] text-amber-400/80 font-medium">Bấm tải lại</span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={loadCaptcha}
+                          disabled={captchaLoading}
+                          title="Làm mới mã CAPTCHA"
+                          className="h-12 w-11 flex-shrink-0 rounded-lg bg-white/5 hover:bg-white/10 border border-white/12 hover:border-[#ff682c]/50 text-white/60 hover:text-[#ff682c] flex items-center justify-center transition-all disabled:opacity-50"
+                        >
+                          <span className={`material-symbols-outlined text-[19px] ${captchaLoading ? 'animate-spin' : ''}`}>
+                            refresh
+                          </span>
+                        </button>
+                      </div>
+                      {errors.captcha && (
+                        <p className="mt-1.5 text-[12px] text-red-400 flex items-center gap-1 font-medium animate-fadeIn">
+                          <span className="material-symbols-outlined text-[14px]">error</span>
+                          {errors.captcha}
                         </p>
                       )}
                     </div>

@@ -1,6 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import referenceLayout from "./tienSaLayout.json";
 import operationalPlan from "./operationalPlan.json";
+import expressApiClient from "../../services/expressApiClient";
+import { yardReservationStore } from "../../services/yardReservationStore";
+import { computeBlockDensity } from "../../services/yardPlanningRules";
 import {
   areaPolygon,
   pointInArea,
@@ -9,6 +12,40 @@ import {
   STRAIGHT_ANGLE,
 } from "./geometry";
 import "./TienSaMap.css";
+
+// Cache ngắn 15s dùng chung cho mọi modal/màn hình gọi TienSaMap mà không truyền sẵn blockDensity
+let sharedYardSnapshot = null;
+let sharedYardFetchedAt = 0;
+let sharedYardInFlight = null;
+const SHARED_SNAPSHOT_TTL_MS = 15000;
+
+export function invalidateSharedYardSnapshot() {
+  sharedYardSnapshot = null;
+  sharedYardFetchedAt = 0;
+}
+
+function fetchSharedYardSnapshot(force = false) {
+  if (!force && sharedYardSnapshot && Date.now() - sharedYardFetchedAt < SHARED_SNAPSHOT_TTL_MS) {
+    return Promise.resolve(sharedYardSnapshot);
+  }
+  if (!sharedYardInFlight) {
+    sharedYardInFlight = expressApiClient
+      .get("/yard/layout")
+      .then((res) => {
+        const snap = res?.data || res;
+        if (snap?.slots) {
+          sharedYardSnapshot = snap;
+          sharedYardFetchedAt = Date.now();
+        }
+        return sharedYardSnapshot;
+      })
+      .catch(() => sharedYardSnapshot)
+      .finally(() => {
+        sharedYardInFlight = null;
+      });
+  }
+  return sharedYardInFlight;
+}
 
 const points = (polygon) => polygon.map((point) => point.join(",")).join(" ");
 const activate = (callback) => (event) => {
@@ -26,6 +63,47 @@ const facilityNames = {
   WORKSHOP: "Xưởng",
 };
 
+const getDensityTheme = (info) => {
+  if (!info || !info.count) return null;
+  if (info.percent >= 90) {
+    return {
+      level: "high",
+      fill: "#dc2626",
+      track: "#fee2e2",
+      stroke: "#991b1b",
+      grid: "rgba(153, 27, 27, 0.28)",
+      badgeBg: "#dc2626",
+      label: "Quá tải (≥ 90%)",
+    };
+  }
+  if (info.percent >= 45) {
+    return {
+      level: "medium",
+      fill: "#eab308",
+      track: "#fef9c3",
+      stroke: "#a16207",
+      grid: "rgba(161, 98, 7, 0.28)",
+      badgeBg: "#ca8a04",
+      label: "Trung bình (45% – 89%)",
+    };
+  }
+  return {
+    level: "low",
+    fill: "#15803d",
+    track: "#dcfce7",
+    stroke: "#166534",
+    grid: "rgba(22, 101, 52, 0.25)",
+    badgeBg: "#15803d",
+    label: "Ổn định (< 45%)",
+  };
+};
+
+const formatDensityPercent = (percent) => {
+  if (!percent || percent <= 0) return "0%";
+  if (percent < 1) return `${percent.toFixed(1)}%`;
+  return `${Math.round(percent)}%`;
+};
+
 export default function TienSaMap({
   layout = referenceLayout,
   selectedCode,
@@ -34,8 +112,42 @@ export default function TienSaMap({
   operational = false,
   movement,
   highlightBlocks = null,
+  blockDensity = null,
+  inventory = null,
 }) {
   const design = useMemo(() => cleanDesign(layout), [layout]);
+  const [autoInventory, setAutoInventory] = useState(() => sharedYardSnapshot);
+  const [resTick, setResTick] = useState(0);
+  useEffect(() => {
+    const onResUpdate = () => {
+      invalidateSharedYardSnapshot();
+      setResTick((t) => t + 1);
+      if (!blockDensity && !inventory) {
+        fetchSharedYardSnapshot(true).then((snap) => {
+          if (snap?.slots) setAutoInventory(snap);
+        });
+      }
+    };
+    window.addEventListener("yard-reservation-updated", onResUpdate);
+    return () => window.removeEventListener("yard-reservation-updated", onResUpdate);
+  }, [blockDensity, inventory]);
+  useEffect(() => {
+    if (blockDensity || inventory) return undefined;
+    let active = true;
+    fetchSharedYardSnapshot().then((snap) => {
+      if (active && snap?.slots) setAutoInventory(snap);
+    });
+    return () => {
+      active = false;
+    };
+  }, [blockDensity, inventory]);
+  const resolvedBlockDensity = useMemo(() => {
+    if (blockDensity) return blockDensity;
+    const snap = inventory || autoInventory;
+    if (!snap?.slots) return null;
+    void resTick;
+    return computeBlockDensity(design.areas, snap, yardReservationStore.getReservations());
+  }, [blockDensity, inventory, autoInventory, design.areas, resTick]);
   const [source, setSource] = useState("design");
   const [includeProposed, setIncludeProposed] = useState(true);
   const [compare, setCompare] = useState(false);
@@ -107,7 +219,8 @@ export default function TienSaMap({
     });
   };
 
-  const handleWheel = (event) => {
+  const handleWheelRef = useRef(null);
+  handleWheelRef.current = (event) => {
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
       const delta = -event.deltaY * 0.002;
@@ -123,6 +236,14 @@ export default function TienSaMap({
       }));
     }
   };
+
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return undefined;
+    const listener = (event) => handleWheelRef.current?.(event);
+    el.addEventListener("wheel", listener, { passive: false });
+    return () => el.removeEventListener("wheel", listener);
+  }, []);
   return (
     <section className="tien-sa-design-map" aria-label="Mặt bằng cảng Tiên Sa">
       <div className="yard-map-controls">
@@ -212,7 +333,6 @@ export default function TienSaMap({
       <div
         ref={viewport}
         className="yard-layout-viewport can-pan"
-        onWheel={handleWheel}
       >
         <svg
           className="yard-layout-drawing"
@@ -417,9 +537,12 @@ export default function TienSaMap({
                   movementFrom = movement?.fromBlock === area.code,
                   movementTo = movement?.toBlock === area.code,
                   highlightInfo = highlightBlocks ? highlightBlocks[area.code] : null,
-                  isHighlighted = Boolean(highlightInfo);
+                  isHighlighted = Boolean(highlightInfo),
+                  densityInfo = resolvedBlockDensity ? resolvedBlockDensity[area.code] : null,
+                  densityTheme = !movementFrom && !movementTo ? getDensityTheme(densityInfo) : null;
                 const divisions = area.planning.bayModules,
                   rows = area.planning.rows;
+                const activeCells = !movementFrom && !movementTo ? (densityInfo?.cells || []) : [];
                 return (
                   <g
                     key={area.code}
@@ -428,11 +551,16 @@ export default function TienSaMap({
                     data-area-code={area.code}
                     role={onSelectArea ? "button" : undefined}
                     tabIndex={onSelectArea ? 0 : undefined}
-                    aria-label={`Block ${area.code}${movementFrom ? ', vị trí nguồn' : ''}${movementTo ? ', vị trí đích' : ''}`}
+                    aria-label={`Block ${area.code}${densityInfo?.count ? `, ${densityInfo.count} container đang lưu bãi` : ""}${densityInfo?.reservedCount ? `, ${densityInfo.reservedCount} container đang đặt chỗ` : ""}${movementFrom ? ', vị trí nguồn' : ''}${movementTo ? ', vị trí đích' : ''}`}
                     aria-pressed={onSelectArea ? active : undefined}
                     onClick={() => onSelectArea?.(area)}
                     onKeyDown={activate(() => onSelectArea?.(area))}
                   >
+                    {densityInfo && (
+                      <title>
+                        {`Block ${area.code} · SLOT: ${densityInfo.firstSlot} → ${densityInfo.lastSlot} · ${densityInfo.count} đang lưu bãi${densityInfo.reservedCount ? ` · ${densityInfo.reservedCount} đang đặt chỗ` : ""} (${formatDensityPercent(densityInfo.percent)} sức chứa · ${densityInfo.occupiedTeu}/${densityInfo.capacityTeu} TEU)`}
+                      </title>
+                    )}
                     <polygon
                       points={points(shape)}
                       fill={
@@ -459,6 +587,30 @@ export default function TienSaMap({
                       }
                       strokeWidth={movementFrom || movementTo ? 4 : active ? 3 : isHighlighted ? 2.5 : 1}
                     />
+                    {activeCells.map((cell) => {
+                      const t0 = cell.startMod / divisions;
+                      const t1 = cell.endMod / divisions;
+                      const r0 = cell.rowIdx / rows;
+                      const r1 = (cell.rowIdx + 1) / rows;
+                      const cellShape = [
+                        pointInArea(area, t0, r0),
+                        pointInArea(area, t0, r1),
+                        pointInArea(area, t1, r1),
+                        pointInArea(area, t1, r0),
+                      ];
+                      // Bên trong luôn hiển thị màu bình thường: xanh lá đậm cho cont đang lưu bãi, cam cho cont đang đặt chỗ
+                      const cellFill = cell.hasReserved ? "#f97316" : "#15803d";
+                      return (
+                        <polygon
+                          key={`occ-${cell.startMod}-${cell.endMod}-${cell.rowIdx}`}
+                          data-density-cell={`${area.code}-${cell.startMod}-${cell.rowIdx}`}
+                          data-cell-kind={cell.hasReserved ? "reserved" : "occupied"}
+                          points={points(cellShape)}
+                          fill={cellFill}
+                          opacity="0.94"
+                        />
+                      );
+                    })}
                     {Array.from({ length: rows - 1 }, (_, i) => (
                       <path
                         key={`row-${i}`}
@@ -475,6 +627,16 @@ export default function TienSaMap({
                         strokeWidth=".5"
                       />
                     ))}
+                    {!movementFrom && !movementTo && !active && !isHighlighted && densityTheme && (densityTheme.level === "high" || densityTheme.level === "medium") && (
+                      <polygon
+                        points={points(shape)}
+                        fill="none"
+                        stroke={densityTheme.level === "high" ? "#dc2626" : "#eab308"}
+                        strokeWidth={densityTheme.level === "high" ? 3.5 : 3}
+                        strokeLinejoin="round"
+                        pointerEvents="none"
+                      />
+                    )}
                     <g transform={upright(...center)}>
                       <rect
                         x={center[0] - 16}
@@ -508,9 +670,9 @@ export default function TienSaMap({
                       {isHighlighted && (
                         <g>
                           <rect
-                            x={center[0] - 22}
+                            x={center[0] - 25}
                             y={center[1] - 30}
-                            width="44"
+                            width="50"
                             height="16"
                             rx="4"
                             fill="#d97706"
@@ -522,11 +684,11 @@ export default function TienSaMap({
                             y={center[1] - 18}
                             textAnchor="middle"
                             fill="#ffffff"
-                            fontSize="9"
+                            fontSize="8.5"
                             fontWeight="900"
                             fontFamily="monospace"
                           >
-                            ĐT ({highlightInfo?.count || 1})
+                            {highlightInfo?.badgeText || `ĐT (${highlightInfo?.count || 1})`}
                           </text>
                         </g>
                       )}

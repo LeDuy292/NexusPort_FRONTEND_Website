@@ -12,10 +12,29 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo)
+    const msg = error?.message || String(error || '')
+    if (
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('error loading dynamically imported module') ||
+      msg.includes('Importing a module script failed')
+    ) {
+      const storageKey = 'vite_chunk_preload_reload'
+      const lastReload = sessionStorage.getItem(storageKey)
+      if (!lastReload || Date.now() - Number(lastReload) > 10000) {
+        sessionStorage.setItem(storageKey, String(Date.now()))
+        window.location.reload()
+      }
+    }
   }
 
   render() {
     if (this.state.hasError) {
+      const isChunkLoadError = Boolean(
+        this.state.error?.message?.includes('Failed to fetch dynamically imported module') ||
+        this.state.error?.message?.includes('error loading dynamically imported module') ||
+        this.state.error?.message?.includes('Importing a module script failed')
+      )
+
       return (
         <div style={{
           minHeight: '100vh',
@@ -31,32 +50,36 @@ export default class ErrorBoundary extends React.Component {
             maxWidth: '560px',
             width: '100%',
             backgroundColor: '#ffffff',
-            borderRadius: '12px',
+            borderRadius: '16px',
             boxShadow: '0 10px 25px -5px rgba(0,0,0,0.08)',
             padding: '32px',
-            border: '1px solid #fee2e2'
+            border: `1px solid ${isChunkLoadError ? '#fed7aa' : '#fee2e2'}`
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
               <div style={{
-                width: '40px',
-                height: '40px',
+                width: '44px',
+                height: '44px',
                 borderRadius: '50%',
-                backgroundColor: '#fee2e2',
-                color: '#dc2626',
+                backgroundColor: isChunkLoadError ? '#ffedd5' : '#fee2e2',
+                color: isChunkLoadError ? '#ea580c' : '#dc2626',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: '22px',
                 fontWeight: 'bold'
-              }}>!</div>
+              }}>
+                {isChunkLoadError ? '🔄' : '!'}
+              </div>
               <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#1e293b', margin: 0 }}>
-                Hệ thống gặp sự cố hiển thị
+                {isChunkLoadError ? 'Hệ thống vừa cập nhật phiên bản mới' : 'Hệ thống gặp sự cố hiển thị'}
               </h2>
             </div>
             <p style={{ fontSize: '14px', color: '#64748b', lineHeight: 1.6, marginBottom: '20px' }}>
-              Một lỗi tạm thời đã xảy ra trong quá trình kết xuất giao diện. Bạn có thể bấm nút bên dưới để tải lại hoặc trở về trang trước.
+              {isChunkLoadError
+                ? 'Một bản cập nhật mới vừa được triển khai trên máy chủ. Trình duyệt của bạn đang lưu bộ nhớ đệm (cache) của bản cũ. Vui lòng bấm nút bên dưới để tải lại phiên bản mới nhất.'
+                : 'Một lỗi tạm thời đã xảy ra trong quá trình kết xuất giao diện. Bạn có thể bấm nút bên dưới để tải lại hoặc trở về trang trước.'}
             </p>
-            {this.state.error?.message && (
+            {this.state.error?.message && !isChunkLoadError && (
               <pre style={{
                 padding: '12px',
                 backgroundColor: '#f1f5f9',
@@ -75,33 +98,33 @@ export default class ErrorBoundary extends React.Component {
                 onClick={() => window.location.reload()}
                 style={{
                   flex: 1,
-                  padding: '10px 16px',
+                  padding: '12px 18px',
                   backgroundColor: '#ea580c',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: '8px',
-                  fontWeight: 600,
+                  borderRadius: '10px',
+                  fontWeight: 700,
                   fontSize: '14px',
                   cursor: 'pointer'
                 }}
               >
-                Tải lại trang (F5)
+                {isChunkLoadError ? 'Tải lại phiên bản mới (F5)' : 'Tải lại trang (F5)'}
               </button>
               <button
                 type="button"
                 onClick={() => { this.setState({ hasError: false, error: null }); window.location.href = '/' }}
                 style={{
-                  padding: '10px 16px',
+                  padding: '12px 18px',
                   backgroundColor: '#f1f5f9',
                   color: '#475569',
                   border: '1px solid #cbd5e1',
-                  borderRadius: '8px',
+                  borderRadius: '10px',
                   fontWeight: 600,
                   fontSize: '14px',
                   cursor: 'pointer'
                 }}
               >
-                Về trang chủ
+                Về Trang chủ
               </button>
             </div>
           </div>

@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { padPosition } from '../../features/yard-design/positions'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import { manifestPortSyncService } from '../../services/manifestPortSyncService'
-import { resolveTargetBlock, isContainer20, getContainerKey } from '../../services/yardPlanningRules'
+import { resolveTargetBlock, isContainer20, getContainerKey, getMergedYardSlotsForBlock } from '../../services/yardPlanningRules'
 import tienSaLayout from '../../features/yard-design/tienSaLayout.json'
 import Select from '../ui/Select'
 import { allowedBlocksFor, zoneViolation } from '../../features/yard-design/zoneRules'
@@ -32,6 +32,7 @@ export default function YardSlotReservationModal({
   onConfirm,
   siblingContainers = [],
   manualOverrides = {},
+  skipAutoSync = false,
 }) {
   // Toàn bộ các Khu Bãi (Block) chuẩn Cảng Tiên Sa từ Bản đồ thiết kế
   const availableBlocks = useMemo(() => {
@@ -53,16 +54,48 @@ export default function YardSlotReservationModal({
     return allowed.length ? allowed : availableBlocks
   }, [booking, availableBlocks])
 
-  // Hiện trạng bãi THẬT: tải sơ đồ bãi mỗi lần mở để biết ô nào đang có container / đã giữ chỗ
-  const [liveSlots, setLiveSlots] = useState(null)
+  // Hiện trạng bãi THẬT: bắt buộc tải xong dữ liệu bãi thành công rồi mới hiển thị lưới đặt chỗ
+  const [liveSlots, setLiveSlots] = useState([])
+  const [yardStatus, setYardStatus] = useState('loading') // 'loading' | 'ready' | 'error'
+  const [yardLoadError, setYardLoadError] = useState('')
+  const [reloadNonce, setReloadNonce] = useState(0)
   useEffect(() => {
-    if (!isOpen) return undefined
+    if (!isOpen) {
+      setYardStatus('loading')
+      setYardLoadError('')
+      return undefined
+    }
     let alive = true
-    apiClient.get('/yard/layout')
-      .then((res) => { if (alive) setLiveSlots(res.data?.data?.slots || []) })
-      .catch(() => { if (alive) setLiveSlots(null) })
+    setYardStatus('loading')
+    setYardLoadError('')
+    Promise.all([
+      apiClient.get('/yard/layout'),
+      yardReservationStore.getReservationsAsync().catch(() => null),
+    ])
+      .then(([res]) => {
+        if (!alive) return
+        const raw = res?.data?.slots || res?.slots || res?.data?.data?.slots
+        if (!Array.isArray(raw)) {
+          throw new Error('Dữ liệu sơ đồ bãi không hợp lệ.')
+        }
+        // Chỉ lấy những slot thực sự có container / occupied / reserved (loại bỏ ô trống)
+        const occ = raw.filter(
+          (s) =>
+            s &&
+            s.status !== 'empty' &&
+            (s.containerNumber || s.containerId || s.status === 'occupied' || s.status === 'in_yard' || s.status === 'reserved')
+        )
+        setLiveSlots(occ)
+        setYardStatus('ready')
+      })
+      .catch((err) => {
+        if (!alive) return
+        setLiveSlots([])
+        setYardLoadError(err?.message || 'Không thể tải dữ liệu mặt bằng bãi. Vui lòng thử lại.')
+        setYardStatus('error')
+      })
     return () => { alive = false }
-  }, [isOpen])
+  }, [isOpen, reloadNonce])
 
   // State Block đang được chọn để tương tác 2D
   const [activeBlock, setActiveBlock] = useState(block)
@@ -111,7 +144,7 @@ export default function YardSlotReservationModal({
   const currentContId = (booking?.containerId || booking?.containerNo || '').trim().toUpperCase()
   const currentBookId = (booking?.id || booking?.bookingCode || '').trim().toUpperCase()
 
-  // 1. TẬP HỢP TOÀN BỘ CÁC CONTAINER ĐANG CÓ MẶT TẠI BLOCK NÀY (ĐỂ HIỂN THỊ RÕ RÀNG VÀ TRÁNH VA CHẠM)
+  // 1. TẬP HỢP TOÀN BỘ CÁC CONTAINER ĐANG CÓ MẶT TẠI BLOCK NÀY (ĐỒNG NHẤT 100% VỚI /yard VÀ MODAL PHÂN BỔ TÀU)
   const existingYardContainers = useMemo(() => {
     if (!isOpen) return []
     const curBlock = String(currentBlockCode || '').trim().toUpperCase()
@@ -121,13 +154,19 @@ export default function YardSlotReservationModal({
     const seenSlots = new Set()
 
     const addContRecord = (item, source) => {
-      if (!item) return
+      if (!item || item.status === 'empty') return
+
+      const rawCont = (item.containerNumber || item.containerNo || item.containerId || '').trim().toUpperCase()
+      const isOccupied = item.status === 'occupied' || item.status === 'in_yard' || item.status === 'reserved' || item.status === 'sibling_vessel' || source === 'store'
+      // Bỏ qua nếu không có container và không phải occupied/reserved
+      if (!rawCont && !isOccupied) return
+
       const cId = (item.containerId || item.containerNo || item.containerNumber || item.id || '').trim().toUpperCase()
       // Bỏ qua container hiện tại đang được điều độ chọn vị trí mới
-      if (targetContKey && cId === targetContKey) return
+      if (targetContKey && (cId === targetContKey || (rawCont && rawCont === targetContKey))) return
 
       const override = manualOverrides[cId] || manualOverrides[item.containerNumber] || manualOverrides[item.id]
-      const slot = override || item.autoYardSlot || item.slot || {}
+      const slot = override || item.autoYardSlot || item.slot || item
       const blockCode = (
         override?.blockCode ||
         override?.block ||
@@ -136,7 +175,7 @@ export default function YardSlotReservationModal({
         item.blockCode ||
         item.block ||
         resolveTargetBlock(item, 'IMPORT') ||
-        'C10'
+        curBlock
       ).trim().toUpperCase()
 
       if (blockCode !== curBlock) return
@@ -154,7 +193,7 @@ export default function YardSlotReservationModal({
       seenSlots.add(key)
 
       const isSibling = source === 'sibling' || Boolean(item.isSiblingVessel)
-      const isRes = source === 'store' || source === 'manifest' || item.status === 'reserved'
+      const isRes = source === 'store' || item.status === 'reserved'
 
       result.push({
         id: item.id || `occ-${cId || key}`,
@@ -174,25 +213,21 @@ export default function YardSlotReservationModal({
         isOtherReserved: isRes && !isSibling,
         isBackendOccupied: !isSibling && !isRes,
         vesselName: item.vesselName || booking?.vesselName || '',
+        grossWeightKg: grossKg,
       })
     }
 
-    // 1. Các container cùng tàu/cùng chuyến đang duyệt
+    // 1. Các container cùng tàu/cùng chuyến đang duyệt (hiển thị màu riêng để nhận biết)
     (siblingContainers || []).forEach(c => addContRecord(c, 'sibling'))
 
-    // 2. Toàn bộ các đặt chỗ đã lưu trong yardReservationStore
+    // 2. Dữ liệu ô bãi hợp nhất (Backend Inventory + Đặt chỗ thực tế) - ĐỒNG BỘ 100% VỚI /yard
     const storeRes = yardReservationStore.getReservationsSync() || []
-    storeRes.forEach(r => addContRecord(r, 'store'))
-
-    // 3. Toàn bộ các container từ các chuyến tàu đã sinh gate bookings
-    const manifestBookings = manifestPortSyncService.getGeneratedGateBookings() || []
-    manifestBookings.forEach(b => addContRecord(b, 'manifest'))
-
-    // 4. Các slot occupied thực tế từ backend
     const sourceSlots = liveSlots
       ? liveSlots.filter((s) => String(s.block || '').toUpperCase() === curBlock)
       : (block?.slots || [])
-    sourceSlots.filter(s => s.status && s.status !== 'empty').forEach(s => addContRecord(s, 'backend'))
+
+    const merged = getMergedYardSlotsForBlock(curBlock, { slots: sourceSlots }, storeRes, new Map())
+    merged.forEach(m => addContRecord(m, m.status === 'reserved' ? 'store' : 'backend'))
 
     return result
   }, [isOpen, currentBlockCode, currentContId, currentBookId, block?.slots, liveSlots, siblingContainers, manualOverrides])
@@ -362,6 +397,21 @@ export default function YardSlotReservationModal({
           setWarningMessage(`❌ Vi phạm góc chịu lực: Không thể đặt container 40ft lên trên chỉ 1 container 20ft (${presentCont.containerNumber || '20ft'}). 4 trụ góc của cont 40ft sẽ bị hẫng lơ lửng gây sập đổ! Tầng dưới bắt buộc phải là container 40ft hoặc đủ 2 container 20ft đỡ 4 góc.`)
           return
         }
+
+        // Quy tắc an toàn trọng tải: Con nhẹ nằm trên, con nặng nằm dưới
+        const curWeight = Number(booking?.grossWeightKg || booking?.weight || booking?.vgmWeight || 0)
+        if (curWeight > 0) {
+          const w1 = Number(lowerCont1?.grossWeightKg || lowerCont1?.weight || lowerCont1?.vgmWeight || 0)
+          const w2 = Number(lowerCont2?.grossWeightKg || lowerCont2?.weight || lowerCont2?.vgmWeight || 0)
+          if (w1 > 0 && curWeight > w1) {
+            setWarningMessage(`❌ Vi phạm quy tắc an toàn trọng tải (Nặng nằm dưới, nhẹ nằm trên): Container đang chọn (${curWeight.toLocaleString('vi-VN')} kg) nặng hơn container đỡ bên dưới (${w1.toLocaleString('vi-VN')} kg). Quy tắc an toàn Cảng Tiên Sa yêu cầu container nặng phải xếp ở tầng dưới và container nhẹ nằm trên để chống sập đổ!`)
+            return
+          }
+          if (w2 > 0 && curWeight > w2) {
+            setWarningMessage(`❌ Vi phạm quy tắc an toàn trọng tải (Nặng nằm dưới, nhẹ nằm trên): Container đang chọn (${curWeight.toLocaleString('vi-VN')} kg) nặng hơn container đỡ bên dưới (${w2.toLocaleString('vi-VN')} kg). Quy tắc an toàn Cảng Tiên Sa yêu cầu container nặng phải xếp ở tầng dưới và container nhẹ nằm trên để chống sập đổ!`)
+            return
+          }
+        }
       }
 
       setSelection({
@@ -385,6 +435,14 @@ export default function YardSlotReservationModal({
           setWarningMessage(`❌ Vi phạm kỹ thuật chất xếp bãi: Không được xếp container 20ft lên trên container 40ft (${lowerCont.containerNumber || '40ft'}), vì gù chịu lực giữa của cont 20ft sẽ ấn vào giữa nóc cont 40ft gây bẹp thủng nóc!`)
           return
         }
+
+        // Quy tắc an toàn trọng tải: Con nhẹ nằm trên, con nặng nằm dưới
+        const curWeight = Number(booking?.grossWeightKg || booking?.weight || booking?.vgmWeight || 0)
+        const lowerW = Number(lowerCont?.grossWeightKg || lowerCont?.weight || lowerCont?.vgmWeight || 0)
+        if (curWeight > 0 && lowerW > 0 && curWeight > lowerW) {
+          setWarningMessage(`❌ Vi phạm quy tắc an toàn trọng tải (Nặng nằm dưới, nhẹ nằm trên): Container đang chọn (${curWeight.toLocaleString('vi-VN')} kg) nặng hơn container đỡ bên dưới (${lowerW.toLocaleString('vi-VN')} kg). Quy tắc an toàn Cảng Tiên Sa yêu cầu container nặng phải xếp ở tầng dưới và container nhẹ nằm trên để chống sập đổ!`)
+          return
+        }
       }
 
       setSelection({
@@ -406,6 +464,7 @@ export default function YardSlotReservationModal({
 
     // Kiểm tra an toàn xếp tầng lần cuối trước khi xác nhận
     if (currentTier > 1) {
+      const curW = Number(booking?.grossWeightKg || booking?.weight || booking?.vgmWeight || 0)
       if (size === 40) {
         const lower1 = findExistingContainerAt(selection.module, selection.row, currentTier - 1)
         const lower2 = findExistingContainerAt(selection.module + 1, selection.row, currentTier - 1)
@@ -417,6 +476,18 @@ export default function YardSlotReservationModal({
           setWarningMessage(`❌ Vi phạm góc chịu lực: Không thể đặt container 40ft lên trên chỉ 1 container 20ft!`)
           return
         }
+        if (curW > 0) {
+          const w1 = Number(lower1?.grossWeightKg || lower1?.weight || lower1?.vgmWeight || 0)
+          const w2 = Number(lower2?.grossWeightKg || lower2?.weight || lower2?.vgmWeight || 0)
+          if (w1 > 0 && curW > w1) {
+            setWarningMessage(`❌ Vi phạm an toàn trọng tải: Container (${curW.toLocaleString('vi-VN')} kg) nặng hơn container tầng dưới (${w1.toLocaleString('vi-VN')} kg). Phải xếp container nhẹ nằm trên, container nặng nằm dưới!`)
+            return
+          }
+          if (w2 > 0 && curW > w2) {
+            setWarningMessage(`❌ Vi phạm an toàn trọng tải: Container (${curW.toLocaleString('vi-VN')} kg) nặng hơn container tầng dưới (${w2.toLocaleString('vi-VN')} kg). Phải xếp container nhẹ nằm trên, container nặng nằm dưới!`)
+            return
+          }
+        }
       } else {
         const lower = findExistingContainerAt(selection.module, selection.row, currentTier - 1)
         if (!lower) {
@@ -427,6 +498,13 @@ export default function YardSlotReservationModal({
         if (isLower40) {
           setWarningMessage(`❌ Không được xếp container 20ft lên trên container 40ft!`)
           return
+        }
+        if (curW > 0) {
+          const lowerW = Number(lower?.grossWeightKg || lower?.weight || lower?.vgmWeight || 0)
+          if (lowerW > 0 && curW > lowerW) {
+            setWarningMessage(`❌ Vi phạm an toàn trọng tải: Container (${curW.toLocaleString('vi-VN')} kg) nặng hơn container tầng dưới (${lowerW.toLocaleString('vi-VN')} kg). Phải xếp container nhẹ nằm trên, container nặng nằm dưới!`)
+            return
+          }
         }
       }
     }
@@ -448,17 +526,45 @@ export default function YardSlotReservationModal({
 
     setSuccessNotice(`✅ Đã chọn vị trí: Block ${currentBlockCode} · Bay ${padPosition(primaryBay)} (Hàng ${selection.row} · Tầng ${currentTier}) cho container ${booking?.containerId || ''}!`)
 
+    // Giải phóng vị trí bãi cũ khi đổi sang ô mới để không lưu cả 2 vị trí
+    const oldRes = currentReservation || existingReservation
+    if (oldRes && (
+      (oldRes.blockCode && oldRes.blockCode !== currentBlockCode) ||
+      (oldRes.block && oldRes.block !== currentBlockCode) ||
+      Number(oldRes.bay) !== Number(primaryBay) ||
+      Number(oldRes.row) !== Number(selection.row) ||
+      Number(oldRes.tier) !== Number(currentTier)
+    )) {
+      yardReservationStore.freeSlot({
+        blockCode: oldRes.blockCode || oldRes.block,
+        block: oldRes.blockCode || oldRes.block,
+        bay: Number(oldRes.bay),
+        row: Number(oldRes.row),
+        tier: Number(oldRes.tier),
+        containerNo: booking?.containerId || oldRes.containerNo,
+        containerId: booking?.containerId || oldRes.containerId,
+      })
+    }
+
     onConfirm?.(reservation);
-    // Sync with transport system
-    manifestPortSyncService.syncYardSlotAcrossAll({
-      containerNumber: reservation.containerNo || '',
-      manifestId: booking?.manifestId || booking?.sourceManifestId || null,
-      newSlotCoordinate: `${currentBlockCode}-${padPosition(primaryBay)}-${padPosition(selection.row)}-${currentTier}`,
-      reason: 'Điều độ viên đổi vị trí bãi',
-      status: 'reserved',
-      vesselName: booking?.vesselName || '',
-      voyageNumber: booking?.voyageNumber || ''
-    }).catch(err => console.warn('Sync error', err));
+    // Sync with transport system - BẮT BUỘC giữ xe & tài xế khi đổi bãi (bỏ qua nếu caller tự gọi syncYardSlotAcrossAll)
+    if (!skipAutoSync) {
+      const rawManifestId = booking?.manifestId || booking?.sourceManifestId || null
+      const safeManifestId = rawManifestId && rawManifestId !== 'ALL' ? rawManifestId : null
+      manifestPortSyncService.syncYardSlotAcrossAll({
+        containerNumber: reservation.containerNo || '',
+        bookingCode: booking?.id || booking?.bookingCode || null,
+        manifestId: safeManifestId,
+        newSlotCoordinate: `${currentBlockCode}-${padPosition(primaryBay)}-${padPosition(selection.row)}-${currentTier}`,
+        reason: 'Điều độ viên đổi vị trí bãi',
+        status: 'reserved',
+        vehiclePlate: booking?.licensePlate || booking?.vehiclePlate || oldRes?.vehiclePlate || null,
+        driverName: booking?.driverName || oldRes?.driverName || null,
+        company: booking?.company || oldRes?.company || null,
+        vesselName: booking?.vesselName || '',
+        voyageNumber: booking?.voyageNumber || ''
+      }).catch(err => console.warn('Sync error', err));
+    }
 
     setTimeout(() => {
       onClose?.();
@@ -490,10 +596,6 @@ export default function YardSlotReservationModal({
                 <h3 className="font-heading text-base sm:text-lg font-black text-slate-900 leading-tight">
                   BLOCK {currentBlockCode}
                 </h3>
-                <span className="text-xs text-slate-400 font-medium">·</span>
-                <span className="text-xs text-slate-600 font-medium hidden md:inline">
-                  {activeBlock?.note || 'Dải container theo thiết bị quy hoạch Cảng Tiên Sa'}
-                </span>
               </div>
             </div>
           </div>
@@ -534,6 +636,33 @@ export default function YardSlotReservationModal({
           </div>
         </div>
 
+        {/* Chờ tải xong dữ liệu bãi thực tế rồi mới hiển thị khu vực đặt chỗ */}
+        {yardStatus === 'loading' && (
+          <div className="py-16 px-6 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center gap-3 text-center">
+            <span className="material-symbols-outlined text-3xl text-orange-500 animate-spin">progress_activity</span>
+            <div className="text-sm font-bold text-slate-800">Đang tải dữ liệu tồn kho mặt bằng bãi Block {currentBlockCode}...</div>
+            <div className="text-xs text-slate-500">Hệ thống đang đồng bộ vị trí các container hiện có để tránh xếp trùng ô.</div>
+          </div>
+        )}
+
+        {yardStatus === 'error' && (
+          <div className="py-14 px-6 rounded-2xl border border-rose-200 bg-rose-50/60 flex flex-col items-center justify-center gap-3 text-center">
+            <span className="material-symbols-outlined text-3xl text-rose-500">cloud_off</span>
+            <div className="text-sm font-bold text-rose-900">Chưa tải được dữ liệu mặt bằng bãi</div>
+            <div className="text-xs text-rose-700 max-w-md">{yardLoadError}</div>
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="mt-1 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition"
+            >
+              <span className="material-symbols-outlined text-sm">refresh</span>
+              <span>Thử tải lại bãi</span>
+            </button>
+          </div>
+        )}
+
+        {yardStatus === 'ready' && (
+          <>
         {/* Thông báo thành công khi xác nhận vị trí */}
         {successNotice && (
           <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-50 border-2 border-emerald-500 text-emerald-950 text-xs shadow-md animate-in fade-in duration-200">
@@ -557,53 +686,7 @@ export default function YardSlotReservationModal({
           </div>
         )}
 
-        {/* Banner hiển thị rõ Container đang nằm ở vị trí nào trên bãi (Chuẩn vibe ảnh người dùng) */}
-        {existingReservation && !warningMessage && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl border border-amber-300 bg-amber-50/80 text-xs shadow-2xs">
-            <div className="flex items-start sm:items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 shadow-2xs">
-                <span className="material-symbols-outlined text-lg">track_changes</span>
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-black uppercase tracking-wide text-[11px] text-orange-950">
-                    * VỊ TRÍ ĐANG NẰM HIỆN TẠI CỦA CONTAINER {booking?.containerId}:
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-orange-500 text-white font-mono font-black text-[10px] shadow-2xs">
-                    Đang chiếm 1 vị trí ({existingReservation.size || size}ft)
-                  </span>
-                  <span className="font-extrabold font-mono text-xs text-slate-900 bg-white px-2.5 py-0.5 rounded-lg border border-amber-300 shadow-2xs">
-                    BLOCK {existingReservation.blockCode || existingReservation.block} · Bay {padPosition(existingReservation.bay)} · Hàng (Row) {padPosition(existingReservation.row)} · Tầng T{Number(existingReservation.tier) || 1}
-                  </span>
-                </div>
-                <div className="mt-1 text-amber-900 font-medium text-[11px]">
-                  👉 Nhắp vào ô trống bất kỳ bên dưới để chuyển container sang <strong>Block {currentBlockCode}</strong> (vị trí cũ sẽ tự động trả lại).
-                </div>
-              </div>
-            </div>
-
-            {originCellInThisBlock && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrentTier(originCellInThisBlock.tier)
-                  setSize(originCellInThisBlock.size)
-                  setSelection({
-                    module: originCellInThisBlock.module,
-                    row: originCellInThisBlock.row,
-                    tier: originCellInThisBlock.tier,
-                  })
-                }}
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs flex items-center gap-1 transition cursor-pointer shrink-0 self-end sm:self-auto"
-              >
-                <span className="material-symbols-outlined text-sm">center_focus_strong</span>
-                Trỏ về vị trí đang nằm (Bay {padPosition(originCellInThisBlock.bay)} · R{padPosition(originCellInThisBlock.row)} · T{originCellInThisBlock.tier})
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Toolbar: Kích cỡ 20ft vs 40ft & Chọn Tầng Tier (Chuẩn vibe ảnh người dùng) */}
+        {/* Toolbar: Booking Container & Chọn Tầng Tier */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 rounded-2xl bg-slate-50 border border-slate-200">
           {/* Booking Container info */}
           <div className="flex items-center gap-2.5">
@@ -616,37 +699,6 @@ export default function YardSlotReservationModal({
             <span className="px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200 text-[11px] font-black text-orange-700 font-mono">
               {booking?.containerType || `${size}RF`}
             </span>
-          </div>
-
-          {/* 20ft vs 40ft Toggle Selector */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-600">Kích cỡ quy hoạch:</span>
-            <div className="inline-flex rounded-full bg-slate-100 p-1 border border-slate-200 text-xs font-bold shadow-2xs">
-              <button
-                type="button"
-                onClick={() => handleChooseSize(20)}
-                className={`px-3.5 py-1 rounded-full transition flex items-center gap-1.5 cursor-pointer ${
-                  size === 20
-                    ? 'bg-orange-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 bg-white'
-                }`}
-              >
-                <span>20 Feet (20ft)</span>
-                <span className="text-[10px] opacity-80">(1 ô đơn)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChooseSize(40)}
-                className={`px-4 py-1 rounded-full transition flex items-center gap-1.5 cursor-pointer ${
-                  size === 40
-                    ? 'bg-orange-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 bg-white'
-                }`}
-              >
-                <span>40 Feet (40ft)</span>
-                <span className="text-[10px] opacity-80">(Tự động chọn 2 ô)</span>
-              </button>
-            </div>
           </div>
 
           {/* Chọn Tầng (Tier) Selector */}
@@ -721,7 +773,7 @@ export default function YardSlotReservationModal({
             </span>
           </div>
 
-          {/* Legend chuẩn y chang ảnh */}
+          {/* Legend chuẩn CAD đồng nhất 100% với Sơ đồ bãi /yard */}
           <div className="flex flex-wrap items-center gap-3 text-[11px]">
             <div className="flex items-center gap-1.5">
               <span className="w-4 h-3 rounded bg-emerald-500"></span>
@@ -732,36 +784,26 @@ export default function YardSlotReservationModal({
               <span className="font-medium text-slate-700">Vị trí mới chọn</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-4 h-3 rounded bg-purple-100 border-2 border-purple-500"></span>
-              <span className="font-bold text-purple-900">Cont cùng tàu (Đang xếp)</span>
+              <span className="w-4 h-3 rounded bg-[#fef08a] border border-[#d97706]"></span>
+              <span className="font-bold text-amber-900">Cont cùng tàu (ĐT)</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-4 h-3 rounded bg-amber-100 border border-amber-500"></span>
-              <span className="font-medium text-slate-700">Cont khác đã đặt (Bận)</span>
+              <span className="w-4 h-3 rounded bg-[#fef3c7] border border-[#f59e0b]"></span>
+              <span className="font-medium text-amber-900">Đã giữ vị trí (CONT)</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-4 h-3 rounded bg-[#cbe7f7] border border-[#5497c4]"></span>
-              <span className="font-medium text-slate-700">Đang lưu bãi (Bận)</span>
+              <span className="w-4 h-3 rounded bg-[#d9dde2] border border-[#84919c]"></span>
+              <span className="font-medium text-slate-700">Đang lưu bãi</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-4 h-3 rounded bg-[#f8fafc] border border-dashed border-slate-300"></span>
-              <span className="text-slate-500">Ô trống (Có thể chọn)</span>
+              <span className="text-slate-500">Ô trống</span>
             </div>
           </div>
         </div>
 
         {/* SƠ ĐỒ MẶT BẰNG BAY × ROW TRỰC QUAN */}
         <div className="flex flex-col space-y-1.5">
-          <div className="flex justify-between items-center text-xs font-bold text-slate-900">
-            <span className="flex items-center gap-2 text-orange-600 font-extrabold">
-              <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></span>
-              * Mặt bằng Bay × Row (Mặt cắt Tầng T{currentTier})
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium">
-              Đầu dãy ➔ Cuối dãy · Ô nền 20ft (Click vào ô trống để xếp chỗ)
-            </span>
-          </div>
-
           {/* Grid Viewport */}
           <div className="w-full border border-slate-200 rounded-2xl bg-white p-3 shadow-2xs">
             <div
@@ -902,25 +944,27 @@ export default function YardSlotReservationModal({
                                 setWarningMessage(`⚠️ Vị trí đang có container ${existingCont.containerNumber} (Đang lưu bãi thực tế). Không thể xếp đè!`)
                               }
                             }}
-                            className={`h-9 border-2 rounded-xl z-10 px-1 py-0.5 flex flex-col items-center justify-center cursor-not-allowed transition ${
+                            className={`h-9 border rounded-lg z-10 px-1 py-0.5 flex flex-col items-center justify-center cursor-not-allowed transition ${
                               isSibling
-                                ? 'bg-purple-50 border-purple-400 text-purple-900 shadow-2xs hover:bg-purple-100 ring-1 ring-purple-300'
+                                ? 'bg-[#fef08a] border-[#d97706] text-[#78350f] shadow-xs'
                                 : isRes
-                                  ? 'bg-[#fff8db] border-[#f59e0b] text-[#92400e]'
-                                  : 'bg-[#cbe7f7] border-[#5497c4] text-[#0369a1]'
+                                  ? 'bg-[#fef3c7] border-[#f59e0b] text-[#92400e] shadow-xs'
+                                  : 'bg-[#d9dde2] border-[#84919c] text-[#334155]'
                             }`}
                             title={
                               isSibling
-                                ? `🚢 CÙNG TÀU: Cont ${existingCont.containerNumber} (${is40Cont ? '40ft' : '20ft'} - Bay ${padPosition(existingCont.bay)})`
+                                ? `🚢 CÙNG TÀU (ĐT): Cont ${existingCont.containerNumber} (${is40Cont ? '40ft' : '20ft'} - Bay ${padPosition(existingCont.bay)})`
                                 : `ĐÃ BẬN: Cont ${existingCont.containerNumber} (${isRes ? 'Đã giữ chỗ' : 'Đang lưu bãi thực tế'})`
                             }
                           >
-                            <span className="text-[9.5px] font-black tracking-tight truncate w-full text-center font-mono leading-tight">
-                              {isSibling ? `🚢 ${shortCont}` : isRes ? `🔒 ${shortCont}` : `🏢 ${shortCont}`}
+                            <span className="text-[10px] font-mono font-bold tracking-tight truncate w-full text-center leading-tight">
+                              {isSibling ? 'ĐT' : 'CONT'}
                             </span>
-                            <span className="text-[7.5px] font-bold uppercase tracking-tighter leading-none mt-0.5 truncate opacity-90">
-                              {isSibling ? `CÙNG TÀU · ${is40Cont ? '40ft' : '20ft'}` : isRes ? 'ĐÃ ĐẶT TRƯỚC' : 'LƯU BÃI'}
-                            </span>
+                            {shortCont && shortCont !== 'CONT' && shortCont !== 'CONT BÃI' && !shortCont.startsWith('SLOT-') && (
+                              <span className="text-[8px] font-mono font-medium truncate opacity-75 leading-none mt-0.5">
+                                {shortCont}
+                              </span>
+                            )}
                           </button>
                         )
                       }
@@ -984,19 +1028,6 @@ export default function YardSlotReservationModal({
               })}
             </div>
           </div>
-
-          {/* Convention text */}
-          <p className="text-[11px] text-slate/80 leading-relaxed">
-            💡 <strong>Quy ước bãi Tiên Sa:</strong> Bay lẻ ({coveredBays.length > 0 ? coveredBays.map(padPosition).join(', ') : '01, 03...'}) cho 20ft;{' '}
-            {size === 40 ? (
-              <span className="text-signal-orange font-bold">
-                Cont 40ft tự động chiếm 2 ô liền kề {selection ? `(Bay ${padPosition(coveredBays[0])} + Bay ${padPosition(coveredBays[1])}) với Bay danh định là Bay ${padPosition(primaryBay)}` : 'với Bay chẵn tương ứng'}.
-              </span>
-            ) : (
-              <span>Cont 20ft chiếm 1 ô nền tại Bay lẻ.</span>
-            )}{' '}
-            Row đánh số 01–06 theo chiều ngang; Tier 1 bắt đầu tại nền bãi.
-          </p>
         </div>
 
         {/* Footer: Position Summary & Action buttons */}
@@ -1083,6 +1114,8 @@ export default function YardSlotReservationModal({
             </button>
           </div>
         </div>
+          </>
+        )}
 
       </div>
     </div>

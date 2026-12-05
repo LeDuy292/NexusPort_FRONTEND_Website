@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import sourceLayout from '../../../features/yard-design/tienSaLayout.json'
 import TienSaMap from '../../../features/yard-design/TienSaMap'
+import TienSaYardMapModal from '../../../components/Yard/TienSaYardMapModal'
 import BlockDetail from '../../../features/yard-design/BlockDetail'
 import ContainerYardDetailModal from '../../../components/Yard/ContainerYardDetailModal'
 import YardZoneBlockSelectorModal from '../../../components/Yard/YardZoneBlockSelectorModal'
@@ -14,7 +15,8 @@ import {
   isContainerReefer,
   isContainerDG,
   getContainerKey,
-  createSlotRecord
+  createSlotRecord,
+  getMergedYardSlotsForBlock
 } from '../../../services/yardPlanningRules'
 import '../../../features/yard-design/YardDesignPreview.css'
 
@@ -53,7 +55,7 @@ export default function VesselYardAllocationModal({
 
   const popupReeferList = localContainers.filter(c => c.isRf || Boolean(c.isReefer) || (c.containerType || '').includes('RF') || (c.tempRequired || '').includes('-'))
   const popupDryList = localContainers.filter(c => !(c.isRf || Boolean(c.isReefer) || (c.containerType || '').includes('RF') || (c.tempRequired || '').includes('-')))
-  const isApproved = isManifestPermanentlyApproved(vessel) || vessel.portApprovalStatus === 'PORT_APPROVED' || vessel.status === 'PORT_APPROVED'
+  const isApproved = vessel.portApprovalStatus === 'PORT_APPROVED' || vessel.status === 'PORT_APPROVED' || vessel.status === 'DISCHARGING'
   const isImport = String(vessel.direction || '').toUpperCase() === 'IMPORT' || vessel.direction === 'Nhập khẩu'
 
   // Mở luồng đổi bãi 2 bước chuẩn Tiên Sa: Bước 1 (Sơ đồ phân khu / Bản đồ Tiên Sa) ➔ Bước 2 (Mặt bằng Bay & Slot)
@@ -200,7 +202,26 @@ export default function VesselYardAllocationModal({
       return item
     }))
 
-    // 3. Lưu vào yardReservationStore (dùng addReservation)
+    // 3. Giải phóng vị trí bãi cũ nếu có và lưu vị trí mới vào yardReservationStore
+    const oldSlot = changeYardTargetContainer.autoYardSlot || changeYardTargetContainer.allocatedSlot
+    if (oldSlot) {
+      const oldB = oldSlot.blockCode || oldSlot.block
+      const oldBay = Number(oldSlot.bay)
+      const oldRow = Number(oldSlot.row)
+      const oldTier = Number(oldSlot.tier)
+      if (oldB && (oldB !== bCode || oldBay !== bayNum || oldRow !== rowNum || oldTier !== tierNum)) {
+        yardReservationStore.freeSlot({
+          blockCode: oldB,
+          block: oldB,
+          bay: oldBay,
+          row: oldRow,
+          tier: oldTier,
+          containerNo: key,
+          containerId: key,
+        })
+      }
+    }
+
     yardReservationStore.addReservation({
       posId: updatedSlotRecord.posId,
       posCode: updatedSlotRecord.posCode,
@@ -266,19 +287,12 @@ export default function VesselYardAllocationModal({
                 <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${isImport ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
                   {isImport ? 'Hàng Nhập Khẩu' : 'Hàng Xuất Khẩu'}
                 </span>
-                {isApproved ? (
+                {isApproved && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 inline-flex items-center gap-1">
                     ✓ Đã Duyệt Bãi
                   </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300 inline-flex items-center gap-1">
-                    ⏳ Chờ Điều Độ Chấp Nhận (Accept)
-                  </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Kiểm tra vị trí bãi container đề xuất trước khi chuyển tiếp sang quy trình điều phối xe. Bấm vào bất kỳ vị trí nào để xem trên Bản Đồ Bãi Cảng Tiên Sa.
-              </p>
             </div>
           </div>
 
@@ -302,9 +316,6 @@ export default function VesselYardAllocationModal({
                   1. Danh Sách Container Lạnh (Reefer - Cắm Điện Bãi) ({displayedReeferList.length} Container)
                 </h4>
               </div>
-              <span className="text-xs text-cyan-800 font-semibold bg-white/80 px-2 py-0.5 rounded-md border border-cyan-300">
-                ⚡ Quy hoạch Bãi Cont Lạnh: Khu D (D01 · D02) có sẵn ổ cắm Receptacle
-              </span>
             </div>
 
             <div className="overflow-x-auto max-h-64">
@@ -317,7 +328,7 @@ export default function VesselYardAllocationModal({
                     <th className="py-2.5 px-3">Vị Trí Bãi Tiên Sa</th>
                     <th className="py-2.5 px-3">Vận Đơn / Niêm Chì</th>
                     <th className="py-2.5 px-3 text-center">Ổ Cắm Bãi</th>
-                    <th className="py-2.5 px-3 text-right">Thao Tác</th>
+                    {!isApproved && <th className="py-2.5 px-3 text-right">Thao Tác</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cyan-100 text-[12px] font-medium">
@@ -374,20 +385,22 @@ export default function VesselYardAllocationModal({
                             <span>⚡</span> Có ổ cắm
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleOpenChangeYard(item, slot, block, bayNum, rowNum, tierNum)
-                            }}
-                            className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
-                            title="Đổi vị trí xếp bãi cho container này"
-                          >
-                            <span className="material-symbols-outlined text-sm">swap_horiz</span>
-                            <span>Đổi bãi</span>
-                          </button>
-                        </td>
+                        {!isApproved && (
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenChangeYard(item, slot, block, bayNum, rowNum, tierNum)
+                              }}
+                              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
+                              title="Đổi vị trí xếp bãi cho container này"
+                            >
+                              <span className="material-symbols-outlined text-sm">swap_horiz</span>
+                              <span>Đổi bãi</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     )
                   })}
@@ -406,9 +419,6 @@ export default function VesselYardAllocationModal({
                 {popupReeferList.length > 0 ? '2. ' : ''}Danh Sách Container Khô &amp; Hàng Tiêu Chuẩn ({displayedDryList.length} Container)
               </h4>
             </div>
-            <span className="text-xs text-slate-500 font-medium">
-              {isImport ? 'Hàng nhập ưu tiên gần cổng trước (C10 lùi dần C09–C04, rồi đến B04, B03)' : 'Hàng xuất phân bổ các dãy gần cầu tàu (A01–A04, B01–B02, C01–C03)'}
-            </span>
           </div>
 
           <div className="overflow-x-auto max-h-72">
@@ -421,13 +431,13 @@ export default function VesselYardAllocationModal({
                   <th className="py-2.5 px-3">Vị Trí Bãi Tiên Sa</th>
                   <th className="py-2.5 px-3">Vận Đơn (B/L)</th>
                   <th className="py-2.5 px-3 text-center">Trạng Thái Xe</th>
-                  <th className="py-2.5 px-3 text-right">Thao Tác</th>
+                  {!isApproved && <th className="py-2.5 px-3 text-right">Thao Tác</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[12px] font-medium">
                 {displayedDryList.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={isApproved ? 6 : 7} className="py-8 text-center text-slate-400 italic">
                       {popupYardBlockFilter !== 'ALL'
                         ? `Không có container khô nào trong Block ${popupYardBlockFilter}`
                         : 'Toàn bộ tàu là container lạnh chuyên dụng'}
@@ -494,20 +504,22 @@ export default function VesselYardAllocationModal({
                             {item.transportSubmitted ? '● Đã có xe' : '○ Chờ Transport gửi xe'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleOpenChangeYard(item, slot, block, bayNum, rowNum, tierNum)
-                            }}
-                            className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
-                            title="Đổi vị trí xếp bãi cho container này"
-                          >
-                            <span className="material-symbols-outlined text-sm">swap_horiz</span>
-                            <span>Đổi bãi</span>
-                          </button>
-                        </td>
+                        {!isApproved && (
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenChangeYard(item, slot, block, bayNum, rowNum, tierNum)
+                              }}
+                              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer active:scale-95"
+                              title="Đổi vị trí xếp bãi cho container này"
+                            >
+                              <span className="material-symbols-outlined text-sm">swap_horiz</span>
+                              <span>Đổi bãi</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     )
                   })
@@ -532,15 +544,17 @@ export default function VesselYardAllocationModal({
               In Lịch Bãi
             </button>
 
-            {/* NÚT ACCEPT LOGIC BÃI ➔ SANG BƯỚC TIẾP THEO (ĐIỀU PHỐI XE) */}
-            <button
-              type="button"
-              onClick={() => onAcceptAndNext?.(vessel, manualSlotOverrides, localContainers)}
-              className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer hover:shadow-lg active:scale-95"
-            >
-              <span className="material-symbols-outlined text-base">check_circle</span>
-              <span>✓ Xác Nhận &amp; Duyệt Bãi (Accept) ➔ Sang Bước Tiếp Theo</span>
-            </button>
+            {/* CHỈ HIỆN NÚT ACCEPT KHI TÀU CHƯA ĐƯỢC DUYỆT; ĐÃ DUYỆT THÌ CHỈ XEM */}
+            {!isApproved && (
+              <button
+                type="button"
+                onClick={() => onAcceptAndNext?.(vessel, manualSlotOverrides, localContainers)}
+                className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer hover:shadow-lg active:scale-95"
+              >
+                <span className="material-symbols-outlined text-base">check_circle</span>
+                <span>✓ Xác Nhận &amp; Duyệt Bãi (Accept) ➔ Sang Bước Tiếp Theo</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -576,131 +590,23 @@ export default function VesselYardAllocationModal({
           const currentArea = sourceLayout.areas.find(a => a.code === activeBlockCode) || sourceLayout.areas[0]
           const maxModules = Math.max(...sourceLayout.areas.map(a => a.planning.bayModules))
 
-          // 1. Thu thập các container đã có sẵn trước đó trong Block này (BẢO VỆ 100% KHÔNG ĐƯỢC ĐÈ LÊN)
+          // 1. Thu thập toàn bộ các ô bãi đã có container sẵn trước đó (BẢO VỆ 100% KHÔNG ĐƯỢC ĐÈ LÊN)
           const currentManifestContNumbers = new Set(
-            localContainers.map(c => String(c.containerId || c.containerNumber || '').trim().toUpperCase())
+            localContainers.map(c => String(c.containerId || c.containerNumber || '').trim().toUpperCase()).filter(Boolean)
           )
 
-          // 1a. Container đã đặt chỗ trong yardReservationStore (của chuyến tàu khác hoặc đã lưu từ trước)
-          const storeRes = (yardReservationStore.getReservations() || [])
-            .filter(r => (r.blockCode || r.block) === activeBlockCode)
-            .filter(r => {
-              const cNo = String(r.containerNo || r.containerId || '').trim().toUpperCase()
-              return Boolean(cNo) && cNo !== 'CONT' && !cNo.startsWith('SLOT-') && !currentManifestContNumbers.has(cNo)
-            })
-            .map(r => {
-              const bayNum = Number(r.bay) || 1
-              const is20 = isContainer20(r) || (bayNum % 2 !== 0)
-              const is40 = !is20
-              const size = is40 ? 40 : 20
-              return {
-                id: `res-${r.posId || `${r.blockCode}-${bayNum}-${r.row}-${r.tier}`}`,
-                block: r.blockCode || activeBlockCode,
-                blockCode: r.blockCode || activeBlockCode,
-                bay: bayNum,
-                row: Number(r.row) || 1,
-                tier: Number(r.tier) || 1,
-                status: 'reserved',
-                containerNumber: r.containerNo || r.containerId,
-                reservedContainerNumber: r.containerNo || r.containerId,
-                containerLengthFt: size,
-                size,
-                moduleSpan: is40 ? 2 : 1,
-                moduleStart: is40 ? (bayNum % 2 === 0 ? Math.floor(bayNum / 2) - 1 : Math.floor((bayNum - 1) / 2)) : Math.floor((bayNum - 1) / 2),
-                bookingDetails: r.booking || {},
-                driverName: r.driverName || r.booking?.driverName,
-                company: r.company || r.booking?.company,
-              }
-            })
+          // Lấy dữ liệu mặt bằng bãi đồng nhất 100% với trang /yard (Bản Đồ Bãi)
+          const allBlockExistingSlots = getMergedYardSlotsForBlock(
+            activeBlockCode,
+            yardInventory,
+            yardReservationStore.getReservations(),
+            new Map()
+          )
 
-          // 1b. Container từ các booking đã duyệt của các tàu khác (allBookings)
-          const otherBookingSlots = (allBookings || [])
-            .filter(b => {
-              const cNo = String(b.containerId || b.containerNo || '').trim().toUpperCase()
-              if (!cNo || cNo === 'CONT' || cNo.startsWith('SLOT-') || currentManifestContNumbers.has(cNo)) return false
-              const vName = b.vesselName || ''
-              if (vessel?.vesselName && vName.toLowerCase().trim() === vessel.vesselName.toLowerCase().trim()) return false
-              const slot = b.autoYardSlot || {}
-              const bCode = slot.blockCode || slot.block
-              return bCode === activeBlockCode
-            })
-            .map(b => {
-              const slot = b.autoYardSlot || {}
-              const bayNum = Number(slot.bay) || 1
-              const is20 = isContainer20({ ...b, ...slot, bay: bayNum }) || (bayNum % 2 !== 0)
-              const is40 = !is20
-              return {
-                id: `booking-${b.id || b.containerId}`,
-                block: activeBlockCode,
-                blockCode: activeBlockCode,
-                bay: bayNum,
-                row: Number(slot.row) || 1,
-                tier: Number(slot.tier) || 1,
-                status: 'reserved',
-                containerNumber: b.containerId || b.containerNo,
-                reservedContainerNumber: b.containerId || b.containerNo,
-                containerLengthFt: is40 ? 40 : 20,
-                size: is40 ? 40 : 20,
-                moduleSpan: is40 ? 2 : 1,
-                moduleStart: is40 ? (bayNum % 2 === 0 ? Math.floor(bayNum / 2) - 1 : Math.floor((bayNum - 1) / 2)) : Math.floor((bayNum - 1) / 2),
-                vesselName: b.vesselName,
-                company: b.company,
-              }
-            })
-
-          // 1c. Container đã ở trong bãi thực tế (API tồn kho bãi hoặc blocksData)
-          // CHÚ Ý: CHỈ LẤY NHỮNG Ô THỰC SỰ CÓ CONTAINER (có containerNumber hợp lệ và status != 'empty')
-          // TUYỆT ĐỐI KHÔNG lấy các ô hình học trống từ layout của bãi!
-          const rawBackendSlots = (yardInventory?.slots || []).filter(s => s.block === activeBlockCode)
-          const liveBlock = blocksData.find(b => (b.blockCode || b.code) === activeBlockCode)
-          const rawLiveSlots = (liveBlock?.slots || []).filter(s => s.block === activeBlockCode || !s.block)
-          const candidateInYard = (rawBackendSlots.length > 0 ? rawBackendSlots : rawLiveSlots).filter(s => {
+          // Lọc bỏ những slot trùng với container của chuyến tàu hiện tại (nếu trước đó đã lưu nháp vào store)
+          const existingOccupiedSlots = allBlockExistingSlots.filter(s => {
             const cNo = String(s.containerNumber || s.containerId || s.reservedContainerNumber || '').trim().toUpperCase()
-            const st = String(s.status || '').toLowerCase()
-            const hasRealCont = Boolean(cNo) && cNo !== 'CONT' && !cNo.startsWith('SLOT-') && cNo !== 'UNDEFINED' && cNo !== 'NULL'
-            const isRealStatus = st === 'occupied' || st === 'in_yard' || st === 'reserved'
-            return hasRealCont && isRealStatus && st !== 'empty' && st !== 'available'
-          })
-
-          const inYardSlots = candidateInYard
-            .filter(s => {
-              const cNo = String(s.containerNumber || s.containerId || s.reservedContainerNumber || '').trim().toUpperCase()
-              return Boolean(cNo) && !currentManifestContNumbers.has(cNo)
-            })
-            .map(s => {
-              const bayNum = Number(s.bay) || 1
-              const is20 = isContainer20(s) || (bayNum % 2 !== 0)
-              const is40 = !is20
-              return {
-                id: `inyard-${s.id || `${s.block || activeBlockCode}-${bayNum}-${s.row}-${s.tier}`}`,
-                block: s.block || activeBlockCode,
-                blockCode: s.block || activeBlockCode,
-                bay: bayNum,
-                row: Number(s.row) || 1,
-                tier: Number(s.tier) || 1,
-                status: 'occupied',
-                containerNumber: s.containerNumber || s.containerId || s.reservedContainerNumber,
-                containerLengthFt: is40 ? 40 : 20,
-                size: is40 ? 40 : 20,
-                moduleSpan: is40 ? 2 : 1,
-                moduleStart: s.moduleStart ?? (is40 ? (bayNum % 2 === 0 ? Math.floor(bayNum / 2) - 1 : Math.floor((bayNum - 1) / 2)) : Math.floor((bayNum - 1) / 2)),
-                vesselName: s.vesselName || 'Đang lưu bãi',
-              }
-            })
-
-          // Hợp nhất toàn bộ các ô đã có container sẵn trước đó (để thuật toán quy hoạch tránh xa ra):
-          const existingOccupiedSlots = []
-          const seenOccKeys = new Set()
-          const seenOccConts = new Set()
-          ;[...storeRes, ...otherBookingSlots, ...inYardSlots].forEach(item => {
-            const cNo = String(item.containerNumber || item.reservedContainerNumber || '').trim().toUpperCase()
-            const coordKey = `${item.blockCode || item.block}-${item.bay}-${item.row}-${item.tier}`
-            if (!cNo || cNo === 'CONT' || cNo.startsWith('SLOT-')) return
-            if (!seenOccKeys.has(coordKey) && !seenOccConts.has(cNo)) {
-              seenOccKeys.add(coordKey)
-              seenOccConts.add(cNo)
-              existingOccupiedSlots.push(item)
-            }
+            return !currentManifestContNumbers.has(cNo)
           })
 
           // 2. Container chuẩn bị hạ đặt của chuyến tàu này (sáng vàng hổ phách + nhãn ĐT)
@@ -708,7 +614,7 @@ export default function VesselYardAllocationModal({
           const containersInThisBlock = manifestHighlightBlocks[activeBlockCode]?.containers || []
 
           // Lập kế hoạch xếp bãi chuẩn Tiên Sa qua module tập trung yardPlanningRules:
-          // Xếp 40ft trước, 20ft sau, VÀ TRÁNH 100% TOÀN BỘ CÁC Ô ĐÃ CÓ CONTAINER SẴN
+          // Xếp 40ft trước, 20ft sau, TẬP TRUNG VÀO 1 BAY, VÀ TRÁNH 100% TOÀN BỘ CÁC Ô ĐÃ CÓ CONTAINER SẴN
           const blockSlotMap = planContainersForBlock(
             containersInThisBlock,
             activeBlockCode,
@@ -761,27 +667,8 @@ export default function VesselYardAllocationModal({
           // 3. HỢP NHẤT TOÀN BỘ CÁC VỊ TRÍ CONTAINER VÀO SƠ ĐỒ:
           // Container cũ (existingOccupiedSlots) ĐƯỢC BẢO VỆ 100%, container mới (manifestSlots) xếp vào các ô còn lại
           const combinedYardSlots = [...existingOccupiedSlots]
-          const isCellOccupied = (bCode, row, tier, bay) => {
-            return combinedYardSlots.some(existing => {
-              if ((existing.blockCode || existing.block) !== bCode || Number(existing.row) !== Number(row) || Number(existing.tier) !== Number(tier)) {
-                return false
-              }
-              if (Number(existing.bay) === Number(bay)) return true
-              if (existing.moduleSpan === 2) {
-                const mStart = existing.moduleStart
-                const bayA = mStart * 2 + 1
-                const bayB = mStart * 2 + 2
-                const bayC = mStart * 2 + 3
-                if (Number(bay) === bayA || Number(bay) === bayB || Number(bay) === bayC) return true
-              }
-              return false
-            })
-          }
-
           manifestSlots.forEach(mSlot => {
-            if (!isCellOccupied(mSlot.blockCode || mSlot.block, mSlot.row, mSlot.tier, mSlot.bay)) {
-              combinedYardSlots.push(mSlot)
-            }
+            combinedYardSlots.push(mSlot)
           })
 
           const yardSlots = combinedYardSlots
@@ -794,59 +681,33 @@ export default function VesselYardAllocationModal({
           const focusPos = `${activeBlockCode}.${String(targetBay).padStart(2, '0')}.${String(targetRow).padStart(2, '0')}.${targetTier}`
 
           return (
-            <div className="fixed inset-0 bg-carbon/80 backdrop-blur-md z-[70] flex items-center justify-center p-2 sm:p-4">
-              <div className="bg-white w-full max-w-6xl max-h-[96vh] rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xl border border-slate-200 overflow-y-auto animate-in zoom-in-95 duration-150 font-sans">
-                {/* Header Bản Đồ Bãi */}
-                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-orange-600 text-white flex items-center justify-center shadow-xs shrink-0">
-                      <span className="material-symbols-outlined text-xl">map</span>
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900 font-heading">
-                          Bản Đồ Bãi Cảng Tiên Sa · Tàu {vessel.vesselName} ({vessel.voyageNumber})
-                        </h3>
-                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                          {yardViewMode === 'detail' ? `Mặt bằng Bay × Row: Block ${activeBlockCode}` : 'Sơ đồ toàn cảng Tiên Sa'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {yardViewMode === 'detail'
-                          ? `Mặt bằng chi tiết Block ${activeBlockCode}. Các ô hạ đặt được đánh dấu [ĐT] và sáng màu vàng hổ phách. Bấm vào ô để xem thông tin container.`
-                          : 'Các block có container của tàu đang sáng màu vàng và đánh dấu [ĐT]. Bấm vào từng Block để xem mặt bằng Bay × Row.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {/* Nút chuyển chế độ xem: BlockDetail vs Toàn Cảng */}
-                    <button
-                      type="button"
-                      onClick={() => setYardViewMode(m => m === 'detail' ? 'map' : 'detail')}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition flex items-center gap-1.5 shadow-2xs"
-                    >
-                      <span className="material-symbols-outlined text-sm">
-                        {yardViewMode === 'detail' ? 'public' : 'grid_view'}
-                      </span>
-                      <span>{yardViewMode === 'detail' ? '← Xem Toàn Cảng' : `Xem Block ${activeBlockCode} →`}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setViewingYardMapContainer(null)
-                        setSelectedMapBlockCode(null)
-                      }}
-                      className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer transition shrink-0"
-                      title="Đóng bản đồ bãi"
-                    >
-                      <span className="material-symbols-outlined text-base">close</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Thanh nút bấm nhanh các Block có container của tàu */}
+            <TienSaYardMapModal
+              isOpen={true}
+              zIndexClass="z-[70]"
+              onClose={() => {
+                setViewingYardMapContainer(null)
+                setSelectedMapBlockCode(null)
+              }}
+              title={`Bản Đồ Bãi Cảng Tiên Sa · Tàu ${vessel.vesselName} (${vessel.voyageNumber})`}
+              badge={yardViewMode === 'detail' ? `Mặt bằng Bay × Row: Block ${activeBlockCode}` : 'Sơ đồ toàn cảng Tiên Sa'}
+              subtitle={
+                yardViewMode === 'detail'
+                  ? `Mặt bằng chi tiết Block ${activeBlockCode}. Các ô hạ đặt được đánh dấu [ĐT] và sáng màu vàng hổ phách. Bấm vào ô để xem thông tin container.`
+                  : 'Các block có container của tàu đang đánh dấu [ĐT]; các ô đang lưu bãi hiển thị đồng bộ mật độ màu với Bản Đồ Bãi.'
+              }
+              headerActions={
+                <button
+                  type="button"
+                  onClick={() => setYardViewMode(m => m === 'detail' ? 'map' : 'detail')}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition flex items-center gap-1.5 shadow-2xs"
+                >
+                  <span className="material-symbols-outlined text-sm">
+                    {yardViewMode === 'detail' ? 'public' : 'grid_view'}
+                  </span>
+                  <span>{yardViewMode === 'detail' ? '← Xem Toàn Cảng' : `Xem Block ${activeBlockCode} →`}</span>
+                </button>
+              }
+              topContent={
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
                   <span className="text-slate-500 text-[11px] font-semibold shrink-0">Các Block có container (ĐT):</span>
                   {highlightBlockKeys.map(bCode => {
@@ -873,51 +734,36 @@ export default function VesselYardAllocationModal({
                     )
                   })}
                 </div>
-
-                {/* KHUNG NỘI DUNG: BLOCKDETAIL (MẶT BẰNG BAY x ROW) HOẶC TIENSAMAP (TOÀN CẢNG) */}
-                <div className="yard-design-preview rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-50">
-                  {yardViewMode === 'detail' ? (
-                    <BlockDetail
-                      key={`${activeBlockCode}-${focusPos}`}
-                      area={currentArea}
-                      inventorySlots={yardSlots}
-                      focusPosition={focusPos}
-                      maxModules={maxModules}
-                      onBack={() => setYardViewMode('map')}
-                      onOpenContainerDetail={(contData) => {
-                        setYardContainerDetailModal({
-                          isOpen: true,
-                          data: contData
-                        })
-                      }}
-                    />
-                  ) : (
-                    <TienSaMap
-                      layout={sourceLayout}
-                      selectedCode={activeBlockCode}
-                      onSelectArea={(area) => {
-                        setSelectedMapBlockCode(area.code)
-                        setYardViewMode('detail')
-                      }}
-                      highlightBlocks={manifestHighlightBlocks}
-                    />
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setViewingYardMapContainer(null)
-                      setSelectedMapBlockCode(null)
-                    }}
-                    className="px-5 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-semibold cursor-pointer transition shadow-xs"
-                  >
-                    Đóng Bản Đồ Bãi
-                  </button>
-                </div>
-              </div>
-            </div>
+              }
+            >
+              {yardViewMode === 'detail' ? (
+                <BlockDetail
+                  key={`${activeBlockCode}-${focusPos}`}
+                  area={currentArea}
+                  inventorySlots={yardSlots}
+                  focusPosition={focusPos}
+                  maxModules={maxModules}
+                  onBack={() => setYardViewMode('map')}
+                  onOpenContainerDetail={(contData) => {
+                    setYardContainerDetailModal({
+                      isOpen: true,
+                      data: contData
+                    })
+                  }}
+                />
+              ) : (
+                <TienSaMap
+                  layout={sourceLayout}
+                  selectedCode={activeBlockCode}
+                  inventory={yardInventory}
+                  onSelectArea={(area) => {
+                    setSelectedMapBlockCode(area.code)
+                    setYardViewMode('detail')
+                  }}
+                  highlightBlocks={manifestHighlightBlocks}
+                />
+              )}
+            </TienSaYardMapModal>
           )
         })()}
 

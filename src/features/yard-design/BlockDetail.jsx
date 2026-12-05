@@ -40,6 +40,11 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
  const live=Array.isArray(inventorySlots)
  const isItem40 = (item) => {
    if (!item) return false
+   // Quy ước ISO bãi Tiên Sa: Bay lẻ (01, 03, 05...) LUÔN là 20ft (1 ô); Bay chẵn (02, 06, 10...) LUÔN là 40ft (2 ô)
+   const bayNum = Number(item.bay || 0)
+   if (bayNum > 0 && bayNum % 2 !== 0) return false
+   if (bayNum > 0 && bayNum % 2 === 0) return true
+
    const sizeNum = Number(item.containerLengthFt || item.size || 0)
    if (sizeNum === 20) return false
    if (sizeNum === 40 || sizeNum === 45) return true
@@ -47,10 +52,6 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
    const t = String(item.containerType || item.isoType || item.type || '').toUpperCase()
    if (t.includes('20') || /^2[0-9A-Z]/.test(t) || t.includes('22G') || t.includes('22R') || t.includes('20GP') || t.includes('20DC')) return false
    if (t.includes('40') || t.includes('45') || /^4[0-9A-Z]/.test(t) || t.includes('42G') || t.includes('45G') || t.includes('40HC') || t.includes('40GP')) return true
-
-   const bayNum = Number(item.bay || 0)
-   if (bayNum > 0 && bayNum % 2 !== 0) return false // Bay lẻ = 20ft
-   if (bayNum > 0 && bayNum % 2 === 0) return true  // Bay chẵn = 40ft
 
    return item.moduleSpan === 2
  }
@@ -69,7 +70,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
   }
  }) || null
  const address=activeSlot?{bay:activeSlot.bay,code:`${area.code}.${padPosition(activeSlot.bay)}.${padPosition(activeSlot.row)}.${activeSlot.tier}`,modules:Array.from({length:activeSlot.moduleSpan},(_,i)=>(activeSlot.moduleStart+i)*2-1)}:slotAddress(area,selection.module,selection.row,selection.tier,size)
- const displayedSize=activeSlot?.containerLengthFt||size
+ const displayedSize=activeSlot?(isItem40(activeSlot)?40:20):size
  const chooseSize=value=>{setSize(value);setSelection(current=>({...current,module:Math.min(current.module,bayModules-(value===40?2:1))}))}
  return <section className="yard-block-detail" aria-label={`Chi tiết block ${area.code}`}>
   <header className="yard-detail-heading"><div><button type="button" onClick={onBack}>← Toàn cảng</button><h2>Block {area.code}</h2><span className={lengthBasis==='user-count'?'count-source':'count-estimate'}>{lengthBasis==='user-count'?'Chiều dài theo số bạn cung cấp':'Chiều dài ước tính theo tỷ lệ'}</span></div><strong>{bayModules} vị trí 20ft / row</strong></header>
@@ -246,9 +247,9 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
             });
             const stackCount = tiersAtPos.length;
 
-            // Nhãn chữ trong ô: Nếu chuẩn bị hạ đặt (isDt) thì ghi 'ĐT' (kèm số tầng T1/T2 nếu chồng tầng), còn cont khác thì 'CONT'
+            // Nhãn chữ trong ô: Chuẩn Tiên Sa: 'ĐT' cho cont hạ đặt từ tàu, hoặc 'CONT' cho container trên bãi
             const containerLabel = hasContainer 
-              ? (isDt ? (stackCount > 1 ? `ĐT (T${selection.tier})` : 'ĐT') : (stackCount > 1 ? `CONT (T${selection.tier})` : 'CONT'))
+              ? (isDt ? 'ĐT' : 'CONT')
               : (selected ? (size === 40 ? '40' : '20') : '');
 
             return <button

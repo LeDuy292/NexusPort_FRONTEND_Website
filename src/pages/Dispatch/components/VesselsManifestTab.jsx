@@ -34,6 +34,7 @@ export default function VesselsManifestTab({
   setVesselPageSize,
   onOpenManifestDetail,
   onOpenYardPlanning,
+  loading = false,
 }) {
   return (
     <div className="space-y-4">
@@ -119,9 +120,44 @@ export default function VesselsManifestTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-chalk font-medium">
-              {filteredVessels.length === 0 ? null : (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 px-4 text-center">
+                    <div className="inline-flex flex-col items-center gap-2 text-slate-500">
+                      <span className="material-symbols-outlined text-2xl animate-spin text-signal-orange">progress_activity</span>
+                      <span className="text-xs font-bold">Đang tải danh sách tàu...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredVessels.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 px-4 text-center">
+                    <div className="inline-flex flex-col items-center gap-2 text-slate-500">
+                      <span className="material-symbols-outlined text-3xl text-slate-400">directions_boat</span>
+                      <div className="text-xs font-bold text-carbon">
+                        {vesselSearch ? 'Không có chuyến tàu nào phù hợp với từ khóa tìm kiếm.' : 'Không có chuyến tàu nào.'}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {vesselSearch
+                          ? 'Thử nhập lại tên tàu, số chuyến hoặc mã bản khai khác.'
+                          : 'Hiện chưa có bản khai e-Manifest nào được hãng tàu gửi đến cảng.'}
+                      </div>
+                      {vesselSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setVesselSearch?.('')}
+                          className="mt-1 px-3 py-1.5 bg-carbon text-white rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        >
+                          <span className="material-symbols-outlined text-sm">filter_alt_off</span>
+                          <span>Xóa tìm kiếm</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
                 pagedVessels.map(m => {
-                  const isApproved = isManifestPermanentlyApproved(m) || m.portApprovalStatus === 'PORT_APPROVED' || m.status === 'PORT_APPROVED'
+                  const isApproved = m.portApprovalStatus === 'PORT_APPROVED' || m.status === 'PORT_APPROVED' || m.status === 'DISCHARGING'
                   const vKey = m.manifestNumber || m.manifestId
 
                   return (
@@ -201,11 +237,11 @@ export default function VesselsManifestTab({
                                 e.stopPropagation()
                                 onOpenYardPlanning?.(m)
                               }}
-                              title="Xem danh sách vị trí bãi container đã duyệt của tàu này"
+                              title="Xem vị trí bãi container đã duyệt (chỉ xem)"
                               className="h-7 px-2.5 bg-fog hover:bg-chalk/70 text-carbon border border-chalk rounded-lg font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer transition shadow-2xs"
                             >
-                              <span className="material-symbols-outlined text-[13px] text-emerald-600 font-bold">check_circle</span>
-                              <span>Vị Trí Bãi (Đã duyệt)</span>
+                              <span className="material-symbols-outlined text-[13px] text-emerald-600 font-bold">visibility</span>
+                              <span>Xem Bãi</span>
                             </button>
                           )}
 

@@ -52,6 +52,35 @@ export default function ReportsAnalytics() {
             <Stat label="Doanh thu dịch vụ" value={money(data.totals.revenue)} tone="orange" />
           </div>
 
+          {data.kpi && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <Stat
+                label="Thời gian quay vòng xe (TTT)"
+                value={data.kpi.avgTurnaroundMinutes != null ? `${data.kpi.avgTurnaroundMinutes} phút` : '—'}
+                sub={data.kpi.turnaroundSamples > 0 ? `Tính từ ${num(data.kpi.turnaroundSamples)} lượt hoàn tất` : 'Chưa đủ cặp Gate In/Out'}
+                tone="blue"
+              />
+              <Stat
+                label="Tỷ lệ lấp đầy toàn bãi"
+                value={`${data.kpi.yardOccupancyPct}%`}
+                sub={`${num(data.kpi.usedSlots)} / ${num(data.kpi.totalSlots)} ô đang dùng`}
+                tone={data.kpi.yardOccupancyPct >= 85 ? 'red' : 'green'}
+              />
+              <Stat
+                label="Container lạnh đang cắm điện"
+                value={num(data.kpi.activeReeferSessions)}
+                sub={data.kpi.openReeferAlerts > 0 ? `${num(data.kpi.openReeferAlerts)} cảnh báo nhiệt độ chưa xử lý` : 'Nhiệt độ ổn định (0 cảnh báo)'}
+                tone={data.kpi.openReeferAlerts > 0 ? 'red' : 'green'}
+              />
+              <Stat
+                label="Phí đảo chuyển bãi (Shifting)"
+                value={money(data.kpi.shiftingPaidAmount + data.kpi.shiftingUnpaidAmount)}
+                sub={`${num(data.kpi.shiftingCount)} lượt · Đã thu ${money(data.kpi.shiftingPaidAmount)}`}
+                tone="orange"
+              />
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <Card title="Lịch hẹn và lưu lượng cổng theo ngày">
               <DailyBars data={data.daily} series={[{ key: 'bookings', label: 'Lịch hẹn', color: '#f97316' }, { key: 'gateIn', label: 'Vào cổng', color: '#3b82f6' }, { key: 'gateOut', label: 'Ra cổng', color: '#10b981' }]} />
