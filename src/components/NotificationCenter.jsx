@@ -33,6 +33,8 @@ export default function NotificationCenter() {
   const [loading, setLoading] = useState(false)
   const [filterUnread, setFilterUnread] = useState(false)
   const dropdownRef = useRef(null)
+  const isOpenRef = useRef(isOpen)
+  useEffect(() => { isOpenRef.current = isOpen }, [isOpen])
 
   const fetchUnreadCount = async () => {
     try {
@@ -68,45 +70,47 @@ export default function NotificationCenter() {
     // 1. Lắng nghe custom event từ Simulator hoặc thao tác trong cùng ứng dụng
     const handleLocalUpdate = () => {
       fetchUnreadCount()
-      if (isOpen) fetchNotifications()
+      if (isOpenRef.current) fetchNotifications()
     }
     window.addEventListener('cargo_notification_updated', handleLocalUpdate)
 
-    // 2. Kết nối Socket.IO nhận thông báo realtime
+    // 2. Kết nối Socket.IO nhận thông báo realtime (chỉ khởi tạo 1 lần, không đóng/mở lại khi bấm chuông)
     let socket = null
-    try {
-      const token = getToken()
-      if (token) {
-        socket = io(getRealtimeUrl(), {
-          auth: { token },
-          transports: ['websocket', 'polling'],
-          reconnection: true,
-          reconnectionAttempts: 5,
-          reconnectionDelay: 1000,
-        })
+    let disposed = false
+    const connectTimer = setTimeout(() => {
+      if (disposed) return
+      try {
+        const token = getToken()
+        if (token) {
+          socket = io(getRealtimeUrl(), {
+            auth: { token },
+            transports: ['polling', 'websocket'],
+            reconnection: true,
+            reconnectionAttempts: 5,
+            reconnectionDelay: 2000,
+          })
 
-        socket.on('cargo_notification:new', (notif) => {
-          fetchUnreadCount()
-          if (isOpen) {
-            fetchNotifications()
-          }
-        })
+          socket.on('cargo_notification:new', () => {
+            fetchUnreadCount()
+            if (isOpenRef.current) fetchNotifications()
+          })
 
-        socket.on('cargo_notification:broadcast', () => {
-          fetchUnreadCount()
-          if (isOpen) {
-            fetchNotifications()
-          }
-        })
+          socket.on('cargo_notification:broadcast', () => {
+            fetchUnreadCount()
+            if (isOpenRef.current) fetchNotifications()
+          })
+        }
+      } catch (err) {
+        console.warn('Lỗi kết nối Socket NotificationCenter:', err)
       }
-    } catch (err) {
-      console.warn('Lỗi kết nối Socket NotificationCenter:', err)
-    }
+    }, 150)
 
-    // 3. Polling dự phòng mỗi 6s
-    const timer = setInterval(fetchUnreadCount, 6000)
+    // 3. Polling dự phòng mỗi 30s (đã có Socket.IO realtime)
+    const timer = setInterval(fetchUnreadCount, 30000)
 
     return () => {
+      disposed = true
+      clearTimeout(connectTimer)
       clearInterval(timer)
       window.removeEventListener('cargo_notification_updated', handleLocalUpdate)
       if (socket) {
@@ -115,7 +119,7 @@ export default function NotificationCenter() {
         socket.disconnect()
       }
     }
-  }, [isOpen])
+  }, [])
 
   useEffect(() => {
     if (isOpen) {
