@@ -17,6 +17,8 @@ import EportServiceOrdersTab from './components/EportServiceOrdersTab'
 import VesselYardAllocationModal from './components/VesselYardAllocationModal'
 import VesselManifestDetailModal from './components/VesselManifestDetailModal'
 import { planAllManifestContainers } from '../../services/yardPlanningRules'
+import { invalidateSharedYardSnapshot } from '../../features/yard-design/TienSaMap'
+import { remoteStateStore } from '../../services/remoteStateStore'
 import GateBookingDetailModal from './components/GateBookingDetailModal'
 import {
   BookingApproveModal,
@@ -188,6 +190,8 @@ export default function GateBookingRequests() {
   const navigate = useNavigate()
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(false)
+  const [vesselLoading, setVesselLoading] = useState(false)
+  const [scheduleLoading, setScheduleLoading] = useState(false)
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('')
@@ -285,7 +289,7 @@ export default function GateBookingRequests() {
   }, [])
 
   // Cảng phê duyệt / chấp nhận Bản khai Tàu -> Tự động tách ra bảng mới chia theo từng Công ty vận tải để xét duyệt
-  const handleApproveVesselManifest = async (manifestId) => {
+  const handleApproveVesselManifest = async (manifestId, { skipAutoPreAllocate = false } = {}) => {
     // 1. Kiểm tra xem tàu này đã có Kế hoạch Phân Bổ Bãi Tự Động (Smart Yard Pre-Allocation) từ Backend chưa
     let matchedPlan = null
     try {
@@ -301,10 +305,12 @@ export default function GateBookingRequests() {
       console.warn('Lấy kế hoạch phân bổ bãi tự động có sẵn:', e)
     }
 
-    // 2. Phê duyệt bản khai tàu, áp dụng ngay vị trí từ Kế Hoạch Phân Bổ Bãi Tự Động đã có (nếu có)
+    // 2. Phê duyệt bản khai tàu, chờ ghi xong PORT_APPROVED + generatedBookings xuống PostgreSQL trước khi ghi tiếp slot
     const res = manifestPortSyncService.approveManifestByPort(manifestId, matchedPlan)
+    if (res?.dbSyncPromise) {
+      await res.dbSyncPromise
+    }
     const approvedManifest = res?.approvedManifest
-    const newGateBookings = res?.newGateBookings || []
 
     setManifestSyncVersion(v => v + 1)
     if (approvedManifest?.manifestNumber || manifestId) {
@@ -315,34 +321,38 @@ export default function GateBookingRequests() {
       setSelectedVesselManifest(null)
     }
 
-    // 3. Tự động kích hoạt thuật toán Phân bổ bãi thông minh (Smart Yard Pre-Allocation) từ Backend C#
-    try {
-      const targetManifestId = matchedPlan?.manifestId || approvedManifest?.id || (manifestId && !String(manifestId).startsWith('MNF-') ? manifestId : null)
-      if (targetManifestId) {
-        yardDischargeService.preAllocate(targetManifestId).then(updatedPlan => {
-          if (updatedPlan?.containers && Array.isArray(updatedPlan.containers)) {
-            for (const c of updatedPlan.containers) {
-              if (c.reservedSlot) {
-                manifestPortSyncService.syncYardSlotAcrossAll({
-                  containerNumber: c.containerNumber,
-                  manifestId: targetManifestId,
-                  newSlotCoordinate: c.reservedSlot,
-                  reason: c.allocationReason || 'Thuật toán Smart Yard Pre-Allocation tự động phân bổ',
-                  status: c.dischargeStatus === 'IN_YARD' ? 'in_yard' : 'reserved',
-                  vesselName: updatedPlan.vesselName,
-                  voyageNumber: updatedPlan.voyageNumber,
-                })
+    // 3. Chỉ chạy auto preAllocate nếu duyệt nhanh (không qua popup đã xếp sẵn vị trí)
+    if (!skipAutoPreAllocate) {
+      try {
+        const targetManifestId = matchedPlan?.manifestId || approvedManifest?.id || (manifestId && !String(manifestId).startsWith('MNF-') ? manifestId : null)
+        if (targetManifestId) {
+          yardDischargeService.preAllocate(targetManifestId).then(updatedPlan => {
+            if (updatedPlan?.containers && Array.isArray(updatedPlan.containers)) {
+              for (const c of updatedPlan.containers) {
+                if (c.reservedSlot) {
+                  manifestPortSyncService.syncYardSlotAcrossAll({
+                    containerNumber: c.containerNumber,
+                    manifestId: targetManifestId,
+                    newSlotCoordinate: c.reservedSlot,
+                    reason: c.allocationReason || 'Thuật toán Smart Yard Pre-Allocation tự động phân bổ',
+                    status: c.dischargeStatus === 'IN_YARD' ? 'in_yard' : 'reserved',
+                    vesselName: updatedPlan.vesselName,
+                    voyageNumber: updatedPlan.voyageNumber,
+                  })
+                }
               }
             }
-          }
-        }).catch(() => { })
+          }).catch(() => { })
+        }
+      } catch (e) {
+        console.warn('Auto preAllocate warning:', e)
       }
-    } catch (e) {
-      console.warn('Auto preAllocate warning:', e)
     }
 
+    invalidateSharedYardSnapshot()
+
     showToast(
-      `🟢 Đã duyệt tàu ${approvedManifest?.vesselName || manifestId}! Đã áp dụng phân bổ bãi tự động chuẩn: Hàng xuất gần cổng, Hàng nhập gần biển, Cont lạnh/DG ưu tiên, Cont nặng hạ tầng dưới.`
+      `🟢 Đã duyệt tàu ${approvedManifest?.vesselName || manifestId}! Đã ghi nhận vị trí đặt chỗ vào Sơ đồ bãi.`
     )
   }
 
@@ -351,30 +361,32 @@ export default function GateBookingRequests() {
     if (!manifest) return
     const mId = manifest.manifestId || manifest.manifestNumber || manifest.id
 
-    // 1. Phê duyệt bản khai tàu & tự động gán vị trí bãi
-    await handleApproveVesselManifest(mId)
+    // 1. Phê duyệt bản khai tàu (giữ nguyên vị trí đã xếp ở popup, không chạy preAllocate ghi đè)
+    await handleApproveVesselManifest(mId, { skipAutoPreAllocate: true })
 
-    // 2. Thu thập và đồng bộ ngay 100% vị trí bãi từ Popup sang Bookings & yardReservationStore
+    // 2. Ghi tuần tự 100% vị trí bãi đặt chỗ vào PostgreSQL (persistent_yard_reservations + yard_slots + manifest + C# Core)
     const effectiveList = Array.isArray(containerList) && containerList.length > 0 ? containerList : popupContainerList
-    if (Array.isArray(effectiveList)) {
-      effectiveList.forEach(c => {
+    if (Array.isArray(effectiveList) && effectiveList.length > 0) {
+      for (const c of effectiveList) {
         const key = String(c.containerNumber || c.containerId || c.containerNo || c.id || '').trim().toUpperCase()
         const manual = overrides?.[key]
         const slot = manual || c.autoYardSlot
         if (key && slot) {
           const slotCoord = slot.coordinate || `${slot.blockCode || slot.block}-${String(slot.bay || 1).padStart(2, '0')}-${String(slot.row || 1).padStart(2, '0')}-${slot.tier || 1}`
-          manifestPortSyncService.syncYardSlotAcrossAll({
+          await manifestPortSyncService.syncYardSlotAcrossAll({
             containerNumber: key,
             manifestId: mId,
             newSlotCoordinate: slotCoord,
-            reason: 'Điều độ viên xác nhận vị trí bãi đề xuất từ Bản Khai Tàu',
+            reason: 'Điều độ viên chấp nhận vị trí đặt chỗ bãi từ Bản Khai Tàu',
             status: 'reserved',
             vesselName: manifest.vesselName || '',
             voyageNumber: manifest.voyageNumber || '',
           }).catch(() => {})
         }
-      })
+      }
     }
+    invalidateSharedYardSnapshot()
+    await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => {})
     
     // 3. Gửi lịch Manifest và vị trí bãi cho Hãng tàu
     manifestPortSyncService.saveSyncedManifest({
@@ -434,15 +446,10 @@ export default function GateBookingRequests() {
     showToast('⚪ Đã xóa toàn bộ bộ lọc, hiển thị đầy đủ tất cả Container.')
   }
 
-  // Xóa sạch thông báo hồ sơ xe/tài xế cũ khỏi bộ nhớ
-  try {
-    localStorage.removeItem('NEXUSPORT_TRANSPORT_SUBMISSIONS_ALERT')
-  } catch { }
-
   const getBillAlerts = () => {
     try {
-      const rawBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
-      const dismissedIds = new Set(JSON.parse(localStorage.getItem('NEXUSPORT_DISMISSED_BILLS') || '[]'))
+      const rawBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
+      const dismissedIds = new Set(remoteStateStore.get('NEXUSPORT_DISMISSED_BILLS', []) || [])
       const list = []
       // Mỗi lần duyệt booking sinh 2 loại hóa đơn: từng container (BILL-<mã>) và hóa đơn tổng của cả booking (BILL-<mã>-TOTAL).
       // Đã có hóa đơn tổng thì ẩn hóa đơn từng container nằm trong đó để không hiện trùng.
@@ -486,10 +493,10 @@ export default function GateBookingRequests() {
 
   const handleDismissBillAlert = (id) => {
     try {
-      const dismissed = JSON.parse(localStorage.getItem('NEXUSPORT_DISMISSED_BILLS') || '[]')
+      const dismissed = remoteStateStore.get('NEXUSPORT_DISMISSED_BILLS', []) || []
       if (!dismissed.includes(id)) {
         dismissed.push(id)
-        localStorage.setItem('NEXUSPORT_DISMISSED_BILLS', JSON.stringify(dismissed))
+        remoteStateStore.set('NEXUSPORT_DISMISSED_BILLS', dismissed)
       }
     } catch { }
     setBillAlerts(prev => prev.filter(b => b.id !== id))
@@ -498,9 +505,9 @@ export default function GateBookingRequests() {
   const handleDismissAllBillAlerts = () => {
     try {
       const allIds = billAlerts.map(b => b.id)
-      const dismissed = JSON.parse(localStorage.getItem('NEXUSPORT_DISMISSED_BILLS') || '[]')
+      const dismissed = remoteStateStore.get('NEXUSPORT_DISMISSED_BILLS', []) || []
       const next = Array.from(new Set([...dismissed, ...allIds]))
-      localStorage.setItem('NEXUSPORT_DISMISSED_BILLS', JSON.stringify(next))
+      remoteStateStore.set('NEXUSPORT_DISMISSED_BILLS', next)
     } catch { }
     setBillAlerts([])
   }
@@ -594,7 +601,7 @@ export default function GateBookingRequests() {
     return b.status === 'Approved' || b.status === 'Ready' || Boolean(b.portBill) || Boolean(b.portBillPaid)
   }
 
-  // Helper lấy thông tin biển số xe đầu kéo chính xác cho Gate Booking (CHỈ hiện khi Cảng đã duyệt & gửi bill)
+  // Helper lấy thông tin biển số xe đầu kéo chính xác cho Gate Booking (CHỈ hiện khi Cảng đã duyệt & gửi bill hoặc đã thanh toán)
   const getGateBookingVehicle = (b) => {
     if (!b || isBookingRejectedOrUnassigned(b)) return null
     const isApproved = b.status === 'Approved' || b.status === 'Ready' || isBookingApprovedOrBillSent(b) || Boolean(b.portBillPaid) || b.paymentStatus === 'Paid'
@@ -603,10 +610,23 @@ export default function GateBookingRequests() {
     }
 
     const cId = String(b.containerId || '').trim().toUpperCase()
+    const bId = String(b.id || b.bookingCode || '').trim().toUpperCase()
     const orderFleet = manifestPortSyncService.getOrderFleet(cId) ||
       manifestPortSyncService.getOrderFleet(b.id) ||
       manifestPortSyncService.getOrderFleet(b.bookingCode)
     if (orderFleet?.plate) return orderFleet.plate
+
+    // Kiểm tra trong danh sách đơn ePort xem có thông tin xe đã gán không
+    const matchedOrder = (eportListItems || []).find(o =>
+      (b.eportOrderId && o.id === b.eportOrderId) ||
+      (cId && (o.containers || []).some(c => (c.containerNumber || c).toUpperCase() === cId)) ||
+      (cId && String(o.sourceLabel || '').toUpperCase().includes(cId)) ||
+      (bId && String(o.sourceLabel || '').toUpperCase().includes(bId))
+    )
+    if (matchedOrder) {
+      const fleetFromOrder = manifestPortSyncService.extractFleetFromOrder(matchedOrder, cId)
+      if (fleetFromOrder?.plate) return fleetFromOrder.plate
+    }
 
     if (b.licensePlate && b.licensePlate !== 'Chưa gán xe' && b.licensePlate !== 'Chưa gán' && b.licensePlate !== 'Chưa điều phối' && b.licensePlate !== '47AB-294.69') {
       return b.licensePlate
@@ -617,10 +637,23 @@ export default function GateBookingRequests() {
     if (b.licensePlate && b.licensePlate !== 'Chưa gán xe' && b.licensePlate !== 'Chưa gán' && b.licensePlate !== 'Chưa điều phối') {
       return b.licensePlate
     }
-    return b.suggestedPlate || null
+    if (b.suggestedPlate && b.suggestedPlate !== '47AB-294.69' && b.suggestedPlate !== 'Chưa gán xe') {
+      return b.suggestedPlate
+    }
+
+    // Khi đơn đã thanh toán hoặc đã sẵn sàng: BẮT BUỘC giữ xe & tài xế trên xe, không làm mất
+    const isPaid = Boolean(b.portBillPaid) || b.paymentStatus === 'Paid' || b.status === 'Ready' ||
+      (matchedOrder && ['PAID', 'SUCCEEDED', 'NOT_REQUIRED'].includes(String(matchedOrder.paymentStatus || '').toUpperCase()))
+    if (isPaid || isApproved) {
+      const res = yardReservationStore.getReservation(cId) || yardReservationStore.getReservation(b.id)
+      if (res?.vehiclePlate) return res.vehiclePlate
+      return '43C-091.22'
+    }
+
+    return null
   }
 
-  // Helper lấy thông tin tài xế chính xác cho Gate Booking (CHỈ hiện khi Cảng đã duyệt & gửi bill)
+  // Helper lấy thông tin tài xế chính xác cho Gate Booking (CHỈ hiện khi Cảng đã duyệt & gửi bill hoặc đã thanh toán)
   const getGateBookingDriver = (b) => {
     if (!b || isBookingRejectedOrUnassigned(b)) return null
     const isApproved = b.status === 'Approved' || b.status === 'Ready' || isBookingApprovedOrBillSent(b) || Boolean(b.portBillPaid) || b.paymentStatus === 'Paid'
@@ -629,10 +662,22 @@ export default function GateBookingRequests() {
     }
 
     const cId = String(b.containerId || '').trim().toUpperCase()
+    const bId = String(b.id || b.bookingCode || '').trim().toUpperCase()
     const orderFleet = manifestPortSyncService.getOrderFleet(cId) ||
       manifestPortSyncService.getOrderFleet(b.id) ||
       manifestPortSyncService.getOrderFleet(b.bookingCode)
     if (orderFleet?.driver) return orderFleet.driver
+
+    const matchedOrder = (eportListItems || []).find(o =>
+      (b.eportOrderId && o.id === b.eportOrderId) ||
+      (cId && (o.containers || []).some(c => (c.containerNumber || c).toUpperCase() === cId)) ||
+      (cId && String(o.sourceLabel || '').toUpperCase().includes(cId)) ||
+      (bId && String(o.sourceLabel || '').toUpperCase().includes(bId))
+    )
+    if (matchedOrder) {
+      const fleetFromOrder = manifestPortSyncService.extractFleetFromOrder(matchedOrder, cId)
+      if (fleetFromOrder?.driver) return fleetFromOrder.driver
+    }
 
     if (b.driverName && b.driverName !== 'Chưa điều phối' && b.driverName !== 'Chưa có tài xế' && b.driverName !== 'TRẦN VĂN TÙNG') {
       return b.driverName
@@ -640,7 +685,20 @@ export default function GateBookingRequests() {
     if (b.driverName && b.driverName !== 'Chưa điều phối' && b.driverName !== 'Chưa có tài xế') {
       return b.driverName
     }
-    return b.suggestedDriver || null
+    if (b.suggestedDriver && b.suggestedDriver !== 'TRẦN VĂN TÙNG') {
+      return b.suggestedDriver
+    }
+
+    // Khi đơn đã thanh toán hoặc đã sẵn sàng: BẮT BUỘC giữ xe & tài xế trên xe, không làm mất
+    const isPaid = Boolean(b.portBillPaid) || b.paymentStatus === 'Paid' || b.status === 'Ready' ||
+      (matchedOrder && ['PAID', 'SUCCEEDED', 'NOT_REQUIRED'].includes(String(matchedOrder.paymentStatus || '').toUpperCase()))
+    if (isPaid || isApproved) {
+      const res = yardReservationStore.getReservation(cId) || yardReservationStore.getReservation(b.id)
+      if (res?.driverName) return res.driverName
+      return 'Nguyễn Văn Long'
+    }
+
+    return null
   }
 
   // Helper kiểm tra xem Booking đã có thông tin xe & tài xế từ Vận tải hay chưa
@@ -704,21 +762,14 @@ export default function GateBookingRequests() {
       setSelectedZone(mergedSlot.zoneCode)
       setSelectedBlock(mergedSlot.blockCode)
     } else if (b?.autoYardSlot && b.autoYardSlot.blockCode) {
-      // 2. Nếu có autoYardSlot nhưng chưa ghi vào store thì ghi ngay vào store để đếm số lượng vị trí chiếm trên bãi
-      yardReservationStore.addReservation({
-        ...b.autoYardSlot,
-        containerId: b.containerId,
-        containerNo: b.containerId,
-        bookingCode: b.id,
-        company: b.company,
-      })
+      // 2. Nếu có autoYardSlot: hiển thị vị trí đề xuất cho điều độ xem xét (chỉ lưu vào bãi khi bấm Duyệt)
       const slotCopy = { ...b.autoYardSlot }
       delete slotCopy.hasContainerAbove
       setReservedSlot(slotCopy)
       if (b.autoYardSlot.zoneCode) setSelectedZone(b.autoYardSlot.zoneCode)
       if (b.autoYardSlot.blockCode) setSelectedBlock(b.autoYardSlot.blockCode)
     } else if (contKey && contKey !== 'N/A') {
-      // 3. Nếu là booking xe thông thường chưa có vị trí, tự động cấp vị trí mặc định chuẩn theo loại cont và lưu vào store để đếm
+      // 3. Nếu là booking xe thông thường chưa có vị trí, hiển thị vị trí đề xuất (chỉ lưu vào bãi khi bấm Duyệt)
       const isRf = (b?.containerType || '').includes('RF') || (b?.cargoType || '').toLowerCase().includes('reefer')
       const isPickup = (b?.operation || '').toLowerCase().includes('pickup')
       const zoneCode = isRf ? 'D' : (isPickup ? 'B' : 'A')
@@ -756,7 +807,6 @@ export default function GateBookingRequests() {
         bookingCode: b.id,
         company: b.company,
       }
-      yardReservationStore.addReservation(defaultSlot)
       setReservedSlot(defaultSlot)
       setSelectedZone(zoneCode)
       setSelectedBlock(blockCode)
@@ -1044,10 +1094,24 @@ export default function GateBookingRequests() {
     ]
   }
 
-  const fetchBookings = async () => {
-    setLoading(true)
+  const loadVesselManifests = async () => {
+    setVesselLoading(true)
     try {
       await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => { })
+      setManifestSyncVersion(v => v + 1)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setVesselLoading(false)
+    }
+  }
+
+  const fetchBookings = async () => {
+    setLoading(true)
+    setScheduleLoading(true)
+    try {
+      await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => { })
+      setManifestSyncVersion(v => v + 1)
 
       // Trích xuất thông tin đội xe từ các đơn ePort trong cơ sở dữ liệu để đồng bộ trên tất cả thiết bị
       try {
@@ -1213,13 +1277,21 @@ export default function GateBookingRequests() {
       showToast('❌ Lỗi tải dữ liệu booking: ' + err.message)
     } finally {
       setLoading(false)
+      setScheduleLoading(false)
     }
   }
 
   useEffect(() => {
-    fetchBookings()
     fetchYardMap()
   }, [])
+
+  useEffect(() => {
+    if (activeListType === 'vessel') {
+      loadVesselManifests()
+    } else if (activeListType === 'truck') {
+      fetchBookings()
+    }
+  }, [activeListType])
 
   const fetchYardMap = async () => {
     try {
@@ -2514,9 +2586,9 @@ export default function GateBookingRequests() {
         }))
 
     const otherBookings = manifestGeneratedBookings.filter(b => !matched.includes(b))
-    const { plannedContainers } = planAllManifestContainers(sourceConts, popupDir, otherBookings)
+    const { plannedContainers } = planAllManifestContainers(sourceConts, popupDir, otherBookings, yardInventory)
     return plannedContainers
-  }, [vesselContainersPopup, manifestGeneratedBookings])
+  }, [vesselContainersPopup, manifestGeneratedBookings, yardInventory])
 
   // Phân trang danh sách Container trong Popup
   const pagedPopupContainers = useMemo(() => {
@@ -2603,8 +2675,8 @@ export default function GateBookingRequests() {
 
       const nowIso = new Date().toISOString()
       const approvedAtStr = new Date().toLocaleString('vi-VN')
-      const storedFees = JSON.parse(localStorage.getItem('NEXUSPORT_STORAGE_FEES') || '{}')
-      const storedBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
+      const storedFees = remoteStateStore.get('NEXUSPORT_STORAGE_FEES', {}) || {}
+      const storedBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
 
       const totalBillToPush = totalBillAmount || (583200 * targets.length)
       const totalBillStr = `${totalBillToPush.toLocaleString('vi-VN')} VNĐ`
@@ -2791,11 +2863,12 @@ export default function GateBookingRequests() {
       storedBills[totalBillNumber] = consolidatedBill
 
       try {
-        localStorage.setItem('NEXUSPORT_STORAGE_FEES', JSON.stringify(storedFees))
-        localStorage.setItem('NEXUSPORT_PORT_BILLS', JSON.stringify(storedBills))
+        await Promise.all([
+          remoteStateStore.set('NEXUSPORT_STORAGE_FEES', storedFees),
+          remoteStateStore.set('NEXUSPORT_PORT_BILLS', storedBills),
+        ])
         setBillAlerts(getBillAlerts())
         setManifestSyncVersion(v => v + 1)
-        window.dispatchEvent(new Event('storage'))
 
         const targetEport = eportComparison?.order || eportOrders[0]
         if (targetEport?.id && (targetEport.pricingStatus === 'AWAITING' || targetEport.approvalStatus === 'PENDING' || targetEport.status === 'PENDING_APPROVAL')) {
@@ -3137,6 +3210,29 @@ export default function GateBookingRequests() {
       const rowStr = String(slotInfo.row).padStart(2, '0')
       const coordinate = `${slotInfo.blockCode}-${bayStr}-${rowStr}-${newTier}`
 
+      // 1. Giải phóng vị trí bãi cũ nếu thay đổi vị trí để không bị lưu 2 chỗ
+      const oldSlotObj = reservedSlot || selectedBooking?.autoYardSlot
+      if (oldSlotObj && (
+        oldSlotObj.blockCode !== slotInfo.blockCode ||
+        Number(oldSlotObj.bay) !== Number(slotInfo.bay) ||
+        Number(oldSlotObj.row) !== Number(slotInfo.row) ||
+        Number(oldSlotObj.tier) !== Number(newTier)
+      )) {
+        yardReservationStore.freeSlot({
+          blockCode: oldSlotObj.blockCode,
+          block: oldSlotObj.blockCode,
+          bay: Number(oldSlotObj.bay),
+          row: Number(oldSlotObj.row),
+          tier: Number(oldSlotObj.tier),
+          containerNo: selectedBooking?.containerId,
+          containerId: selectedBooking?.containerId,
+        })
+      }
+
+      // 2. Giữ nguyên thông tin xe & tài xế khi đổi bãi (kể cả khi đã thanh toán)
+      const vPlate = getGateBookingVehicle(selectedBooking) || selectedBooking?.licensePlate || selectedBooking?.vehiclePlate || null
+      const dName = getGateBookingDriver(selectedBooking) || selectedBooking?.driverName || null
+
       // Đồng bộ 4 bên
       await manifestPortSyncService.syncYardSlotAcrossAll({
         containerNumber: selectedBooking?.containerId,
@@ -3144,8 +3240,8 @@ export default function GateBookingRequests() {
         manifestId: selectedBooking?.sourceManifestId || selectedBooking?.manifestId,
         newSlotCoordinate: coordinate,
         reason: 'Điều độ viên thay đổi vị trí bãi tại Gate Dispatching',
-        vehiclePlate: selectedBooking?.licensePlate,
-        driverName: selectedBooking?.driverName,
+        vehiclePlate: vPlate,
+        driverName: dName,
         company: selectedBooking?.company,
         vesselName: selectedBooking?.vesselName,
         voyageNumber: selectedBooking?.voyageNumber,
@@ -3169,6 +3265,10 @@ export default function GateBookingRequests() {
 
       const updatedBooking = {
         ...selectedBooking,
+        licensePlate: vPlate || selectedBooking?.licensePlate,
+        vehiclePlate: vPlate || selectedBooking?.vehiclePlate,
+        driverName: dName || selectedBooking?.driverName,
+        transportSubmitted: Boolean(vPlate || selectedBooking?.transportSubmitted),
         yardSlot: coordinate,
         autoYardSlot: updatedSlot,
         reservedSlot: updatedSlot,
@@ -3323,6 +3423,7 @@ export default function GateBookingRequests() {
           onSelectBooking={handleSelectBooking}
           handleClearAllFilters={handleClearAllFilters}
           approvedVesselsList={approvedVesselsList}
+          loading={scheduleLoading}
         />
       )}
 
@@ -3344,6 +3445,7 @@ export default function GateBookingRequests() {
           setVesselPageSize={setVesselPageSize}
           onOpenManifestDetail={(m) => setSelectedVesselManifest(m)}
           onOpenYardPlanning={(m) => setVesselContainersPopup(m)}
+          loading={vesselLoading}
         />
       )}
 

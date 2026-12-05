@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import YardZoneBlockSelectorModal from './YardZoneBlockSelectorModal'
 import YardSlotReservationModal from './YardSlotReservationModal'
+import { yardReservationStore } from '../../services/yardReservationStore'
 
 export default function ContainerYardDetailModal({
   isOpen,
@@ -22,6 +23,10 @@ export default function ContainerYardDetailModal({
 
   const isReserved = containerData.status === 'reserved'
   const isInYard = containerData.status === 'in_yard' || containerData.status === 'IN_YARD'
+
+  // Quy cách container: tính ngay từ đầu để tránh lỗi Cannot access 'size' before initialization
+  const size = Number(containerData.containerLengthFt) || Number(containerData.size) || (String(containerData.containerType || '').includes('20') ? 20 : 40)
+  const is40 = size === 40
 
   // Trích xuất mã container thật (loại trừ các chuỗi tạm CONT, CONT-40, CONT-20)
   const resolveContNo = () => {
@@ -81,7 +86,6 @@ export default function ContainerYardDetailModal({
     ? 'DỠ TÀU VỀ BÃI (HOÀN TẤT)'
     : 'ĐÃ GATE-IN & HẠ BÃI';
 
-  const size = Number(containerData.containerLengthFt) || Number(containerData.size) || (String(containerData.containerType || '').includes('20') ? 20 : 40)
   const booking = containerData.bookingDetails || {}
 
   const vehiclePlate = containerData.vehiclePlate || booking.licensePlate || (isDischarge ? 'ITV-08 (Nội bộ cảng)' : '43C-091.22')
@@ -106,7 +110,6 @@ export default function ContainerYardDetailModal({
     shippingLine = 'SITC CONTAINER LINES'
   }
 
-  const is40 = size === 40
   const tareWeight = is40 ? '3,820 kg' : '2,250 kg'
   const payloadWeight = is40 ? '24,630 kg' : '18,850 kg'
   const totalVGM = is40 ? '28,450 kg' : '21,100 kg'
@@ -791,6 +794,19 @@ export default function ContainerYardDetailModal({
             containerId: containerNo,
           }}
           onConfirm={(newRes) => {
+            // Xóa triệt để vị trí cũ trên sơ đồ bãi để không bị nhân đôi container
+            const oldBayNum = Number(bay)
+            const oldRowNum = Number(row)
+            const oldTierNum = Number(tier)
+            yardReservationStore.freeSlot({
+              blockCode,
+              block: blockCode,
+              bay: oldBayNum,
+              row: oldRowNum,
+              tier: oldTierNum,
+              containerNo,
+              containerId: containerNo,
+            })
             setLiveSlotOverride(newRes)
             setShowYardReservationModal(false)
             setSelectedBlockForReservation(null)

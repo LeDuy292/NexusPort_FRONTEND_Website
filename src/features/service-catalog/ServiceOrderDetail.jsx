@@ -11,6 +11,7 @@ import { labels, money } from './catalogApi'
 import { draftDateTime, draftError, draftSession, serviceDraftKey } from './serviceDraftsApi'
 import { orderStatusLabels, paymentStateLabel, paymentStatusLabels, serviceOrderKey, serviceOrdersApi } from './serviceOrdersApi'
 import { manifestPortSyncService } from '../../services/manifestPortSyncService'
+import { remoteStateStore } from '../../services/remoteStateStore'
 
 const actionNames = { CANCEL: 'Hủy đơn dịch vụ', RECEIVE: 'Tiếp nhận hồ sơ', APPROVE: 'Duyệt đăng ký', REJECT: 'Từ chối đăng ký', CREATE_PAYMENT: 'Tạo mã thanh toán VietQR', SYNC_PAYMENT: 'Kiểm tra giao dịch VietQR', CANCEL_PAYMENT: 'Hủy yêu cầu thanh toán' }
 const displayCompanyName = name => name === 'Bien Dong Logistics - Nexus Logistics' ? 'Tien Sa Logistics - Nexus Logistics' : name
@@ -520,9 +521,9 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
       await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => {})
       manifestPortSyncService.saveAllOrderFleets(ord)
 
-      // 1. Cập nhật NEXUSPORT_PORT_BILLS thành PAID
+      // 1. Cập nhật NEXUSPORT_PORT_BILLS thành PAID trực tiếp lên PostgreSQL (app_shared_state)
       const paidAtIso = new Date().toISOString()
-      const storedBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
+      const storedBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
       const billData = {
         billNumber: ord.number || `BILL-${ord.id}`,
         orderId: ord.id,
@@ -544,7 +545,7 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
           bill.paidAt = paidAtIso
         }
       })
-      localStorage.setItem('NEXUSPORT_PORT_BILLS', JSON.stringify(storedBills))
+      await remoteStateStore.set('NEXUSPORT_PORT_BILLS', storedBills)
 
       // 2. Cập nhật tuần tự các generated gate bookings sang status: 'Ready' & portBillPaid: true lên PostgreSQL
       const allGateBookings = manifestPortSyncService.getGeneratedGateBookings() || []

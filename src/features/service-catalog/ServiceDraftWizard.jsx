@@ -331,6 +331,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
     } : null
 
     // Tìm trong Gate Bookings của doanh nghiệp (manifestPortSyncService)
+    let matchedBill = null
     if (!matched) {
       let gateBookings = []
       try { gateBookings = manifestPortSyncService.getGeneratedGateBookings() || [] } catch { gateBookings = [] }
@@ -380,7 +381,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
         const bIdNorm = norm(bId)
         const bBlNorm = norm(bBl)
 
-        const matchedBill = Array.isArray(b.bills)
+        const foundBill = Array.isArray(b.bills)
           ? b.bills.find(bill => norm(bill.blNumber) === cleanNorm || norm(bill.billOfLading) === cleanNorm)
           : null
 
@@ -388,7 +389,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
           bNum === cleanBooking ||
           bId === cleanBooking ||
           bBl === cleanBooking ||
-          matchedBill ||
+          foundBill ||
           (cleanNorm && (
             bNumNorm === cleanNorm ||
             bIdNorm === cleanNorm ||
@@ -396,11 +397,12 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
             aliases.some(a => norm(a) === cleanNorm)
           ))
         ) {
-          const billConts = matchedBill?.containers || b.containers || []
+          matchedBill = foundBill
+          const billConts = foundBill?.containers || b.containers || []
           matched = {
             bookingId: b.bookingId || cleanBooking,
             bookingNumber: b.bookingNumber || cleanBooking,
-            blNumber: matchedBill?.blNumber || b.blNumber || cleanBooking,
+            blNumber: foundBill?.blNumber || b.blNumber || cleanBooking,
             vesselName: b.vesselName || 'Tàu xuất Hãng tàu',
             voyageNumber: b.voyageNumber || 'Chuyến xuất',
             shippingLine: b.shippingLine || b.carrierName || 'Hãng tàu Quốc tế',
@@ -444,9 +446,11 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
       cyCutoff: matched.cyCutoff || matched.eta || '2026-11-25T18:00:00Z',
       dischargePort: matched.dischargePort || 'JPTYO (Tokyo, Japan)',
       bookingNumber: resolvedBookingNo,
-      blNumber: matched.blNumber || `BL-${cleanBooking}`,
-      containerCount: (matched.containers && matched.containers.length > 0) ? matched.containers.length : (matched.containerCount ?? 0),
-      containers: matched.containers || [],
+      blNumber: matchedBill?.blNumber || matched.blNumber || `BL-${cleanBooking}`,
+      containerCount: (matchedBill?.containers && matchedBill.containers.length > 0)
+        ? matchedBill.containers.length
+        : ((matched.containers && matched.containers.length > 0) ? matched.containers.length : (matched.containerCount ?? 0)),
+      containers: matchedBill?.containers || matched.containers || [],
     }
 
     const isMatchedGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matched.bookingId)

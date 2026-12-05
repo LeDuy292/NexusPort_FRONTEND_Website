@@ -7,6 +7,7 @@ import vehicleService from '../../services/vehicleService'
 import { formatPlateNumber } from '../../utils/format'
 import { manifestPortSyncService } from '../../services/manifestPortSyncService'
 import { yardReservationStore } from '../../services/yardReservationStore'
+import { remoteStateStore } from '../../services/remoteStateStore'
 import { calculatePortServiceTariff, computeAutoBookingTariff } from '../../utils/portStorageFee'
 import { serviceOrdersApi } from '../../features/service-catalog/serviceOrdersApi'
 import Select from '../../components/ui/Select'
@@ -248,10 +249,10 @@ export default function BookingManagement() {
       booking.containerId ||
       booking.containerNo
 
-    // 1b. Kiểm tra Bill chính thức do Cảng Tiên Sa gửi sang sau khi duyệt (NEXUSPORT_PORT_BILLS)
+    // 1b. Kiểm tra Bill chính thức do Cảng Tiên Sa gửi sang sau khi duyệt (PostgreSQL app_shared_state)
     let matchedPortBill = booking.portBill || null
     try {
-      const storedBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
+      const storedBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
       matchedPortBill = matchedPortBill || storedBills[booking.bookingCode] || storedBills[booking.id] || (contNo ? storedBills[contNo] : null) || null
     } catch { }
 
@@ -516,9 +517,9 @@ export default function BookingManagement() {
       }
     } catch {}
 
-    // 3. Từ NEXUSPORT_PORT_BILLS
+    // 3. Từ NEXUSPORT_PORT_BILLS (PostgreSQL app_shared_state)
     try {
-      const storedBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
+      const storedBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
       const bill = storedBills[bk.bookingCode] || storedBills[bk.id] || (contNo ? storedBills[contNo] : null)
       if (bill?.yardSlot) {
         return {
@@ -598,7 +599,7 @@ export default function BookingManagement() {
       const res = await bookingService.getBookings(params).catch(() => ({ items: [], totalCount: 0 }))
       let activePaymentCache = {}
       try {
-        const storedBills = JSON.parse(localStorage.getItem('NEXUSPORT_PORT_BILLS') || '{}')
+        const storedBills = remoteStateStore.get('NEXUSPORT_PORT_BILLS', {}) || {}
         Object.entries(storedBills).forEach(([k, bill]) => {
           if (bill.status === 'PAID' || bill.paid || bill.status === 'Paid') {
             activePaymentCache[k] = { status: 'Paid' }

@@ -59,7 +59,7 @@ export default function VesselManifestDetailModal({
 
   if (!isOpen || !manifest) return null
 
-  const isApproved = isManifestPermanentlyApproved(manifest) || manifest.portApprovalStatus === 'PORT_APPROVED' || manifest.status === 'PORT_APPROVED'
+  const isApproved = manifest.portApprovalStatus === 'PORT_APPROVED' || manifest.status === 'PORT_APPROVED' || manifest.status === 'DISCHARGING'
 
   return (
     <div className="fixed inset-0 bg-carbon/80 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 print:p-0 print:bg-white">
