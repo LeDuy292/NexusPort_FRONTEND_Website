@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import apiClient from '../../services/apiClient'
 import { yardIncidentService, compressImageToDataUrl } from '../../services/yardIncidentService'
+import { aiVisionService } from '../../services/aiVisionService'
 
 const SEVERITIES = [
   { key: 'light', api: 'LOW', label: 'Nhẹ', hint: 'Thẩm mỹ, không ảnh hưởng vận hành' },
@@ -30,6 +31,8 @@ export default function DamageReport() {
   const [marks, setMarks] = useState([])
   const [description, setDescription] = useState('')
   const [photos, setPhotos] = useState([])
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiReport, setAiReport] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(null)
@@ -65,8 +68,44 @@ export default function DamageReport() {
     try {
       const added = await Promise.all(files.map(async (f) => ({ dataUrl: await compressImageToDataUrl(f), name: f.name })))
       setPhotos((prev) => [...prev, ...added].slice(0, MAX_PHOTOS))
+      // Tự động chạy AI giám định ngay khi người dùng vừa tải ảnh vỏ container lên
+      if (added[0]?.dataUrl) {
+        void runAiInspection(added[0].dataUrl)
+      }
     } catch (e) {
       setError(e.message || 'Không thêm được ảnh.')
+    }
+  }
+
+  const runAiInspection = async (photoDataUrl) => {
+    const targetPhoto = photoDataUrl || photos[0]?.dataUrl
+    if (!targetPhoto || aiBusy) return
+    setAiBusy(true)
+    setError('')
+    try {
+      const result = await aiVisionService.inspectContainerCondition(targetPhoto, {
+        expectedContainerNo: containerNo,
+        expectedSealNo: found?.sealNo || '',
+      })
+      setAiReport(result)
+      if (result?.detectedContainerNo && !containerNo) {
+        setQuery(result.detectedContainerNo)
+      }
+      if (result?.condition === 'DAMAGED') {
+        if (result.damageType && DAMAGE_TYPES.includes(result.damageType)) {
+          setDamageType(result.damageType)
+        }
+        if (result.severity && SEVERITIES.some((s) => s.key === result.severity)) {
+          setSeverity(result.severity)
+        }
+      }
+      if (result?.suggestedDescription && !description.trim()) {
+        setDescription(result.suggestedDescription)
+      }
+    } catch (e) {
+      setError(e?.response?.data?.message || e?.message || 'AI giám định ảnh tạm thời không khả dụng.')
+    } finally {
+      setAiBusy(false)
     }
   }
 
@@ -89,6 +128,16 @@ export default function DamageReport() {
           kind: 'CONTAINER_DAMAGE',
           damageType,
           marks,
+          aiInspection: aiReport ? {
+            provider: aiReport.provider,
+            condition: aiReport.condition,
+            detectedContainerNo: aiReport.detectedContainerNo,
+            containerIsoValid: aiReport.containerIsoValid,
+            detectedSealNo: aiReport.detectedSealNo,
+            sealStatus: aiReport.sealStatus,
+            confidence: aiReport.confidence,
+            visualCaption: aiReport.visualCaption,
+          } : null,
           container: found ? { type: found.type, line: found.line, position: found.position, sealNo: found.sealNo } : null,
         },
       })
@@ -101,7 +150,7 @@ export default function DamageReport() {
   }
 
   const reset = () => {
-    setSent(null); setQuery(''); setSeverity('light'); setDamageType(DAMAGE_TYPES[0]); setMarks([]); setDescription(''); setPhotos([]); setError('')
+    setSent(null); setQuery(''); setSeverity('light'); setDamageType(DAMAGE_TYPES[0]); setMarks([]); setDescription(''); setPhotos([]); setAiReport(null); setError('')
   }
 
   if (sent) {
@@ -242,16 +291,43 @@ export default function DamageReport() {
           </div>
         </section>
 
-        <section className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <h4 className="text-sm font-bold text-slate-900">Ảnh chụp bằng chứng hư hỏng</h4>
-            <span className="text-xs text-slate-500 tabular-nums">{photos.length} / {MAX_PHOTOS}</span>
+        <section className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">Ảnh chụp bằng chứng & AI Giám định vỏ EIR</h4>
+              <p className="text-[11px] text-slate-500">Tải ảnh container để AI tự đọc mã ISO 6346, kiểm tra seal và gợi ý biên bản hư hỏng</p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              {photos.length > 0 && (
+                <button
+                  type="button"
+                  disabled={aiBusy}
+                  onClick={() => runAiInspection(photos[0]?.dataUrl)}
+                  className="px-3.5 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <span className={`material-symbols-outlined text-base ${aiBusy ? 'animate-spin' : ''}`}>
+                    {aiBusy ? 'progress_activity' : 'auto_awesome'}
+                  </span>
+                  {aiBusy ? 'AI đang giám định…' : 'AI Giám định ảnh'}
+                </button>
+              )}
+              <span className="text-xs text-slate-500 tabular-nums">{photos.length} / {MAX_PHOTOS}</span>
+            </div>
           </div>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={addPhotos} />
           <div className="flex gap-3 flex-wrap">
             {photos.map((p, i) => (
-              <div key={i} className="relative w-24 h-24 rounded-xl overflow-hidden border border-slate-200 shrink-0">
+              <div key={i} className="relative w-24 h-24 rounded-xl overflow-hidden border border-slate-200 shrink-0 group">
                 <img src={p.dataUrl} alt={p.name} className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  title="Phân tích ảnh này bằng AI"
+                  disabled={aiBusy}
+                  onClick={() => runAiInspection(p.dataUrl)}
+                  className="absolute bottom-1 left-1 px-1.5 h-5 rounded-md bg-slate-900/80 hover:bg-orange-600 text-white text-[10px] font-bold flex items-center gap-0.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[12px]">auto_awesome</span>AI
+                </button>
                 <button type="button" aria-label="Xóa ảnh" onClick={() => setPhotos((prev) => prev.filter((_, j) => j !== i))}
                   className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/70 text-white text-xs leading-5 cursor-pointer">×</button>
               </div>
@@ -264,6 +340,57 @@ export default function DamageReport() {
               </button>
             )}
           </div>
+
+          {aiReport && (
+            <div className={`rounded-xl border p-3.5 text-xs space-y-2 ${aiReport.condition === 'DAMAGED' ? 'border-amber-300 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/70'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                  <span className="material-symbols-outlined text-base text-orange-600">auto_awesome</span>
+                  <span>Kết quả AI Giám định (Azure Vision)</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${aiReport.condition === 'DAMAGED' ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'}`}>
+                    {aiReport.condition === 'DAMAGED' ? `Cảnh báo: ${aiReport.damageType}` : 'Chưa thấy hư hại nặng'}
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                  Độ tin cậy: {Math.round((aiReport.confidence || 0) * 100)}%
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-700">
+                {aiReport.detectedContainerNo && (
+                  <span>
+                    Mã Cont OCR: <strong className="font-mono text-slate-900">{aiReport.detectedContainerNo}</strong>{' '}
+                    ({aiReport.containerIsoValid ? 'ISO 6346 hợp lệ' : 'Cần kiểm tra ISO'})
+                  </span>
+                )}
+                {aiReport.detectedSealNo && (
+                  <span>Seal OCR: <strong className="font-mono text-slate-900">{aiReport.detectedSealNo}</strong></span>
+                )}
+                {aiReport.visualCaption && (
+                  <span>Ghi nhận hình ảnh: <em className="text-slate-600">{aiReport.visualCaption}</em></span>
+                )}
+              </div>
+
+              {Array.isArray(aiReport.warnings) && aiReport.warnings.length > 0 && (
+                <ul className="list-disc pl-4 text-[11px] text-amber-900 space-y-0.5">
+                  {aiReport.warnings.map((w, idx) => <li key={idx}>{w}</li>)}
+                </ul>
+              )}
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[10px] text-slate-500">Chế độ Human-in-the-loop: nhân viên kiểm tra lại mô tả trước khi gửi.</span>
+                {aiReport.suggestedDescription && description !== aiReport.suggestedDescription && (
+                  <button
+                    type="button"
+                    onClick={() => setDescription(aiReport.suggestedDescription)}
+                    className="text-[11px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
+                  >
+                    Điền mô tả AI vào phiếu
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </section>
 
         {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
