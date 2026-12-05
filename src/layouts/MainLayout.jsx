@@ -138,7 +138,7 @@ const sidebarItems = [
     path: '/yard/reefer',
     label: 'Cấp Điện Container Lạnh',
     icon: 'ac_unit',
-    roles: [ROLES.YARD_OPERATOR, ROLES.DISPATCHER, ROLES.ADMINISTRATOR],
+    roles: [ROLES.YARD_OPERATOR, ROLES.ADMINISTRATOR],
   },
   {
     path: '/damage-report',
