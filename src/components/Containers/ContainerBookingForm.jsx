@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { containerService } from '../../services/containerService'
 import { bookingService } from '../../services/bookingService'
+import { aiVisionService } from '../../services/aiVisionService'
 import BookingSourcePicker from './BookingSourcePicker'
 import BookingFleetDetails from './BookingFleetDetails'
 import { bookingWindow, suggestedBookingWindow, sourceOperation, retainAvailableFleet } from '../../features/booking-dispatch/bookingPlanning'
@@ -266,6 +267,96 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
   }, [error])
   const [saved, setSaved] = useState(null)
   const [step, setStep] = useState(1)
+  const [aiDocBusyIdx, setAiDocBusyIdx] = useState(null)
+  const [aiDocFeedback, setAiDocFeedback] = useState({})
+
+  // Tự động chạy AI quét chứng từ ngay khi người dùng upload ảnh B/L, eDO, Booking Note, Tờ khai Hải quan
+  const autoScanUploadedDocument = async (idx, file, uploadedDocType = 'AUTO') => {
+    if (!file) return
+    const isImage = file.type?.startsWith('image/') || /\.(jpe?g|png|webp|bmp)$/i.test(file.name || '')
+    if (!isImage) return
+
+    setAiDocBusyIdx(idx)
+    setAiDocFeedback((prev) => ({ ...prev, [idx]: null }))
+    try {
+      const result = await aiVisionService.extractDocument(file, uploadedDocType || 'BL_EDO')
+      const ext = result?.extracted || {}
+      const currentOp = operations[idx] || {}
+      const patch = {}
+      const filled = []
+
+      if (ext.carrierBookingNumber && !currentOp.carrierBookingNumber) {
+        patch.carrierBookingNumber = ext.carrierBookingNumber
+        filled.push(`Booking: ${ext.carrierBookingNumber}`)
+      }
+      if (ext.billOfLadingNumber && !currentOp.billOfLadingNumber) {
+        patch.billOfLadingNumber = ext.billOfLadingNumber
+        filled.push(`B/L: ${ext.billOfLadingNumber}`)
+      }
+      if (ext.deliveryOrderNumber && !currentOp.deliveryOrderNumber) {
+        patch.deliveryOrderNumber = ext.deliveryOrderNumber
+        filled.push(`eDO: ${ext.deliveryOrderNumber}`)
+      }
+      if (ext.customsDeclarationNumber && !currentOp.customsDeclarationNumber) {
+        patch.customsDeclarationNumber = ext.customsDeclarationNumber
+        filled.push(`Tờ khai: ${ext.customsDeclarationNumber}`)
+      }
+      if (ext.sealNumber && !currentOp.sealNumber) {
+        patch.sealNumber = ext.sealNumber
+        filled.push(`Seal: ${ext.sealNumber}`)
+      }
+      if (ext.grossWeightKg && !currentOp.grossWeightKg) {
+        patch.grossWeightKg = ext.grossWeightKg
+        filled.push(`VGM: ${ext.grossWeightKg} kg`)
+      }
+
+      if (Object.keys(patch).length > 0) {
+        updateOperation(idx, patch)
+      }
+
+      const warnings = [...(result?.warnings || [])]
+      const currentCont = String(currentOp.containerNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (ext.containerNumber && currentCont && ext.containerNumber !== currentCont) {
+        warnings.unshift(`Cảnh báo lệch container: chứng từ ghi ${ext.containerNumber} nhưng container đang chọn là ${currentCont}. Vui lòng kiểm tra lại!`)
+      }
+      if (ext.billOfLadingNumber && currentOp.billOfLadingNumber && ext.billOfLadingNumber !== currentOp.billOfLadingNumber.trim().toUpperCase()) {
+        warnings.push(`Số B/L trên ảnh (${ext.billOfLadingNumber}) khác với số đang nhập (${currentOp.billOfLadingNumber}).`)
+      }
+      if (ext.deliveryOrderNumber && currentOp.deliveryOrderNumber && ext.deliveryOrderNumber !== currentOp.deliveryOrderNumber.trim().toUpperCase()) {
+        warnings.push(`Số eDO trên ảnh (${ext.deliveryOrderNumber}) khác với số đang nhập (${currentOp.deliveryOrderNumber}).`)
+      }
+      if (ext.sealNumber && currentOp.sealNumber && ext.sealNumber !== currentOp.sealNumber.trim().toUpperCase()) {
+        warnings.push(`Số Seal trên ảnh (${ext.sealNumber}) khác với số Seal đang khai (${currentOp.sealNumber}).`)
+      }
+
+      setAiDocFeedback((prev) => ({
+        ...prev,
+        [idx]: {
+          fileName: file.name,
+          ok: filled.length > 0 || warnings.length === 0,
+          confidence: result?.confidence || 0,
+          filled,
+          detectedContainerNo: ext.containerNumber || '',
+          containerIsoValid: ext.containerIsoValid,
+          warnings,
+        },
+      }))
+    } catch (err) {
+      // Không chặn luồng upload chứng từ nếu AI tạm lỗi; chỉ báo nhẹ
+      setAiDocFeedback((prev) => ({
+        ...prev,
+        [idx]: {
+          fileName: file.name,
+          ok: false,
+          error: `AI chưa tự quét được tệp "${file.name}": ${err?.response?.data?.message || err?.message || 'vui lòng nhập tay.'}`,
+          warnings: [],
+          filled: [],
+        },
+      }))
+    } finally {
+      setAiDocBusyIdx(null)
+    }
+  }
 
   // Vehicle, driver, appointment schedule
   const [form, setForm] = useState({
@@ -512,6 +603,12 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
           documents: [...op.documents, ...newDocs]
         }
       }))
+
+      // Tự động gọi AI Vision quét ảnh chứng từ đầu tiên vừa upload (không cần bấm nút thêm)
+      const firstImage = files.find((f) => f.type?.startsWith('image/') || /\.(jpe?g|png|webp|bmp)$/i.test(f.name || ''))
+      if (firstImage) {
+        void autoScanUploadedDocument(opIndex, firstImage, docType)
+      }
     } catch (err) {
       setError(`Lỗi tải tệp đính kèm: ${message(err)}`)
     } finally {
@@ -1112,9 +1209,52 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
 
                   {/* CONDITIONAL REFERENCES BY OPERATION TYPE */}
                   <div className="p-4 rounded-2xl bg-fog border border-chalk space-y-3">
-                    <span className="text-[11px] font-extrabold uppercase text-slate-400 tracking-wider block">
-                      Thông Tin Chứng Từ Tham Chiếu Theo Nghiệp Vụ
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold uppercase text-slate-400 tracking-wider block">
+                        Thông Tin Chứng Từ Tham Chiếu Theo Nghiệp Vụ
+                      </span>
+                      {aiDocBusyIdx === idx ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-signal-orange">
+                          <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                          AI đang tự động quét chứng từ vừa tải lên…
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+                          <span className="material-symbols-outlined text-xs text-signal-orange">auto_awesome</span>
+                          Tự động quét & đối chiếu khi tải ảnh chứng từ
+                        </span>
+                      )}
+                    </div>
+
+                    {aiDocFeedback[idx] && (
+                      <div className={`rounded-xl border px-3 py-2 text-[11px] space-y-1 ${aiDocFeedback[idx].error ? 'border-red-200 bg-red-50 text-red-800' : aiDocFeedback[idx].warnings?.length ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
+                        {aiDocFeedback[idx].error ? (
+                          <div className="font-semibold">{aiDocFeedback[idx].error}</div>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                              <span>
+                                {aiDocFeedback[idx].filled.length > 0
+                                  ? `AI tự điền từ "${aiDocFeedback[idx].fileName}": ${aiDocFeedback[idx].filled.join(' · ')}`
+                                  : `AI đã quét "${aiDocFeedback[idx].fileName}" và kiểm tra đối chiếu chứng từ.`}
+                              </span>
+                              {aiDocFeedback[idx].confidence > 0 && (
+                                <span className="text-[10px] opacity-80">OCR {Math.round(aiDocFeedback[idx].confidence * 100)}%</span>
+                              )}
+                            </div>
+                            {aiDocFeedback[idx].detectedContainerNo && (
+                              <div>
+                                Mã Container trên chứng từ: <strong className="font-mono">{aiDocFeedback[idx].detectedContainerNo}</strong>{' '}
+                                ({aiDocFeedback[idx].containerIsoValid ? 'ISO 6346 hợp lệ' : 'Cần rà soát ISO 6346'})
+                              </div>
+                            )}
+                            {aiDocFeedback[idx].warnings?.map((w, wIdx) => (
+                              <div key={wIdx} className="text-amber-900 font-semibold">⚠️ {w}</div>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {op.operationType === 'Export' && (
