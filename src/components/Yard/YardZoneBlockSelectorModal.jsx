@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useState, useMemo } from 'react'
+import { zoneViolation } from '../../features/yard-design/zoneRules'
 import TienSaYardMapModal from './TienSaYardMapModal'
 import tienSaLayout from '../../features/yard-design/tienSaLayout.json'
 
@@ -82,6 +83,8 @@ export default function YardZoneBlockSelectorModal({
     return match ? match[0].toUpperCase() : currentSlot.split(/[-.]/)[0].trim().toUpperCase()
   }, [currentSlot])
 
+  // Quy tắc phân khu: cont lạnh chỉ vào khu lạnh, cont thường không vào khu lạnh
+  const [zoneWarning, setZoneWarning] = useState('')
   const allBlocks = useMemo(() => {
     const rawAreas = tienSaLayout.areas || tienSaLayout.blocks || []
     return rawAreas.map((a) => {
@@ -139,6 +142,12 @@ export default function YardZoneBlockSelectorModal({
       code: blockCode,
       planning: { bayModules: 28, rows: 6, tiers: 4 },
     }
+    const violation = zoneViolation(container, target.blockCode || target.code || blockCode)
+    if (violation) {
+      setZoneWarning(violation)
+      return
+    }
+    setZoneWarning('')
     onSelectBlock?.(target)
   }
 
@@ -163,12 +172,19 @@ export default function YardZoneBlockSelectorModal({
         ) : null
       }
       topContent={
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-semibold text-slate-500">Vị trí hiện tại:</span>
-            <span className="font-mono font-bold text-slate-900">{currentSlotDisplay.text}</span>
-            <span className="font-mono text-[11px] text-slate-500">({currentSlotDisplay.posCode})</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-semibold text-slate-500">Vị trí hiện tại:</span>
+              <span className="font-mono font-bold text-slate-900">{currentSlotDisplay.text}</span>
+              <span className="font-mono text-[11px] text-slate-500">({currentSlotDisplay.posCode})</span>
+            </div>
           </div>
+          {zoneWarning && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-800">
+              {zoneWarning}
+            </div>
+          )}
         </div>
       }
       selectedCode={currentBlockCode}
