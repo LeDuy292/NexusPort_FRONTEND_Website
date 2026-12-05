@@ -67,6 +67,7 @@ export default function GateControl() {
   const barrierRequestRef=useRef(null)
   const barrierInFlightRef=useRef(false)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [rejectionCode, setRejectionCode] = useState('')
 
   // Modals
   const [showRejectModal, setShowRejectModal] = useState(false)
@@ -431,6 +432,7 @@ export default function GateControl() {
           setActiveBooking(bookingData)
           setProcessingStatus('passed')
           setRejectionReason('')
+          setRejectionCode('')
           if (!physical) {
             const gateInfo = { id: activeGate.id, code: gateCode }
             void simulator.start({ mode: scanMode, gate: gateInfo,
@@ -438,13 +440,15 @@ export default function GateControl() {
           }
           showToast(physical ? 'Đã gửi lệnh mở barie tới ESP32.' : `Đã mô phỏng mở barie ${gateCode}.`)
         } else {
-          // 🚫 KIỂM TRA SAI: Không tìm thấy booking hoặc điều kiện không hợp lệ
+          // 🚫 KIỂM TRA SAI: Không tìm thấy booking hoặc xe đã vào cổng rồi
           setActiveBooking(null)
           setProcessingStatus('rejected')
           const reason = result.message || result.failureReason || `Biển số "${plate}" không có thông tin đăng ký hợp lệ trong hệ thống`
+          const code = result.failureReason || ''
           setRejectionReason(reason)
+          setRejectionCode(code)
           setIncidentNote(reason)
-          showToast(`⛔ TỰ ĐỘNG TỪ CHỐI VÀO CỔNG — ${reason}`)
+          showToast(code === 'VEHICLE_ALREADY_IN_GATE' ? `⚠️ ${reason}` : `⛔ TỰ ĐỘNG TỪ CHỐI VÀO CỔNG — ${reason}`)
         }
       } else {
         // Backend API trả về lỗi hoặc không tìm thấy
@@ -452,6 +456,7 @@ export default function GateControl() {
         setProcessingStatus('rejected')
         const reason = verifyRes.error || `Biển số "${plate}" không khớp bất kỳ thông tin đăng ký nào trong hệ thống`
         setRejectionReason(reason)
+        setRejectionCode('')
         setIncidentNote(reason)
         showToast(`⛔ TỰ ĐỘNG TỪ CHỐI VÀO CỔNG — ${reason}`)
       }
@@ -459,8 +464,10 @@ export default function GateControl() {
       setActiveBooking(null)
       setProcessingStatus('rejected')
       const reason = err.message
+      const code = err.response?.data?.code || ''
       setRejectionReason(reason)
-      showToast(`⛔ ${reason}`)
+      setRejectionCode(code)
+      showToast(code === 'VEHICLE_ALREADY_IN_GATE' ? `⚠️ ${reason}` : `⛔ ${reason}`)
     } finally {
       verificationInFlightRef.current = false
       setVerificationBusy(false)
@@ -1475,7 +1482,9 @@ export default function GateControl() {
                 {processingStatus === 'passed' || processingStatus === 'checked-in'
                   ? (mode === 'checkin' ? 'Xác minh thành công — Đã mở barie' : 'Sẵn sàng mở cổng cho xe xuất cảng')
                   : processingStatus === 'rejected'
-                  ? 'Không hợp lệ — Cổng đang khóa'
+                  ? (rejectionCode === 'VEHICLE_ALREADY_IN_GATE' || rejectionReason.includes('đã vào cổng rồi')
+                      ? 'Xe đã vào cổng rồi — Cổng đang khóa'
+                      : 'Không hợp lệ — Cổng đang khóa')
                   : 'Chờ phương tiện'}
               </span>
             </div>
@@ -1517,15 +1526,27 @@ export default function GateControl() {
           ) : processingStatus === 'rejected' ? (
             // KHI BỊ TỪ CHỐI: HIỂN THỊ CÁC HÀNH ĐỘNG XỬ LÝ SỰ CỐ
             <div className="flex flex-col gap-3">
-              <div className="p-3 bg-rose-50 border-2 border-rose-300 rounded-xl text-rose-900 text-xs font-bold flex items-center gap-2">
-                <span className="material-symbols-outlined text-xl text-rose-600">block</span>
-                <div>
-                  <div>Đã tự động từ chối vào cổng</div>
-                  <div className="text-[11px] font-normal text-rose-700">
-                    Xe chưa được cấp quyền qua cổng. Kiểm tra trạng thái barie và gửi sự cố cho điều độ khi cần.
+              {rejectionCode === 'VEHICLE_ALREADY_IN_GATE' || rejectionReason.includes('đã vào cổng rồi') ? (
+                <div className="p-3 bg-amber-50 border-2 border-amber-400 rounded-xl text-amber-950 text-xs font-bold flex items-center gap-2">
+                  <span className="material-symbols-outlined text-xl text-amber-600">warning</span>
+                  <div>
+                    <div>Xe đã vào cổng rồi!</div>
+                    <div className="text-[11px] font-normal text-amber-800">
+                      Phương tiện này đã qua cổng vào và hiện đang ở trong cảng. Vui lòng không quét lại ở cổng vào — chỉ quét ở Cổng ra (Gate-Out) khi xe rời cảng.
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-3 bg-rose-50 border-2 border-rose-300 rounded-xl text-rose-900 text-xs font-bold flex items-center gap-2">
+                  <span className="material-symbols-outlined text-xl text-rose-600">block</span>
+                  <div>
+                    <div>Đã tự động từ chối vào cổng</div>
+                    <div className="text-[11px] font-normal text-rose-700">
+                      Xe chưa được cấp quyền qua cổng. Kiểm tra trạng thái barie và gửi sự cố cho điều độ khi cần.
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
@@ -1543,6 +1564,7 @@ export default function GateControl() {
                     setCapturedImage(null)
                     setAiCropImage(null)
                     setRejectionReason('')
+                    setRejectionCode('')
                   }}
                   className="h-13 py-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-2 active:scale-98 transition-all cursor-pointer"
                 >
