@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth'
 import { openGoogleOAuthTab, getGoogleClientId } from '../../services/googleAuthService'
+import TurnstileWidget from '../../components/Auth/TurnstileWidget'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -93,7 +94,12 @@ export default function Login() {
     general: '',
   })
 
-  // State CAPTCHA bảo mật đăng nhập
+  // State CAPTCHA bảo mật đăng nhập (ưu tiên Cloudflare Turnstile, tự fallback sang SVG CAPTCHA ở local)
+  const envTurnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
+  const [captchaProvider, setCaptchaProvider] = useState(envTurnstileSiteKey ? 'turnstile' : 'svg')
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState(envTurnstileSiteKey)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
   const [captchaId, setCaptchaId] = useState('')
   const [captchaSvg, setCaptchaSvg] = useState('')
   const [captchaAnswer, setCaptchaAnswer] = useState('')
@@ -257,7 +263,12 @@ export default function Login() {
       isValid = false
     }
 
-    if (!captchaAnswer.trim()) {
+    if (captchaProvider === 'turnstile') {
+      if (!turnstileToken) {
+        newErrors.captcha = 'Vui lòng hoàn tất xác minh bảo mật Cloudflare.'
+        isValid = false
+      }
+    } else if (!captchaAnswer.trim()) {
       newErrors.captcha = 'Vui lòng nhập mã xác thực CAPTCHA.'
       isValid = false
     } else if (captchaAnswer.trim().length < 5) {
@@ -280,20 +291,30 @@ export default function Login() {
   const loadCaptcha = useCallback(async () => {
     setCaptchaLoading(true)
     setCaptchaAnswer('')
+    setTurnstileToken('')
     try {
       const apiBase = getAuthBaseUrl()
       const res = await fetch(`${apiBase}/auth/captcha`, { cache: 'no-store' })
       const data = await res.json()
-      if (res.ok && data?.success && data?.data?.captchaId) {
-        setCaptchaId(data.data.captchaId)
-        setCaptchaSvg(data.data.svg || '')
+      if (res.ok && data?.success && data?.data) {
+        if (data.data.provider === 'turnstile' && (data.data.siteKey || envTurnstileSiteKey)) {
+          setCaptchaProvider('turnstile')
+          setTurnstileSiteKey(data.data.siteKey || envTurnstileSiteKey)
+          setTurnstileResetKey((k) => k + 1)
+          return
+        }
+        if (data.data.captchaId) {
+          setCaptchaProvider('svg')
+          setCaptchaId(data.data.captchaId)
+          setCaptchaSvg(data.data.svg || '')
+        }
       }
     } catch (err) {
       console.error('Load CAPTCHA error:', err)
     } finally {
       setCaptchaLoading(false)
     }
-  }, [])
+  }, [envTurnstileSiteKey])
 
   useEffect(() => {
     if (step === 2) {
@@ -324,8 +345,9 @@ export default function Login() {
           rememberMe,
           expectedRole: selectedRole?.roleName || undefined,
           captchaRequired: true,
-          captchaId,
-          captchaAnswer: captchaAnswer.trim(),
+          ...(captchaProvider === 'turnstile'
+            ? { turnstileToken }
+            : { captchaId, captchaAnswer: captchaAnswer.trim() }),
         })
       })
 
@@ -955,66 +977,86 @@ export default function Login() {
                       )}
                     </div>
 
-                    {/* TRƯỜNG MÃ XÁC THỰC CAPTCHA */}
+                    {/* TRƯỜNG MÃ XÁC THỰC CAPTCHA / CLOUDFLARE TURNSTILE */}
                     <div>
                       <label className="block text-[12px] font-semibold text-white/45 uppercase tracking-[0.08em] mb-2">
-                        Mã xác thực (CAPTCHA) <span className="text-[#ff682c]">*</span>
+                        {captchaProvider === 'turnstile' ? 'Xác minh bảo mật' : 'Mã xác thực (CAPTCHA)'}{' '}
+                        <span className="text-[#ff682c]">*</span>
                       </label>
-                      <div className="flex items-stretch gap-2.5">
-                        <div className="relative flex-1">
-                          <span className={`material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] transition-colors ${errors.captcha ? 'text-red-400' : 'text-white/25'}`}>
-                            verified_user
-                          </span>
-                          <input
-                            type="text"
-                            value={captchaAnswer}
-                            maxLength={5}
-                            autoComplete="off"
-                            spellCheck={false}
-                            onChange={(e) => {
-                              setCaptchaAnswer(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
-                              if (errors.captcha) setErrors((prev) => ({ ...prev, captcha: '' }))
-                              if (errors.general) setErrors((prev) => ({ ...prev, general: '' }))
-                            }}
-                            placeholder="Nhập 5 ký tự..."
-                            className={`w-full h-12 rounded-lg py-2.5 pl-10 pr-3 text-white text-[14px] font-mono font-bold tracking-[0.22em] uppercase outline-none transition-all placeholder:text-white/30 placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:normal-case ${errors.captcha
-                                ? 'bg-red-500/[0.06] border border-red-500/70 focus:border-red-400 focus:ring-2 focus:ring-red-500/20'
-                                : 'bg-white/5 border border-white/12 focus:border-[#ff682c]/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#ff682c]/10'
-                              }`}
-                          />
-                        </div>
-
-                        <div
-                          onClick={loadCaptcha}
-                          title="Nhấn để đổi mã CAPTCHA khác"
-                          className="h-12 w-[144px] flex-shrink-0 rounded-lg border border-white/15 bg-[#0b0d13] overflow-hidden flex items-center justify-center cursor-pointer select-none hover:border-[#ff682c]/60 transition-colors"
-                        >
-                          {captchaLoading ? (
-                            <span className="text-[11px] text-white/40 font-medium">Đang tải...</span>
-                          ) : captchaSvg ? (
-                            <img
-                              src={`data:image/svg+xml;utf8,${encodeURIComponent(captchaSvg)}`}
-                              alt="Mã CAPTCHA"
-                              className="w-full h-full object-contain pointer-events-none"
-                              draggable={false}
+                      {captchaProvider === 'turnstile' && turnstileSiteKey ? (
+                        <TurnstileWidget
+                          siteKey={turnstileSiteKey}
+                          resetKey={turnstileResetKey}
+                          onVerify={(token) => {
+                            setTurnstileToken(token)
+                            if (errors.captcha) setErrors((prev) => ({ ...prev, captcha: '' }))
+                            if (errors.general) setErrors((prev) => ({ ...prev, general: '' }))
+                          }}
+                          onExpire={() => {
+                            setTurnstileToken('')
+                            setErrors((prev) => ({ ...prev, captcha: 'Phiên xác minh đã hết hạn, vui lòng xác minh lại.' }))
+                          }}
+                          onError={() => {
+                            setTurnstileToken('')
+                          }}
+                        />
+                      ) : (
+                        <div className="flex items-stretch gap-2.5">
+                          <div className="relative flex-1">
+                            <span className={`material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] transition-colors ${errors.captcha ? 'text-red-400' : 'text-white/25'}`}>
+                              verified_user
+                            </span>
+                            <input
+                              type="text"
+                              value={captchaAnswer}
+                              maxLength={5}
+                              autoComplete="off"
+                              spellCheck={false}
+                              onChange={(e) => {
+                                setCaptchaAnswer(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                                if (errors.captcha) setErrors((prev) => ({ ...prev, captcha: '' }))
+                                if (errors.general) setErrors((prev) => ({ ...prev, general: '' }))
+                              }}
+                              placeholder="Nhập 5 ký tự..."
+                              className={`w-full h-12 rounded-lg py-2.5 pl-10 pr-3 text-white text-[14px] font-mono font-bold tracking-[0.22em] uppercase outline-none transition-all placeholder:text-white/30 placeholder:font-sans placeholder:font-medium placeholder:tracking-normal placeholder:normal-case ${errors.captcha
+                                  ? 'bg-red-500/[0.06] border border-red-500/70 focus:border-red-400 focus:ring-2 focus:ring-red-500/20'
+                                  : 'bg-white/5 border border-white/12 focus:border-[#ff682c]/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#ff682c]/10'
+                                }`}
                             />
-                          ) : (
-                            <span className="text-[11px] text-amber-400/80 font-medium">Bấm tải lại</span>
-                          )}
-                        </div>
+                          </div>
 
-                        <button
-                          type="button"
-                          onClick={loadCaptcha}
-                          disabled={captchaLoading}
-                          title="Làm mới mã CAPTCHA"
-                          className="h-12 w-11 flex-shrink-0 rounded-lg bg-white/5 hover:bg-white/10 border border-white/12 hover:border-[#ff682c]/50 text-white/60 hover:text-[#ff682c] flex items-center justify-center transition-all disabled:opacity-50"
-                        >
-                          <span className={`material-symbols-outlined text-[19px] ${captchaLoading ? 'animate-spin' : ''}`}>
-                            refresh
-                          </span>
-                        </button>
-                      </div>
+                          <div
+                            onClick={loadCaptcha}
+                            title="Nhấn để đổi mã CAPTCHA khác"
+                            className="h-12 w-[144px] flex-shrink-0 rounded-lg border border-white/15 bg-[#0b0d13] overflow-hidden flex items-center justify-center cursor-pointer select-none hover:border-[#ff682c]/60 transition-colors"
+                          >
+                            {captchaLoading ? (
+                              <span className="text-[11px] text-white/40 font-medium">Đang tải...</span>
+                            ) : captchaSvg ? (
+                              <img
+                                src={`data:image/svg+xml;utf8,${encodeURIComponent(captchaSvg)}`}
+                                alt="Mã CAPTCHA"
+                                className="w-full h-full object-contain pointer-events-none"
+                                draggable={false}
+                              />
+                            ) : (
+                              <span className="text-[11px] text-amber-400/80 font-medium">Bấm tải lại</span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={loadCaptcha}
+                            disabled={captchaLoading}
+                            title="Làm mới mã CAPTCHA"
+                            className="h-12 w-11 flex-shrink-0 rounded-lg bg-white/5 hover:bg-white/10 border border-white/12 hover:border-[#ff682c]/50 text-white/60 hover:text-[#ff682c] flex items-center justify-center transition-all disabled:opacity-50"
+                          >
+                            <span className={`material-symbols-outlined text-[19px] ${captchaLoading ? 'animate-spin' : ''}`}>
+                              refresh
+                            </span>
+                          </button>
+                        </div>
+                      )}
                       {errors.captcha && (
                         <p className="mt-1.5 text-[12px] text-red-400 flex items-center gap-1 font-medium animate-fadeIn">
                           <span className="material-symbols-outlined text-[14px]">error</span>
