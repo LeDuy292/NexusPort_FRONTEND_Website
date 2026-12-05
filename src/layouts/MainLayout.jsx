@@ -346,6 +346,14 @@ export default function MainLayout({ previewUser = null }) {
   const location = useLocation()
   const catalogPage = ['/services', '/admin/service-catalog'].includes(location.pathname)
   const [clock, setClock] = useState('--:--:--')
+  const [menuOpen, setMenuOpen] = useState(false) // menu dạng ngăn kéo trên màn hình nhỏ
+  useEffect(() => { setMenuOpen(false) }, [location.pathname])
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onKey = e => { if (e.key === 'Escape') setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
   const stored = localStorage.getItem('user') || sessionStorage.getItem('user')
   const user = previewUser || (stored ? JSON.parse(stored) : { username: 'Khách', role: 'None' })
 
@@ -409,10 +417,13 @@ export default function MainLayout({ previewUser = null }) {
   }
 
   return (
-    <div className={`flex h-screen w-full bg-slate-50 text-slate-800 font-sans antialiased overflow-hidden ${catalogPage ? 'epc-shell' : ''}`}>
+    <div className={`flex h-dvh w-full bg-slate-50 text-slate-800 font-sans antialiased overflow-hidden ${catalogPage ? 'epc-shell' : ''}`}>
 
       {/* ═══════════════════════════ SIDEBAR ═══════════════════════════ */}
-      <aside className="w-[260px] min-w-[260px] h-screen bg-white border-r border-slate-200/90 flex flex-col z-20 flex-shrink-0 shadow-2xs">
+      {menuOpen && !catalogPage && (
+        <div className="fixed inset-0 z-30 bg-slate-900/50 min-[901px]:hidden" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-40 w-[260px] min-w-[260px] max-w-[85vw] h-dvh bg-white border-r border-slate-200/90 flex flex-col flex-shrink-0 shadow-2xs transition-transform duration-200 ease-out ${menuOpen ? 'translate-x-0' : '-translate-x-full'} min-[901px]:static min-[901px]:z-20 min-[901px]:translate-x-0 min-[901px]:max-w-none`}>
         <div className="px-6 py-5 border-b border-slate-100 flex items-center gap-3">
           <img
             src="/nexusport-logo.png"
@@ -501,27 +512,38 @@ export default function MainLayout({ previewUser = null }) {
       </aside>
 
       {/* ═══════════════════════════ MAIN CONTENT AREA ═══════════════════════════ */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-dvh overflow-hidden">
 
         {/* TOP BAR */}
-        <header className="h-16 px-8 flex justify-between items-center border-b border-slate-200/90 bg-white flex-shrink-0 z-10 shadow-2xs">
+        <header className="h-16 px-3 sm:px-6 lg:px-8 flex justify-between items-center gap-2 border-b border-slate-200/90 bg-white flex-shrink-0 z-10 shadow-2xs">
+          {!catalogPage && (
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Mở menu điều hướng"
+              aria-expanded={menuOpen}
+              className="min-[901px]:hidden shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white text-slate-700 flex items-center justify-center hover:bg-slate-50 cursor-pointer"
+            >
+              <span className="material-symbols-outlined">menu</span>
+            </button>
+          )}
           {catalogPage && <details key={location.pathname} className="epc-mobile-nav"><summary aria-label="Mở menu điều hướng"><span className="material-symbols-outlined">menu</span></summary><nav>{allowedItems.map(item => <Link key={item.path} to={item.path} aria-current={activeItem?.path === item.path ? 'page' : undefined}>{item.label}</Link>)}</nav></details>}
-          <div className="text-slate-500 text-xs font-medium flex items-center gap-2">
-            <span>
+          <div className="text-slate-500 text-xs font-medium flex items-center gap-2 min-w-0 flex-1">
+            <span className="hidden sm:inline shrink-0">
               {user.role === 'Shipping Line'
                 ? 'Hãng Tàu'
                 : 'Terminal Portal'}
             </span>
-            <span className="material-symbols-outlined text-[14px] text-slate-300">chevron_right</span>
-            <span className="text-slate-900 font-semibold text-sm">{currentTitle}</span>
+            <span className="material-symbols-outlined text-[14px] text-slate-300 hidden sm:inline shrink-0">chevron_right</span>
+            <span className="text-slate-900 font-semibold text-sm truncate">{currentTitle}</span>
           </div>
-          <div className="flex items-center gap-5">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-full shadow-2xs">
+          <div className="flex items-center gap-2 sm:gap-5 shrink-0">
+            <div className="hidden md:flex items-center gap-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-full shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               <span className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">CẢNG TRỰC TIẾP</span>
               <span className="text-slate-900 font-mono font-semibold text-xs border-l border-slate-200 pl-2">{clock}</span>
             </div>
-            <div className="flex items-center gap-3 text-slate-600 border-l border-slate-200 pl-5">
+            <div className="flex items-center gap-2 sm:gap-3 text-slate-600 md:border-l border-slate-200 md:pl-5">
               <NotificationCenter />
               <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
                 <span className="material-symbols-outlined text-[18px]">account_circle</span>
@@ -534,8 +556,8 @@ export default function MainLayout({ previewUser = null }) {
         <main className="flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
           {showPageHeader && (
-            <div className="px-6 md:px-8 pt-6 ">
-              <div className="bg-white border border-chalk rounded-2xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="px-3 sm:px-6 md:px-8 pt-4 sm:pt-6 ">
+              <div className="bg-white border border-chalk rounded-2xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-extrabold bg-orange-100 text-orange-800 px-3 py-0.5 rounded-full uppercase">{roleBadge}</span>
                   <h2 className="font-heading text-2xl font-extrabold text-carbon mt-1">{currentTitle}</h2>

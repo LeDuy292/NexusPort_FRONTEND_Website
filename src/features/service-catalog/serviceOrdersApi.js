@@ -2,9 +2,11 @@ import apiClient from '../../services/apiClient'
 
 const root = '/v1/ServiceOrders'
 export const serviceOrderKey = ['eport-service-orders']
+// Đơn đã duyệt và mọi container đã rời cảng được hiển thị là "Đã hoàn tất" (trạng thái này suy ra từ dữ liệu cổng/bãi, không lưu riêng)
+const markCompleted = order => (order && order.isCompleted && order.status === 'APPROVED' ? { ...order, workflowStatus: order.status, status: 'COMPLETED' } : order)
 export const serviceOrdersApi = {
-  list: async params => (await apiClient.get(root, { params })).data,
-  get: async id => (await apiClient.get(`${root}/${id}`)).data,
+  list: async params => { const data = (await apiClient.get(root, { params })).data; return data?.items ? { ...data, items: data.items.map(markCompleted) } : data },
+  get: async id => markCompleted((await apiClient.get(`${root}/${id}`)).data),
   receipt: async (id, sourceContainerId) => (await apiClient.get(`${root}/${id}/receipt`, { params: { sourceContainerId: sourceContainerId || undefined } })).data,
   history: async id => (await apiClient.get(`${root}/${id}/history`)).data,
   billingResult: async (id, body) => (await apiClient.post(`${root}/${id}/billing-result`, body)).data,
@@ -18,7 +20,7 @@ export const serviceOrdersApi = {
 
 export const orderStatusLabels = {
   DRAFT: 'Bản nháp', CONFIRMED: 'Đã xác nhận', PENDING_APPROVAL: 'Chờ Dispatcher xác nhận',
-  RECEIVED: 'Đã tiếp nhận', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy',
+  RECEIVED: 'Đã tiếp nhận', APPROVED: 'Đã duyệt', COMPLETED: 'Đã hoàn tất', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy',
 }
 export const paymentStatusLabels = {
   NOT_REQUIRED: 'Không phát sinh phí', UNPAID: 'Chưa thanh toán', PENDING: 'Chờ thanh toán',
@@ -34,6 +36,7 @@ export function statusTone(status) {
     PENDING_APPROVAL: 'yellow',
     RECEIVED: 'teal',
     APPROVED: 'green',
+    COMPLETED: 'neutral',
     REJECTED: 'red',
     CANCELLED: 'red',
     // payment
