@@ -10,7 +10,7 @@ import { manifestStatusView } from './manifestStatusView'
 import ShippingPagination from './components/ShippingPagination'
 import { readManifestComposerSession } from './utils/manifestComposerSession'
 import { formatManifestDate, manifestCounts } from './utils/manifestView'
-import { manifestPortSyncService } from '../../services/manifestPortSyncService'
+import { manifestPortSyncService, unregisterPermanentlyApprovedManifest } from '../../services/manifestPortSyncService'
 
 export default function ManifestManagementPage() {
   const [params, setParams] = useSearchParams()
@@ -92,7 +92,15 @@ export default function ManifestManagementPage() {
       try { result = await shippingLineApi.sendManifestToPort(selectedManifest.id) }
       catch (e) { if (selectedManifest.source === 'NODE_CORE') throw e; result = await shippingLineApi.reconcileManifest(selectedManifest.id) }
       const sentToPortAt = result?.sentToPortAt || result?.data?.sentToPortAt || new Date().toISOString()
-      manifestPortSyncService.saveSyncedManifest({ ...selectedManifest, sentToPortAt, status: 'SENT_TO_PORT' })
+      unregisterPermanentlyApprovedManifest(selectedManifest)
+      manifestPortSyncService.saveSyncedManifest({
+        ...selectedManifest,
+        sentToPortAt,
+        status: 'SENT_TO_PORT',
+        portApprovalStatus: 'PENDING_APPROVAL',
+        portApprovedAt: null,
+        portApprovedBy: null,
+      })
       await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => {})
       setSuccessMsg('Đã gửi bản khai cho cảng.')
       loadData()

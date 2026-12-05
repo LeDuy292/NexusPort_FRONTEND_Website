@@ -1,6 +1,5 @@
-import React, { useState, useMemo } from 'react'
-import TienSaMap from '../../../features/yard-design/TienSaMap'
-import '../../../features/yard-design/TienSaMap.css'
+import React, { useState } from 'react'
+import TienSaYardMapModal from '../../../components/Yard/TienSaYardMapModal'
 import tienSaLayout from '../../../features/yard-design/tienSaLayout.json'
 
 /**
@@ -895,125 +894,75 @@ export function BookingTariffModal({
 }
 
 /**
- * Chọn phân khu và Block bãi Tiên Sa
+ * Chọn phân khu và Block bãi Tiên Sa (dùng chung TienSaYardMapModal đồng nhất với Bản Đồ Bãi)
  */
 export function BookingYardBigModal({
   isOpen,
   booking,
   onClose,
   reservedSlot,
-  selectedZone,
-  setSelectedZone,
-  yardZones = [],
   combinedBlocks = [],
-  currentZoneBlocks = [],
   onSelectBlock,
 }) {
   if (!isOpen || !booking) return null
 
-  // Highlight các blocks trên bản đồ Tiên Sa
-  const highlightBlocks = useMemo(() => {
-    const map = {}
-      ; (combinedBlocks || []).forEach((b) => {
-        const code = (b.blockCode || b.code || '').toUpperCase()
-        const isSelectedZone = code.startsWith(selectedZone)
-        const count = b.occupied ?? (b.slots?.filter((s) => s.status === 'occupied').length || 0)
-        if (isSelectedZone) {
-          map[code] = {
-            count,
-            color: '#f59e0b',
-          }
-        } else if (count > 0) {
-          map[code] = {
-            count,
-            color: '#38bdf8',
-          }
-        }
-      })
-    return map
-  }, [combinedBlocks, selectedZone])
+  const currentBlockCode = (reservedSlot?.blockCode || '').toUpperCase()
+  const handleSelectBlockCode = (code, fallbackArea) => {
+    const normalized = String(code || '').toUpperCase()
+    const found = (combinedBlocks || []).find((b) => (b.blockCode || b.code || '').toUpperCase() === normalized) || {
+      blockCode: normalized,
+      code: normalized,
+      planning: fallbackArea?.planning || { bayModules: 28, rows: 6, tiers: 4 },
+      maxRows: fallbackArea?.planning?.rows || 6,
+      maxTiers: fallbackArea?.planning?.tiers || 4,
+      bayModules: fallbackArea?.planning?.bayModules || 28,
+    }
+    onSelectBlock?.(found)
+  }
 
   return (
-    <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[95] flex items-center justify-center p-3 sm:p-5">
-      <div className="bg-white rounded-3xl w-[96vw] max-w-[1550px] h-[94vh] max-h-[94vh] p-6 sm:p-7 flex flex-col gap-3.5 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 text-xs font-sans overflow-hidden">
-        <div className="flex justify-between items-center border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-2xl">grid_view</span>
-            </div>
-            <div>
-              <h3 className="font-heading text-base font-black text-slate-900">Sơ Đồ Phân Khu Bãi Container Tiên Sa</h3>
-              <p className="text-xs text-slate-500">Tự động chọn khu theo loại cont và mở sơ đồ Bay &amp; Slot để đổi vị trí</p>
-            </div>
-          </div>
+    <TienSaYardMapModal
+      isOpen={isOpen}
+      zIndexClass="z-[95]"
+      onClose={onClose}
+      title={`Bản Đồ Bãi Cảng Tiên Sa · Cont ${booking.containerId || ''}`}
+      badge={reservedSlot?.isReefer ? 'Khu Cont Lạnh' : 'Sơ đồ toàn cảng Tiên Sa'}
+      subtitle="Bấm trực tiếp vào bất kỳ Block nào trên bản đồ để mở sơ đồ Bay × Row và đổi vị trí xếp chỗ."
+      headerActions={
+        currentBlockCode ? (
           <button
             type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition cursor-pointer text-sm font-bold"
+            onClick={() => handleSelectBlockCode(currentBlockCode)}
+            className="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition flex items-center gap-1.5 shadow-2xs"
           >
-            ✕
+            <span className="material-symbols-outlined text-sm">grid_view</span>
+            <span>Mở Block {currentBlockCode} →</span>
           </button>
-        </div>
-
-        {/* Vị trí hiện tại */}
-        {reservedSlot && (
-          <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-            <div>
-              <span className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wide">Vị trí bãi đang xếp chỗ cho Cont {booking.containerId}:</span>
-              <div className="text-base font-bold text-slate-900 font-mono mt-1">
-                Block {reservedSlot.blockCode} • Bay {reservedSlot.bay || '02'} • Tầng {reservedSlot.tier} • Hàng {reservedSlot.row} (POS: {reservedSlot.posId})
-              </div>
+        ) : null
+      }
+      topContent={
+        reservedSlot ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-semibold text-slate-500">Vị trí đang xếp chỗ:</span>
+              <span className="font-mono font-bold text-slate-900">
+                Block {reservedSlot.blockCode} · Bay {reservedSlot.bay || '02'} · Tầng {reservedSlot.tier} · Hàng {reservedSlot.row}
+              </span>
+              {reservedSlot.posId && (
+                <span className="font-mono text-[11px] text-slate-500">(POS: {reservedSlot.posId})</span>
+              )}
             </div>
-            <span className="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 font-bold text-xs shadow-2xs self-start sm:self-auto">
-              {reservedSlot.isReefer ? 'Khu Cont Lạnh' : 'Bãi Tiên Sa'}
-            </span>
           </div>
-        )}
-
-        {/* ── BẢN ĐỒ BÃI CẢNG TIÊN SA TRỰC QUAN: NHẤP TRỰC TIẾP VÀO BLOCK ĐỂ CHỌN BAY & SLOT ── */}
-        <div className="flex flex-col gap-2 flex-1 min-h-0 pt-1">
-          <div className="flex flex-wrap items-center justify-between text-xs font-black text-slate-900 uppercase tracking-wide gap-2">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-orange-600 text-lg">map</span>
-              <span>BẢN ĐỒ CẢNG TIÊN SA · NHẤP TRỰC TIẾP VÀO BLOCK ĐỂ CHỌN BAY &amp; SLOT:</span>
-            </div>
-            <span className="text-[11px] font-medium text-slate-500 normal-case">
-              (Nhấp vào bất kỳ Block nào trên bản đồ để mở ngay sơ đồ chọn Bay &amp; Slot của Block đó)
-            </span>
-          </div>
-
-          <div className="yard-design-preview flex-1 min-h-0 rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-50 flex flex-col [&_.tien-sa-design-map]:flex-1 [&_.tien-sa-design-map]:flex [&_.tien-sa-design-map]:flex-col [&_.yard-layout-viewport]:!flex-1 [&_.yard-layout-viewport]:!h-full [&_.yard-layout-viewport]:!min-h-[500px] sm:[&_.yard-layout-viewport]:!min-h-[600px] [&_.yard-map-controls]:!py-2 [&_.yard-map-controls]:!px-3 [&_.yard-layout-legend]:!py-1.5 [&_.yard-layout-legend]:!px-3">
-            <TienSaMap
-              layout={tienSaLayout}
-              selectedCode={reservedSlot?.blockCode}
-              onSelectArea={(area) => {
-                const code = (area.code || area.blockCode || '').toUpperCase()
-                const found = (combinedBlocks || []).find((b) => (b.blockCode || b.code || '').toUpperCase() === code) || {
-                  blockCode: code,
-                  code,
-                  planning: area.planning || { bayModules: 28, rows: 6, tiers: 4 },
-                  maxRows: area.planning?.rows || 6,
-                  maxTiers: area.planning?.tiers || 4,
-                  bayModules: area.planning?.bayModules || 28,
-                }
-                onSelectBlock?.(found)
-              }}
-              highlightBlocks={highlightBlocks}
-              operational={true}
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-2 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold cursor-pointer hover:bg-black transition shadow-xs"
-          >
-            Đóng
-          </button>
-        </div>
-      </div>
-    </div>
+        ) : null
+      }
+      layout={tienSaLayout}
+      selectedCode={currentBlockCode}
+      highlightBlocks={
+        currentBlockCode
+          ? { [currentBlockCode]: { count: 1, badgeText: 'Hiện tại' } }
+          : null
+      }
+      onSelectArea={(area) => handleSelectBlockCode(area.code || area.blockCode, area)}
+    />
   )
 }

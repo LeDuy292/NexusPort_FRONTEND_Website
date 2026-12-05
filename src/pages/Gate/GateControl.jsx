@@ -5,6 +5,7 @@ import apiClient from '../../services/apiClient'
 import gateService from '../../services/gateService'
 import { gateOpenSeconds, getGatePassageSimulation } from '../../services/gatePassageSimulationService'
 import { driverSmartRouteService } from '../../services/driverSmartRouteService'
+import { remoteStateStore } from '../../services/remoteStateStore'
 import { formatPlateNumber, normalizePlate } from '../../utils/format'
 import Select from '../../components/ui/Select'
 
@@ -628,11 +629,11 @@ export default function GateControl() {
       status: 'SENT_TO_DISPATCHER',
     }
 
-    // Lưu vào localStorage để các trang Gate / Dispatcher dùng chung
+    // Lưu lên PostgreSQL (app_shared_state) để các trang Gate / Dispatcher dùng chung mọi thiết bị
     try {
-      const existing = JSON.parse(localStorage.getItem('nexusport_gate_incidents') || '[]')
+      const existing = remoteStateStore.get('nexusport_gate_incidents', []) || []
       existing.unshift(newIncident)
-      localStorage.setItem('nexusport_gate_incidents', JSON.stringify(existing))
+      remoteStateStore.set('nexusport_gate_incidents', existing)
     } catch (e) {
       console.error(e)
     }

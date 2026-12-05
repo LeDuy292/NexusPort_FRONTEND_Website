@@ -37,7 +37,6 @@ import { labels } from './catalogApi'
 import { draftDateTime, draftError, draftSession, serviceDraftKey, serviceDraftsApi } from './serviceDraftsApi'
 import { serviceOrdersApi } from './serviceOrdersApi'
 import { manifestPortSyncService } from '../../services/manifestPortSyncService'
-import Select from '../../components/ui/Select'
 
 const blankSource = () => {
   const d = new Date()
@@ -331,24 +330,43 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
     } : null
 
     // Sau đó mới tìm trong bản khai Hãng tàu (không tự sinh dữ liệu giả)
-    if (!matched) matched = allExportManifests.find(b => {
-      const bNum = (b.bookingNumber || '').trim().toUpperCase()
-      const bId = (b.bookingId || '').trim().toUpperCase()
-      const aliases = (b.bookingAliases || []).map(a => String(a).trim().toUpperCase())
+    let matchedBill = null
+    if (!matched) {
+      matched = allExportManifests.find(b => {
+        const bNum = (b.bookingNumber || '').trim().toUpperCase()
+        const bId = (b.bookingId || '').trim().toUpperCase()
+        const bBl = (b.blNumber || '').trim().toUpperCase()
+        const aliases = (b.bookingAliases || []).map(a => String(a).trim().toUpperCase())
 
-      const bNumNorm = norm(bNum)
-      const bIdNorm = norm(bId)
+        const bNumNorm = norm(bNum)
+        const bIdNorm = norm(bId)
+        const bBlNorm = norm(bBl)
 
-      return (
-        bNum === cleanBooking ||
-        bId === cleanBooking ||
-        (cleanNorm && (
-          bNumNorm === cleanNorm ||
-          bIdNorm === cleanNorm ||
-          aliases.some(a => norm(a) === cleanNorm)
-        ))
-      )
-    })
+        if (
+          bNum === cleanBooking ||
+          bId === cleanBooking ||
+          bBl === cleanBooking ||
+          (cleanNorm && (
+            bNumNorm === cleanNorm ||
+            bIdNorm === cleanNorm ||
+            bBlNorm === cleanNorm ||
+            aliases.some(a => norm(a) === cleanNorm)
+          ))
+        ) {
+          return true
+        }
+
+        const foundBill = (b.bills || []).find(bi => {
+          const biBl = norm(bi.blNumber || '')
+          return biBl && biBl === cleanNorm
+        })
+        if (foundBill) {
+          matchedBill = foundBill
+          return true
+        }
+        return false
+      })
+    }
 
     if (!matched) {
       matched = KNOWN_EXPORT_DATABASE.find(b => {
@@ -379,9 +397,11 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
       cyCutoff: matched.cyCutoff || matched.eta || '2026-11-25T18:00:00Z',
       dischargePort: matched.dischargePort || 'JPTYO (Tokyo, Japan)',
       bookingNumber: resolvedBookingNo,
-      blNumber: matched.blNumber || `BL-${cleanBooking}`,
-      containerCount: (matched.containers && matched.containers.length > 0) ? matched.containers.length : (matched.containerCount ?? 0),
-      containers: matched.containers || [],
+      blNumber: matchedBill?.blNumber || matched.blNumber || `BL-${cleanBooking}`,
+      containerCount: (matchedBill?.containers && matchedBill.containers.length > 0)
+        ? matchedBill.containers.length
+        : ((matched.containers && matched.containers.length > 0) ? matched.containers.length : (matched.containerCount ?? 0)),
+      containers: matchedBill?.containers || matched.containers || [],
     }
 
     const isMatchedGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matched.bookingId)
@@ -3195,9 +3215,9 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
                           <label style={{ fontSize: '13px', fontWeight: 500, color: '#334155' }}>
                             Số vận đơn (B/L) hàng xuất <span style={{ color: '#dc2626' }}>*</span>
                           </label>
-                          <Select
+                          <select
                             aria-label="Chọn vận đơn của doanh nghiệp"
-                            value=""
+                            value={step1BookingInput || ''}
                             onChange={event => {
                               const code = event.target.value
                               if (!code) return
@@ -3205,9 +3225,17 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
                               handleConfirmExportBooking(code)
                             }}
                             disabled={sources.isFetching && !realExportSources.length}
+                            className="epd-select"
                             style={{
-                              height: '38px', padding: '0 10px', border: '1px solid #cbd5e1', borderRadius: '6px',
-                              fontSize: '13px', color: '#0f172a', background: '#ffffff',
+                              width: '100%',
+                              height: '40px',
+                              padding: '0 10px',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: '6px',
+                              fontSize: '13px',
+                              color: '#0f172a',
+                              background: '#ffffff',
+                              cursor: 'pointer',
                             }}
                           >
                             <option value="">
@@ -3222,7 +3250,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
                                 {item.blNumber || item.bookingNumber} · {item.vesselName} / {item.voyageNumber} · {item.containerCount} cont
                               </option>
                             ))}
-                          </Select>
+                          </select>
                           <span style={{ color: '#64748b', fontSize: '12px' }}>
                             Chọn vận đơn từ danh sách để tự động tra cứu thông tin chuyến tàu và container từ hãng tàu.
                           </span>

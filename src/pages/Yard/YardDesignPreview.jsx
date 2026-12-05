@@ -11,6 +11,7 @@ import ContainerYardDetailModal from '../../components/Yard/ContainerYardDetailM
 import { yardReservationStore } from '../../services/yardReservationStore'
 import yardDischargeService from '../../services/yardDischargeService'
 import { padPosition } from '../../features/yard-design/positions'
+import { computeBlockDensity, getMergedYardSlotsForBlock } from '../../services/yardPlanningRules'
 import '../../features/yard-design/YardDesignPreview.css'
 
 const blockFromPosition = value => /^([A-G]\d{2})(?:[.\-]|$)/i.exec(String(value || '').replace(/^Block\s*/i, '').trim())?.[1]?.toUpperCase() || ''
@@ -100,8 +101,9 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
       if (pending || previewOnly) return
       pending = true
       try {
-        const snapshot = await expressApiClient.get('/yard/layout')
-        if (snapshot.terminalPlan?.version === operationalPlan.version) {
+        const snapshotRes = await expressApiClient.get('/yard/layout')
+        const snapshot = snapshotRes?.data || snapshotRes
+        if (snapshot?.terminalPlan?.version === operationalPlan.version) {
           setInventory(snapshot)
           setInventoryError('')
         }
@@ -131,8 +133,9 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
       if (pending || document.hidden) return
       pending = true
       try {
-        const snapshot = await expressApiClient.get('/yard/layout')
-        if (snapshot.terminalPlan?.version !== operationalPlan.version)
+        const snapshotRes = await expressApiClient.get('/yard/layout')
+        const snapshot = snapshotRes?.data || snapshotRes
+        if (snapshot?.terminalPlan?.version !== operationalPlan.version)
           throw Error('Tồn kho chưa khớp phiên bản mặt bằng này.')
         if (active) {
           setInventory(snapshot)
@@ -145,6 +148,9 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
       }
     }
     void refresh()
+    yardReservationStore.getReservationsAsync().then((list) => {
+      if (active && Array.isArray(list)) setLocalReservations(list)
+    }).catch(() => {})
     const timer = setInterval(refresh, 30000)
     window.addEventListener('focus', refresh)
     return () => {
@@ -160,97 +166,16 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
 
   const selected = layout.areas.find((area) => area.code === code)
 
-  // Gộp dữ liệu tồn kho API Backend với danh sách đã Giữ chỗ
+  // Tính mật độ bãi theo từng block dùng chung chuẩn với mọi màn hình dùng TienSaMap
+  const blockDensity = useMemo(
+    () => computeBlockDensity(layout.areas, inventory, localReservations, inYardMap),
+    [layout.areas, inventory, localReservations, inYardMap]
+  )
+
+  // Gộp dữ liệu tồn kho API Backend với danh sách đã Giữ chỗ (Dùng chung hàm chuẩn với Modal Điều Độ)
   const mergedInventorySlots = useMemo(() => {
     if (!selected) return []
-    const backendSlots = inventory?.slots?.filter((slot) => slot.block === selected.code) || []
-
-    const blockRes = localReservations.filter((r) => r.blockCode === selected.code)
-    if (blockRes.length === 0) return backendSlots
-
-    // 1 container chỉ nằm ở 1 vị trí: Lọc trùng giữ lại đặt chỗ mới nhất
-    const seen = new Set()
-    const uniqueRes = []
-    for (let i = blockRes.length - 1; i >= 0; i--) {
-      const r = blockRes[i]
-      const key = (r.containerNo && r.containerNo !== 'CONT' && r.containerNo !== 'CONT-40')
-        ? r.containerNo.trim().toUpperCase()
-        : (r.containerId && r.containerId !== 'CONT')
-        ? r.containerId.trim().toUpperCase()
-        : `${r.bookingCode || 'BK'}_${r.bay}_${r.row}_${r.tier}`
-      if (key && !seen.has(key)) {
-        seen.add(key)
-        uniqueRes.unshift(r)
-      }
-    }
-
-    const syntheticSlots = uniqueRes.map((r) => {
-      const is20 = (r.containerType && String(r.containerType).includes('20')) || Number(r.size) === 20 || Number(r.containerLengthFt) === 20
-      const size = is20 ? 20 : (Number(r.size) || 40)
-      let bayNum = Number(r.bay)
-      if (size === 20 && bayNum % 4 === 3) {
-        bayNum -= 2 // Cont 20ft tính số 1, không tính số sau (kiểu 1 và 3 thì lấy số 1)
-      }
-      const moduleStart = size === 40 ? Math.floor(bayNum / 2) : Math.floor((bayNum - 1) / 2)
-      const contNo = (r.containerNo || r.containerId || '').trim().toUpperCase()
-      const slotCode1 = `${r.blockCode}-${String(bayNum).padStart(2, '0')}-${String(r.row).padStart(2, '0')}-${r.tier}`.toUpperCase()
-      const slotCode2 = `${r.blockCode}.${padPosition(bayNum)}.${padPosition(r.row)}.${r.tier}`.toUpperCase()
-
-      const isInYard = inYardMap.has(contNo) || inYardMap.has(slotCode1) || inYardMap.has(slotCode2) ||
-                       String(r.status || '').toLowerCase() === 'in_yard' ||
-                       String(r.dischargeStatus || '').toUpperCase() === 'IN_YARD'
-
-      const finalStatus = isInYard ? 'in_yard' : (r.status ? String(r.status).toLowerCase() : 'reserved')
-
-      return {
-        id: `res-${r.posId || r.slotId || bayNum}`,
-        block: r.blockCode,
-        bay: bayNum,
-        row: Number(r.row),
-        tier: Number(r.tier),
-        moduleStart: Math.max(1, moduleStart),
-        moduleSpan: size === 40 ? 2 : 1,
-        containerLengthFt: size,
-        status: finalStatus,
-        containerNumber: r.containerNo || r.containerId || 'CONT',
-        reservedContainerNumber: r.containerNo || r.containerId || 'CONT',
-        bookingDetails: r.booking || {},
-        bookingCode: r.bookingCode || r.booking?.id,
-        vehiclePlate: r.vehiclePlate || r.booking?.licensePlate,
-        driverName: r.driverName || r.booking?.driverName,
-        company: r.company || r.booking?.company,
-        coveredBays: r.coveredBays || [],
-        slotCode: r.posCode || `${r.blockCode}.${padPosition(bayNum)}.${padPosition(r.row)}.${r.tier}`,
-      }
-    })
-
-    const filteredBackend = backendSlots.filter((bs) => {
-      return !syntheticSlots.some((ss) => {
-        if (Number(ss.row) !== Number(bs.row) || Number(ss.tier) !== Number(bs.tier)) {
-          return false
-        }
-        if (Number(ss.bay) === Number(bs.bay)) return true
-        if (ss.moduleSpan === 2) {
-          const coveredBay1 = (ss.moduleStart - 1) * 2 + 1
-          const coveredBay2 = (ss.moduleStart - 1) * 2 + 3
-          if (Number(bs.bay) === coveredBay1 || Number(bs.bay) === coveredBay2) {
-            return true
-          }
-        }
-        return false
-      })
-    }).map(bs => {
-      const bsCont = (bs.containerNumber || bs.containerId || '').trim().toUpperCase()
-      const bsSlot1 = `${bs.block}-${String(bs.bay).padStart(2, '0')}-${String(bs.row).padStart(2, '0')}-${bs.tier}`.toUpperCase()
-      const bsSlot2 = `${bs.block}.${padPosition(bs.bay)}.${padPosition(bs.row)}.${bs.tier}`.toUpperCase()
-      if (inYardMap.has(bsCont) || inYardMap.has(bsSlot1) || inYardMap.has(bsSlot2)) {
-        return { ...bs, status: 'in_yard' }
-      }
-      return bs
-    })
-
-    // syntheticSlots (vị trí giữ chỗ mới nhất) có ưu tiên cao nhất
-    return [...syntheticSlots, ...filteredBackend]
+    return getMergedYardSlotsForBlock(selected.code, inventory, localReservations, inYardMap)
   }, [selected, inventory, localReservations, inYardMap])
   const choose = (area) => {
     setCode(area.code)
@@ -376,8 +301,11 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 {inventoryError
                   ? `${inventoryError}${inventory ? ' · Đang hiển thị lần cập nhật gần nhất.' : ''}`
                   : inventory
-                  ? `${inventory.slots.filter((s) => s.containerId).length} container đang lưu bãi · ${
-                      inventory.slots.filter((s) => s.status === 'reserved').length
+                  ? `${inventory.slots.filter((s) => s.status === 'occupied' || s.status === 'in_yard').length} container đang lưu bãi · ${
+                      Math.max(
+                        inventory.slots.filter((s) => s.status === 'reserved').length,
+                        localReservations.filter((r) => String(r.status || 'reserved').toLowerCase() === 'reserved').length
+                      )
                     } vị trí đã giữ · Cập nhật ${new Date(inventory.generatedAt).toLocaleTimeString(
                       'vi-VN'
                     )}`
@@ -390,6 +318,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 layout={sourceLayout}
                 selectedCode={code}
                 onSelectArea={choose}
+                blockDensity={blockDensity}
                 movement={activeMovement ? { fromBlock: blockFromPosition(activeMovement.from), toBlock: blockFromPosition(activeMovement.to) } : undefined}
               />
             </div>

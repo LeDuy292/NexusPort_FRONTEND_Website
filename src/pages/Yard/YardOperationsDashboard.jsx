@@ -7,7 +7,7 @@ import CompleteLiftModal from '../../components/Yard/CompleteLiftModal'
 import YardSlotReservationModal from '../../components/Yard/YardSlotReservationModal'
 import YardZoneBlockSelectorModal from '../../components/Yard/YardZoneBlockSelectorModal'
 import sourceLayout from '../../features/yard-design/tienSaLayout.json'
-import { manifestPortSyncService, computeAutoYardSlot } from '../../services/manifestPortSyncService'
+import { manifestPortSyncService } from '../../services/manifestPortSyncService'
 import { yardReservationStore } from '../../services/yardReservationStore'
 
 export default function YardOperationsDashboard() {
@@ -181,7 +181,7 @@ export default function YardOperationsDashboard() {
                 blNumber: c.blNumber || 'BL-NXP',
                 consignee: c.consignee || c.shipper || 'Chủ hàng',
                 sealNumber: c.sealNumber || 'SEAL-01',
-                reservedSlot: c.yardSlot || c.allocatedSlot || c.reservedSlot || 'A01-01-01-1',
+                reservedSlot: c.yardSlot || c.allocatedSlot || c.reservedSlot || null,
                 isPreAllocated: Boolean(c.yardSlot || c.allocatedSlot || c.reservedSlot),
                 allocationScore: 95,
                 allocationReason: c.allocationReason || 'Phân bổ tự động chuẩn quy tắc Cảng Tiên Sa',
@@ -305,7 +305,26 @@ export default function YardOperationsDashboard() {
     }
   }
 
-  // Handle Tally Scan
+  // Lấy vị trí bãi ĐÃ ĐƯỢC XẾP SẴN từ đầu (từ kế hoạch tàu / yardReservationStore) để Tally không tự xếp lại chỗ mới
+  const getExistingSlotForContainer = (containerNo) => {
+    const cleanNo = String(containerNo || '').trim().toUpperCase()
+    if (!cleanNo) return null
+    const fromPlan = allContainersAcrossAllPlans.find(
+      (c) => String(c.containerNumber || '').trim().toUpperCase() === cleanNo
+    )
+    if (fromPlan?.resolvedSlot && !fromPlan.isException) {
+      return fromPlan.resolvedSlot
+    }
+    const storeRes = (yardReservationStore.getReservations() || []).find(
+      (r) => String(r.containerNo || r.containerId || '').trim().toUpperCase() === cleanNo
+    )
+    if (storeRes?.blockCode && storeRes?.bay && storeRes?.row) {
+      return `${storeRes.blockCode}-${String(storeRes.bay).padStart(2, '0')}-${String(storeRes.row).padStart(2, '0')}-${storeRes.tier || 1}`
+    }
+    return null
+  }
+
+  // Handle Tally Scan (Giữ nguyên vị trí bãi đã xếp từ đầu, KHÔNG tự động xếp lại chỗ mới)
   const handleTallyScan = async () => {
     if (!tallyContainerInput.trim()) {
       showToast('Vui lòng nhập hoặc quét số container!')
@@ -314,29 +333,22 @@ export default function YardOperationsDashboard() {
     try {
       setTallyScanning(true)
       setTallyScanResult(null)
+      const cleanNo = tallyContainerInput.trim().toUpperCase()
+      const existingSlot = getExistingSlotForContainer(cleanNo)
       const result = await yardDischargeService.tallyScan({
-        containerNumber: tallyContainerInput.trim().toUpperCase(),
+        containerNumber: cleanNo,
         condition: tallyCondition,
         notes: tallyNotes,
+        actualSlot: existingSlot || null,
         damagePhotos: tallyDamagePhotos,
         confirmPutdown: false
       })
-      setTallyScanResult(result)
-      if (result.isMatch) {
+      const keptSlot = existingSlot || result.reservedSlot || null
+      const finalResult = { ...result, reservedSlot: keptSlot }
+      setTallyScanResult(finalResult)
+      if (finalResult.isMatch) {
         const photoMsg = tallyDamagePhotos.length > 0 ? ` (Đã đính kèm ${tallyDamagePhotos.length} ảnh EIR)` : ''
-        showToast(`Đối chiếu thành công: Container ${result.containerNumber} thuộc tàu ${result.vesselName || ''}! Vị trí đặt trước: ${result.reservedSlot || 'Chưa gán'}${photoMsg}`)
-
-        // Đồng bộ vị trí đặt trước đã đối soát sang Sơ đồ bãi & Danh sách theo ngày
-        if (result.reservedSlot) {
-          manifestPortSyncService.syncYardSlotAcrossAll({
-            containerNumber: result.containerNumber,
-            manifestId: result.manifestId || selectedPlanId,
-            newSlotCoordinate: result.reservedSlot,
-            reason: result.allocationReason || 'Đối chiếu khớp Manifest Tally cầu cảng',
-            vesselName: result.vesselName || activePlan?.vesselName,
-            voyageNumber: result.voyageNumber || activePlan?.voyageNumber,
-          }).catch(e => console.warn('Sync on tally scan warning:', e))
-        }
+        showToast(`Đối chiếu thành công: Container ${finalResult.containerNumber} thuộc tàu ${finalResult.vesselName || ''}! Vị trí đã xếp: ${keptSlot || 'Chưa gán'}${photoMsg}`)
       } else {
         showToast(`CẢNH BÁO: Container không có trong Manifest nhập! Đã gán khu cách ly bãi tạm BUFFER-S01.`)
       }
@@ -349,27 +361,37 @@ export default function YardOperationsDashboard() {
     }
   }
 
-  // Handle Confirm RTG Putdown
+  // Handle Confirm RTG Putdown (Hạ bãi vào đúng vị trí đã xếp sẵn từ đầu)
   const handleConfirmPutdown = async (containerNumber) => {
     try {
       setTallyConfirming(true)
+      const existingSlot =
+        getExistingSlotForContainer(containerNumber) ||
+        (tallyScanResult?.containerNumber === containerNumber ? tallyScanResult.reservedSlot : null)
       const result = await yardDischargeService.tallyScan({
         containerNumber,
+        actualSlot: existingSlot || null,
         confirmPutdown: true
       })
-      showToast(result.message || `Đã xác nhận hạ bãi container ${containerNumber}!`)
-      setTallyScanResult(result)
+      const keptSlot = existingSlot || result.reservedSlot || null
+      const finalResult = { ...result, reservedSlot: keptSlot }
+      showToast(finalResult.message || `Đã xác nhận hạ bãi container ${containerNumber}!`)
+      setTallyScanResult(finalResult)
 
-      // Đồng bộ 4 bên: Sơ Đồ Bãi Tiên Sa + Danh Sách Container Theo Ngày & Chuyến Tàu + Lịch Tài Xế
-      if (result.reservedSlot) {
+      // Chỉ cập nhật trạng thái hạ bãi (in_yard) tại đúng vị trí đã xếp sẵn, không đổi vị trí
+      if (keptSlot) {
+        const planCont = allContainersAcrossAllPlans.find(
+          (c) => String(c.containerNumber || '').trim().toUpperCase() === String(containerNumber || '').trim().toUpperCase()
+        )
+        const realManifestId = finalResult.manifestId || planCont?.manifestId || (selectedPlanId !== 'ALL' ? selectedPlanId : null)
         await manifestPortSyncService.syncYardSlotAcrossAll({
           containerNumber,
-          manifestId: result.manifestId || selectedPlanId,
-          newSlotCoordinate: result.reservedSlot,
+          manifestId: realManifestId,
+          newSlotCoordinate: keptSlot,
           reason: 'Xác nhận RTG hạ bãi an toàn (IN YARD)',
           status: 'in_yard',
-          vesselName: result.vesselName || activePlan?.vesselName,
-          voyageNumber: result.voyageNumber || activePlan?.voyageNumber,
+          vesselName: finalResult.vesselName || planCont?.vesselName || activePlan?.vesselName,
+          voyageNumber: finalResult.voyageNumber || planCont?.voyageNumber || activePlan?.voyageNumber,
         })
       }
 
@@ -395,13 +417,17 @@ export default function YardOperationsDashboard() {
       const coordinate = overrideNewSlot.trim().toUpperCase()
 
       // Đồng bộ 4 bên: Smart Yard Pre-Allocation + Danh Sách Container Theo Ngày & Chuyến Tàu + Sơ Đồ Bãi + Lịch Tài Xế Đã Gửi Cho Transport
+      const overrideManifestId =
+        overrideContainer.manifestId && overrideContainer.manifestId !== 'ALL'
+          ? overrideContainer.manifestId
+          : (selectedPlanId !== 'ALL' ? selectedPlanId : null)
       await manifestPortSyncService.syncYardSlotAcrossAll({
         containerNumber: overrideContainer.containerNumber,
-        manifestId: selectedPlanId,
+        manifestId: overrideManifestId,
         newSlotCoordinate: coordinate,
         reason: overrideReason.trim(),
-        vesselName: activePlan?.vesselName,
-        voyageNumber: activePlan?.voyageNumber,
+        vesselName: overrideContainer.vesselName || activePlan?.vesselName,
+        voyageNumber: overrideContainer.voyageNumber || activePlan?.voyageNumber,
       })
 
       showToast(`Đã đồng bộ vị trí container ${overrideContainer.containerNumber} sang ô ${coordinate} cho cả 3 bên và lịch tài xế!`)
@@ -422,7 +448,9 @@ export default function YardOperationsDashboard() {
 
   // Initial load & real-time sync across all 3 sides
   useEffect(() => {
-    yardReservationStore.getReservationsAsync().catch(() => { })
+    yardReservationStore.getReservationsAsync()
+      .then(() => setYardResVersion(v => v + 1))
+      .catch(() => { })
     loadLiveTasks()
     loadDischargePlans()
 
@@ -570,24 +598,19 @@ export default function YardOperationsDashboard() {
         )
 
         let resolvedSlot = null
-        if (storeRes && storeRes.blockCode && !storeRes.isTemporaryBuffer && storeRes.allocationScore !== 50) {
+        if (storeRes && storeRes.blockCode && !storeRes.isTemporaryBuffer) {
           resolvedSlot = `${storeRes.blockCode}-${String(storeRes.bay).padStart(2, '0')}-${String(storeRes.row).padStart(2, '0')}-${storeRes.tier}`
-        } else if (c.reservedSlot && !c.reservedSlot.startsWith('A01-01-01-1') && !c.isTemporaryBuffer && c.allocationScore !== 50) {
+        } else if (c.reservedSlot && !c.isTemporaryBuffer) {
           resolvedSlot = c.reservedSlot
         } else if (isException) {
           resolvedSlot = 'BUFFER-S01-01-1'
-        } else {
-          // Tự động phân bổ bãi theo quy tắc chuẩn Cảng Tiên Sa:
-          // Cont lạnh -> Block D01, Hàng nhập STS -> Block B01/A01, Cont nặng >= 22T -> Tier 1, Cont 40ft -> Bay chẵn, Cont 20ft -> Bay lẻ
-          const auto = computeAutoYardSlot(c, p.direction || c.direction || 'IMPORT', idx, p.containers || [])
-          resolvedSlot = auto.coordinate || `${auto.blockCode}-${String(auto.bay).padStart(2, '0')}-${String(auto.row).padStart(2, '0')}-${auto.tier}`
         }
 
         const isRf = Boolean(c.isReefer) || /RF|RH|R[01]/.test(c.isoType || '')
         const isHeavy = Number(c.grossWeightKg || 0) >= 22000
         const is40 = !String(c.isoType || '40').includes('20')
         const is20 = String(c.isoType || '').includes('20')
-        const bCode = resolvedSlot.split('-')[0].trim().toUpperCase()
+        const bCode = resolvedSlot ? resolvedSlot.split('-')[0].trim().toUpperCase() : ''
 
         combined.push({
           ...c,
@@ -657,22 +680,19 @@ export default function YardOperationsDashboard() {
       )
 
       let resolvedSlot = null
-      if (storeRes && storeRes.blockCode && !storeRes.isTemporaryBuffer && storeRes.allocationScore !== 50) {
+      if (storeRes && storeRes.blockCode && !storeRes.isTemporaryBuffer) {
         resolvedSlot = `${storeRes.blockCode}-${String(storeRes.bay).padStart(2, '0')}-${String(storeRes.row).padStart(2, '0')}-${storeRes.tier}`
-      } else if (c.reservedSlot && !c.reservedSlot.startsWith('A01-01-01-1') && !c.isTemporaryBuffer && c.allocationScore !== 50) {
+      } else if (c.reservedSlot && !c.isTemporaryBuffer) {
         resolvedSlot = c.reservedSlot
       } else if (isException) {
         resolvedSlot = 'BUFFER-S01-01-1'
-      } else {
-        const auto = computeAutoYardSlot(c, activePlan?.direction || c.direction || 'IMPORT', idx, list)
-        resolvedSlot = auto.coordinate || `${auto.blockCode}-${String(auto.bay).padStart(2, '0')}-${String(auto.row).padStart(2, '0')}-${auto.tier}`
       }
 
       const isRf = Boolean(c.isReefer) || /RF|RH|R[01]/.test(c.isoType || '')
       const isHeavy = Number(c.grossWeightKg || 0) >= 22000
       const is40 = !String(c.isoType || '40').includes('20')
       const is20 = String(c.isoType || '').includes('20')
-      const bCode = resolvedSlot.split('-')[0].trim().toUpperCase()
+      const bCode = resolvedSlot ? resolvedSlot.split('-')[0].trim().toUpperCase() : ''
 
       return {
         ...c,
@@ -765,11 +785,10 @@ export default function YardOperationsDashboard() {
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 pb-3 border-b border-slate-100">
           <div>
             <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <span>Điều Phối Dỡ Tàu &amp; Đặt Chỗ Trước</span>
-              <span className="text-xs font-normal text-slate-400 font-mono">(Smart Yard Pre-Allocation)</span>
+              <span>Điều Phối Dỡ Tàu &amp; Hạ Bãi</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Tự động phân bổ vị trí bãi container theo Manifest và chốt vị trí bãi toàn hệ thống.
+              Theo dõi vị trí bãi đã xếp theo Manifest, quét Tally cầu cảng và xác nhận hạ bãi.
             </p>
           </div>
 
@@ -799,25 +818,6 @@ export default function YardOperationsDashboard() {
                 )}
               </select>
             </div>
-
-            {/* Run Pre-allocation button */}
-            <button
-              onClick={() => handlePreAllocate(activePlan?.manifestId)}
-              disabled={isPreAllocating || !activePlan}
-              className="px-3.5 py-1.5 bg-slate-900 hover:bg-black text-white rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
-            >
-              {isPreAllocating ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
-                  <span>Đang phân bổ...</span>
-                </>
-              ) : (
-                <>
-                  <span className="material-symbols-outlined text-sm">auto_awesome</span>
-                  <span>Phân Bổ Bãi Tự Động</span>
-                </>
-              )}
-            </button>
 
             {/* Tally Scan Button */}
             <button
@@ -1427,7 +1427,7 @@ export default function YardOperationsDashboard() {
                     <span className="material-symbols-outlined text-sm text-emerald-600">verified</span>
                     2. Kết Quả Đối Soát & Vị Trí Bãi
                   </span>
-                  <span className="text-[11px] text-slate-500 font-medium">Bước 2: Phân bổ & Hạ bãi</span>
+                  <span className="text-[11px] text-slate-500 font-medium">Bước 2: Đối soát &amp; Hạ bãi</span>
                 </div>
 
                 {/* Khi chưa quét: Trạng thái chờ quét */}
@@ -1437,14 +1437,10 @@ export default function YardOperationsDashboard() {
                       <span className="material-symbols-outlined text-3xl">forklift</span>
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-slate-800 mb-1">Chờ Quét & Đối Soát Container</h4>
+                      <h4 className="text-sm font-bold text-slate-800 mb-1">Chờ Quét &amp; Đối Soát Container</h4>
                       <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
-                        Nhập số container và chụp ảnh kiểm tra ngoại quan ở cột bên trái, sau đó nhấn <strong>Quét & Đối Soát Manifest</strong> để hiển thị vị trí bãi và xác nhận hạ bãi.
+                        Nhập số container và chụp ảnh kiểm tra ngoại quan ở cột bên trái, sau đó nhấn <strong>Quét &amp; Đối Soát Manifest</strong> để hiển thị vị trí bãi đã xếp và xác nhận hạ bãi.
                       </p>
-                    </div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>Hệ thống phân bổ thông minh .NET Core sẵn sàng</span>
                     </div>
                   </div>
                 )}
@@ -1476,22 +1472,11 @@ export default function YardOperationsDashboard() {
                               {tallyScanResult.reservedSlot || 'Chưa phân bổ'}
                             </div>
                           </div>
-                          <div>
+                          <div className="col-span-2">
                             <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider block mb-0.5">Vận Đơn (B/L):</span>
                             <div className="font-mono font-semibold text-slate-700">{tallyScanResult.blNumber || 'N/A'}</div>
                           </div>
-                          <div>
-                            <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider block mb-0.5">Điểm AI:</span>
-                            <div className="font-mono font-bold text-amber-700">{tallyScanResult.allocationScore} điểm</div>
-                          </div>
                         </div>
-
-                        {tallyScanResult.allocationReason && (
-                          <div className="text-[11px] text-slate-700 bg-white p-2.5 rounded-lg border border-emerald-100 leading-relaxed">
-                            <span className="font-bold text-slate-900">Tiêu chí phân bổ: </span>
-                            {tallyScanResult.allocationReason}
-                          </div>
-                        )}
 
                         {tallyScanResult.damagePhotos && tallyScanResult.damagePhotos.length > 0 && (
                           <div className="bg-white p-2.5 rounded-xl border border-amber-200">
@@ -1686,16 +1671,20 @@ export default function YardOperationsDashboard() {
           onSelectBlock={(selectedBlock) => {
             setZoneModalOpen(false)
             const contSize = String(zoneContainer.isoType || '40HC').startsWith('20') ? 20 : 40
+            const realManifestId =
+              zoneContainer.manifestId && zoneContainer.manifestId !== 'ALL'
+                ? zoneContainer.manifestId
+                : (activePlan?.manifestId && activePlan.manifestId !== 'ALL' ? activePlan.manifestId : null)
             setPickerContainer({
               containerId: zoneContainer.containerNumber,
               containerNo: zoneContainer.containerNumber,
               containerType: zoneContainer.isoType || `${contSize}HC`,
               size: contSize,
               blNumber: zoneContainer.blNumber,
-              manifestId: activePlan?.manifestId || selectedPlanId,
-              sourceManifestId: activePlan?.manifestId || selectedPlanId,
-              vesselName: activePlan?.vesselName,
-              voyageNumber: activePlan?.voyageNumber,
+              manifestId: realManifestId,
+              sourceManifestId: realManifestId,
+              vesselName: zoneContainer.vesselName || activePlan?.vesselName,
+              voyageNumber: zoneContainer.voyageNumber || activePlan?.voyageNumber,
               reservedSlot: zoneCurrentSlot
             })
             setPickerBlock(selectedBlock)
@@ -1714,6 +1703,7 @@ export default function YardOperationsDashboard() {
           block={pickerBlock}
           booking={pickerContainer}
           currentReservation={pickerContainer?.reservedSlot}
+          skipAutoSync={true}
           onConfirm={async (slotInfo) => {
             try {
               const newTier = Number(slotInfo.tier) || 1
@@ -1721,15 +1711,7 @@ export default function YardOperationsDashboard() {
               const rowStr = String(slotInfo.row).padStart(2, '0')
               const coordinate = `${slotInfo.blockCode}-${bayStr}-${rowStr}-${newTier}`
 
-              // 1. Cập nhật qua C# backend
-              await yardDischargeService.overrideSlot({
-                manifestId: pickerContainer.manifestId,
-                containerNumber: pickerContainer.containerId,
-                newSlotCoordinate: coordinate,
-                reason: 'Điều độ viên đổi vị trí trực tiếp trên Sơ đồ bãi 2D'
-              }).catch(e => console.warn('C# override warning:', e))
-
-              // 2. Đồng bộ 4 bên: Sơ đồ bãi + Gate Bookings + Manifest + Lịch tài xế
+              // Đồng bộ 4 bên (đã bao gồm cập nhật C# override-slot với manifestId UUID hợp lệ)
               await manifestPortSyncService.syncYardSlotAcrossAll({
                 containerNumber: pickerContainer.containerId,
                 manifestId: pickerContainer.manifestId,

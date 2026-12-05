@@ -1,3 +1,6 @@
+import { yardReservationStore } from '../services/yardReservationStore'
+import { manifestPortSyncService } from '../services/manifestPortSyncService'
+
 /**
  * Biểu giá Phụ thu Nâng container Bãi => Ôtô / Phí lưu bãi Cảng Tiên Sa
  * Đơn vị tính: đồng / container (Theo quyết định biểu giá dịch vụ cảng biển)
@@ -251,8 +254,8 @@ export function computeAutoBookingTariff(booking, manifestInfo = null, reservedS
       const targetCont = String(contId || '').trim().toUpperCase()
 
       if (targetBlock && targetBay && targetRow) {
-        const yardRes = JSON.parse(localStorage.getItem('nexusport_yard_reservations') || '[]')
-        const genBookings = JSON.parse(localStorage.getItem('nexusport_manifest_generated_gate_bookings') || '[]')
+        const yardRes = yardReservationStore.getReservations() || []
+        const genBookings = manifestPortSyncService.getGeneratedGateBookings() || []
         const allSlots = []
 
         if (Array.isArray(yardRes)) {
