@@ -281,6 +281,77 @@ export default function YardMovementOperations() {
     };
   }, [customTargetContInput, availableContainers]);
 
+  // Mặt cắt cột thực tế từ dữ liệu container trong bãi (hiển thị đủ Tầng 4 → 1 theo đúng vị trí BLOCK-BAY-ROW)
+  const activeStackTiers = useMemo(() => {
+    const loc = String(activeConflictContainer.location || "").trim().toUpperCase();
+    const parts = loc.split("-");
+    const hasSlot = parts.length >= 4;
+    const stackKey = hasSlot ? parts.slice(0, 3).join("-") : "";
+    const targetTier = hasSlot ? Math.max(1, parseInt(parts[3], 10) || 1) : 1;
+
+    const byTier = new Map();
+    if (stackKey) {
+      for (const c of availableContainers) {
+        const cLoc = String(c.location || "").trim().toUpperCase();
+        if (!cLoc.startsWith(`${stackKey}-`)) continue;
+        const cParts = cLoc.split("-");
+        const t = parseInt(cParts[3], 10);
+        if (Number.isFinite(t) && t >= 1) {
+          byTier.set(t, {
+            tier: t,
+            containerNo: c.containerNo,
+            location: c.location,
+            type: c.type || "",
+            weight: c.weight || "",
+          });
+        }
+      }
+    }
+
+    // Bổ sung container chắn từ kết quả phân tích BRP nếu có
+    if (conflictPlanResult?.generatedTasks) {
+      for (const b of conflictPlanResult.generatedTasks.filter((t) => !t.isTarget)) {
+        const tierMatch = String(b.tier || b.location || "").match(/(\d+)/);
+        const t = tierMatch ? parseInt(tierMatch[1], 10) : null;
+        if (t && !byTier.has(t)) {
+          byTier.set(t, {
+            tier: t,
+            containerNo: b.id,
+            location: b.location || `${stackKey}-${t}`,
+            type: b.type || "",
+            weight: b.weight || "",
+          });
+        }
+      }
+    }
+
+    // Đảm bảo container mục tiêu luôn hiện đúng tầng của nó
+    if (activeConflictContainer.containerNo) {
+      byTier.set(targetTier, {
+        tier: targetTier,
+        containerNo: activeConflictContainer.containerNo,
+        location: activeConflictContainer.location || loc,
+        type: activeConflictContainer.type || "",
+        weight: activeConflictContainer.weight || "",
+        isTarget: true,
+      });
+    }
+
+    const maxTier = Math.max(4, targetTier, ...byTier.keys());
+    const rows = [];
+    for (let t = maxTier; t >= 1; t -= 1) {
+      const item = byTier.get(t) || null;
+      rows.push({
+        tier: t,
+        item,
+        isTarget: Boolean(item?.isTarget || (t === targetTier && activeConflictContainer.containerNo)),
+        isBlocking: Boolean(item && !item.isTarget && t > targetTier),
+        isBelow: Boolean(item && !item.isTarget && t < targetTier),
+      });
+    }
+    return rows;
+  }, [activeConflictContainer, availableContainers, conflictPlanResult]);
+
   // Lập kế hoạch mới: xóa kết quả phân tích hiện tại
   const handleResetConflictPlan = () => {
     setConflictPlanResult(null);
@@ -2147,47 +2218,80 @@ export default function YardMovementOperations() {
                       </span>
                     </div>
 
-                    {[4, 3].map((tier) => (
-                      <div
-                        key={tier}
-                        className="h-11 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-between px-3 text-xs text-slate-400"
-                      >
-                        <span>Tầng {tier}</span>
-                        <span>Trống</span>
-                      </div>
-                    ))}
-
-                    {conflictPlanResult &&
-                      conflictPlanResult.generatedTasks
-                        .filter((t) => !t.isTarget)
-                        .map((b, bIdx) => (
+                    {activeStackTiers.map(({ tier, item, isTarget, isBlocking, isBelow }) => {
+                      if (isTarget && item) {
+                        return (
                           <div
-                            key={bIdx}
+                            key={tier}
+                            className="rounded-xl border border-orange-200 border-l-4 border-l-orange-500 bg-orange-50/60 px-3 py-2.5 flex items-center justify-between"
+                          >
+                            <div>
+                              <div className="font-sans tabular-nums font-extrabold text-base text-slate-900">
+                                {item.containerNo}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                Tầng {tier} · {item.location}{item.type ? ` · ${item.type}` : ""}
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-semibold text-white bg-orange-500 px-2.5 py-1 rounded-lg">
+                              Cần lấy ra
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      if (isBlocking && item) {
+                        return (
+                          <div
+                            key={tier}
                             className="h-12 rounded-xl border border-amber-200 bg-amber-50 px-3 flex items-center justify-between"
                           >
                             <div>
-                              <div className="font-sans tabular-nums font-bold text-sm text-slate-900">{b.id}</div>
-                              <div className="text-[11px] text-slate-500">{b.tier} · {b.weight}</div>
+                              <div className="font-sans tabular-nums font-bold text-sm text-slate-900">
+                                {item.containerNo}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                Tầng {tier}{item.type ? ` · ${item.type}` : ""}{item.weight ? ` · ${item.weight}` : ""}
+                              </div>
                             </div>
                             <span className="text-[11px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-lg">
                               Đang chắn
                             </span>
                           </div>
-                        ))}
+                        );
+                      }
 
-                    <div className="rounded-xl border border-orange-200 border-l-4 border-l-orange-500 bg-orange-50/60 px-3 py-2.5 flex items-center justify-between">
-                      <div>
-                        <div className="font-sans tabular-nums font-extrabold text-base text-slate-900">
-                          {activeConflictContainer.containerNo}
+                      if (isBelow && item) {
+                        return (
+                          <div
+                            key={tier}
+                            className="h-12 rounded-xl border border-slate-200 bg-slate-50 px-3 flex items-center justify-between"
+                          >
+                            <div>
+                              <div className="font-sans tabular-nums font-bold text-sm text-slate-700">
+                                {item.containerNo}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                Tầng {tier}{item.type ? ` · ${item.type}` : ""}
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-semibold text-slate-600 bg-slate-200/70 px-2 py-0.5 rounded-lg">
+                              Bên dưới
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={tier}
+                          className="h-11 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-between px-3 text-xs text-slate-400"
+                        >
+                          <span>Tầng {tier}</span>
+                          <span>Trống</span>
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          {activeConflictContainer.location} · {activeConflictContainer.type}
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-semibold text-white bg-orange-500 px-2.5 py-1 rounded-lg">
-                        Cần lấy ra
-                      </span>
-                    </div>
+                      );
+                    })}
                   </div>
 
                   {/* Vị trí đảo tạm */}
