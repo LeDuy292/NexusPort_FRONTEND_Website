@@ -1,7 +1,44 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { io } from 'socket.io-client'
 import { containerService } from '../../services/containerService'
 import yardTaskService from '../../services/yardTaskService'
+
+const getRealtimeUrl = () => {
+  if (import.meta.env.VITE_REALTIME_URL) return import.meta.env.VITE_REALTIME_URL
+  if (import.meta.env.VITE_API_URL && import.meta.env.VITE_API_URL.startsWith('http')) {
+    return import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '')
+  }
+  return 'http://localhost:3001'
+}
+
+const getAuthToken = () => {
+  try {
+    const stored = localStorage.getItem('user') || sessionStorage.getItem('user')
+    return stored ? JSON.parse(stored)?.token : null
+  } catch {
+    return null
+  }
+}
+
+const FLOW_REALTIME_EVENTS = [
+  'yard:updated',
+  'yard:slot_updated',
+  'yard:outbound_requested',
+  'yard:crane_dispatched',
+  'yard:container_ready',
+  'yard:flow_step_updated',
+  'yard:task_updated',
+  'yard:relocation_updated',
+  'container:gated_in',
+  'container:gated_out',
+  'container:updated',
+  'gate:checkin',
+  'gate:checkout',
+  'gate:transaction_created',
+  'trip:status_updated',
+  'notification:new',
+]
 
 const VN_TZ = 'Asia/Ho_Chi_Minh'
 
@@ -62,8 +99,11 @@ export default function ContainerFlow() {
   const [visits, setVisits] = useState([])
   const [tasks, setTasks] = useState([])
   const [relocations, setRelocations] = useState([])
+  const [activeYardContainers, setActiveYardContainers] = useState([])
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [realtimeConnected, setRealtimeConnected] = useState(false)
+  const [lastSyncedAt, setLastSyncedAt] = useState(null)
   const [error, setError] = useState('')
   const [filterStatus, setFilterStatus] = useState('Tất cả')
   const [searchQuery, setSearchQuery] = useState('')
@@ -71,34 +111,85 @@ export default function ContainerFlow() {
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalVisits, setTotalVisits] = useState(0)
+  const pageRef = useRef(1)
+  const reloadTimerRef = useRef(null)
 
-  const reload = useCallback(async (requestedPage = 1) => {
-    setLoading(true)
+  const reload = useCallback(async (requestedPage = 1, { silent = false } = {}) => {
+    if (!silent) setLoading(true)
     setError('')
+    pageRef.current = requestedPage
     const results = await Promise.allSettled([
       containerService.searchYardVisits({ sort: 'recentActivity', page: requestedPage, limit: 10 }),
       yardTaskService.getTasks(),
       yardTaskService.getRelocationTasks(),
       containerService.getYardOverview(),
+      yardTaskService.getActiveContainers(),
     ])
-    const [visitResult, taskResult, relocationResult, overviewResult] = results
-    const failure = results.find(result => result.status === 'rejected')
+    const [visitResult, taskResult, relocationResult, overviewResult, activeYardResult] = results
+    const failure = results.slice(0, 4).find(result => result.status === 'rejected')
     if (failure) setError(`Một số dữ liệu chưa tải được: ${failure.reason?.message || 'dịch vụ không phản hồi'}`)
     if (visitResult.status === 'fulfilled') {
       setVisits(visitResult.value?.items || [])
       setPage(visitResult.value?.page || requestedPage)
       setTotalPages(Math.max(1, visitResult.value?.totalPages || 1))
       setTotalVisits(visitResult.value?.total || 0)
-    } else {
+    } else if (!silent) {
       setVisits([])
     }
     setTasks(taskResult.status === 'fulfilled' && Array.isArray(taskResult.value) ? taskResult.value : [])
     setRelocations(relocationResult.status === 'fulfilled' && Array.isArray(relocationResult.value) ? relocationResult.value : [])
     if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value)
-    setLoading(false)
+    if (activeYardResult.status === 'fulfilled' && Array.isArray(activeYardResult.value)) {
+      setActiveYardContainers(activeYardResult.value)
+    }
+    setLastSyncedAt(new Date())
+    if (!silent) setLoading(false)
   }, [])
 
   useEffect(() => { reload(1) }, [reload])
+
+  // Socket.IO realtime: tự động đồng bộ ngay khi có sự kiện Cổng / Bãi / Container
+  useEffect(() => {
+    const triggerSilentReload = () => {
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
+      reloadTimerRef.current = setTimeout(() => {
+        reload(pageRef.current, { silent: true })
+      }, 450)
+    }
+
+    const token = getAuthToken()
+    let socket = null
+    if (token) {
+      try {
+        socket = io(getRealtimeUrl(), {
+          auth: { token },
+          transports: ['polling', 'websocket'],
+          reconnection: true,
+          reconnectionAttempts: 10,
+          reconnectionDelay: 1500,
+        })
+        socket.on('connect', () => setRealtimeConnected(true))
+        socket.on('disconnect', () => setRealtimeConnected(false))
+        FLOW_REALTIME_EVENTS.forEach((evt) => socket.on(evt, triggerSilentReload))
+      } catch {
+        setRealtimeConnected(false)
+      }
+    }
+
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      reload(pageRef.current, { silent: true })
+    }, 25000)
+
+    return () => {
+      clearInterval(pollInterval)
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
+      if (socket) {
+        FLOW_REALTIME_EVENTS.forEach((evt) => socket.off(evt, triggerSilentReload))
+        socket.disconnect()
+      }
+    }
+  }, [reload])
 
   const overdueVisits = useMemo(() => visits.filter(visit => visit.visitStatus === 'active' && storageFor(visit)?.day >= 5), [visits])
   const openTasks = useMemo(() => {
@@ -108,6 +199,12 @@ export default function ContainerFlow() {
 
   const locationByContainer = useMemo(() => {
     const map = new Map()
+    // Ưu tiên vị trí ô bãi thực tế từ Bản đồ 2D (containers + yard_slots)
+    for (const c of activeYardContainers) {
+      const container = String(c.containerNo || c.containerNumber || '').toUpperCase()
+      const location = c.location || c.slotCode || ''
+      if (container && location && !map.has(container)) map.set(container, location)
+    }
     const finished = [...tasks, ...relocations]
       .filter(task => String(task.status || '').toLowerCase() === 'completed')
       .sort((a, b) => new Date(b.endTime || b.completedAt || 0) - new Date(a.endTime || a.completedAt || 0))
@@ -117,7 +214,7 @@ export default function ContainerFlow() {
       if (container && location && !map.has(container)) map.set(container, location)
     }
     return map
-  }, [relocations, tasks])
+  }, [activeYardContainers, relocations, tasks])
 
   const rows = useMemo(() => visits.map(visit => {
     const storage = storageFor(visit)
@@ -200,7 +297,26 @@ export default function ContainerFlow() {
 
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <section className="lg:col-span-8 bg-white border border-chalk rounded-2xl p-5 shadow-sm space-y-4">
-        <div className="flex flex-wrap justify-between items-center border-b border-chalk pb-3 gap-2"><div><h2 className="font-heading text-lg font-extrabold text-carbon">Container và lượt bãi</h2><p className="text-[11px] text-slate mt-1">Nhấn vào một dòng để xem booking, lịch sử cổng và lệnh liên quan.</p></div><span className="text-xs text-slate font-mono">{filteredRows.length} / 10 lượt trang này</span></div>
+        <div className="flex flex-wrap justify-between items-center border-b border-chalk pb-3 gap-2">
+          <div>
+            <h2 className="font-heading text-lg font-extrabold text-carbon">Container và lượt bãi</h2>
+            <p className="text-[11px] text-slate mt-1">Nhấn vào một dòng để xem booking, lịch sử cổng và lệnh liên quan.</p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                realtimeConnected
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-50 text-slate-500 border-slate-200'
+              }`}
+              title={lastSyncedAt ? `Đồng bộ lúc ${lastSyncedAt.toLocaleTimeString('vi-VN')}` : 'Đang kết nối realtime'}
+            >
+              <span className={`w-2 h-2 rounded-full ${realtimeConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              {realtimeConnected ? 'Realtime' : 'Đang đồng bộ'}
+            </span>
+            <span className="text-xs text-slate font-mono">{filteredRows.length} / 10 lượt trang này</span>
+          </div>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-left border-collapse text-xs">
             <thead><tr className="bg-fog text-slate font-bold uppercase text-[10px] border-b border-chalk"><th className="py-3 px-3">Container</th><th className="py-3 px-3">Booking / khách hàng</th><th className="py-3 px-3">Vị trí bãi</th><th className="py-3 px-3">Theo dõi booking</th><th className="py-3 px-3 text-right">Trạng thái</th></tr></thead>
