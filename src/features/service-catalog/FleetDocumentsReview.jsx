@@ -12,6 +12,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react'
+import './serviceDelivery.css'
 
 // Hàm tạo SVG mẫu chất lượng cao khi cần ảnh demo
 function makeDocSvg(type, title, text1, text2, color = '#0284c7') {
