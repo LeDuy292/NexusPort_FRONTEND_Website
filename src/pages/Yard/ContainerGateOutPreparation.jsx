@@ -1073,6 +1073,7 @@ const computeInitialFlowStep = (req) => {
 function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allRequests = [] }) {
   const [currentReq, setCurrentReq] = useState(request)
   const [submitting, setSubmitting] = useState(false)
+  const [stepError, setStepError] = useState('')
   const [flowStep, setFlowStep] = useState(() => computeInitialFlowStep(request))
   const [showUnstackWorkflowModal, setShowUnstackWorkflowModal] = useState(false)
 
@@ -1369,7 +1370,8 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
 
   // Polling fallback 4s: Đảm bảo realtime live 100% kể cả khi gián đoạn kết nối socket
   useEffect(() => {
-    if (!currentReq?.id) return
+    // Không làm mới khi đang gửi lệnh, tránh ghi đè bước vừa bấm bằng dữ liệu cũ của máy chủ
+    if (!currentReq?.id || submitting) return
     const timer = setInterval(async () => {
       try {
         const latest = await getGateOutRequestById(currentReq.id)
@@ -1389,7 +1391,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       }
     }, 4000)
     return () => clearInterval(timer)
-  }, [currentReq?.id, flowStep])
+  }, [currentReq?.id, flowStep, submitting])
 
   // Hoàn tất quy trình đảo chuyển container đè (Strict Unstack Workflow)
   const handleUnstackSuccess = async () => {
@@ -1440,10 +1442,12 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       } else {
         setFlowStep(1)
       }
+      setStepError('')
       showToast(`Thiết bị ${eqCode} đang di chuyển đến vị trí ô ${currentReq.position}.`)
     } catch (err) {
-      setFlowStep(1)
-      showToast(getFriendlyErrorMessage(err, 'Không thể gửi lệnh điều động thiết bị.'))
+      const message = getFriendlyErrorMessage(err, 'Không thể gửi lệnh điều động thiết bị.')
+      setStepError(message)
+      showToast(message)
     } finally {
       setSubmitting(false)
     }
@@ -1461,10 +1465,12 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       } else {
         setFlowStep(2)
       }
+      setStepError('')
       showToast(`Thiết bị đã đến vị trí ${currentReq.position}. Bắt đầu nâng container.`)
     } catch (err) {
-      setFlowStep(2)
-      showToast(getFriendlyErrorMessage(err, 'Không thể cập nhật vị trí thiết bị.'))
+      const message = getFriendlyErrorMessage(err, 'Không thể cập nhật vị trí thiết bị.')
+      setStepError(message)
+      showToast(message)
     } finally {
       setSubmitting(false)
     }
@@ -1481,10 +1487,13 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       } else {
         setFlowStep(3)
       }
+      setStepError('')
       showToast('Bắt đầu kiểm tra tình trạng vỏ container và đối soát số chì.')
     } catch (err) {
-      setFlowStep(3)
-      showToast(getFriendlyErrorMessage(err, 'Không thể chuyển sang bước đối soát.'))
+      // Lưu thất bại: giữ nguyên bước hiện tại và báo lỗi, không tự nhảy bước rồi bị làm mới quay lại
+      const message = getFriendlyErrorMessage(err, 'Không thể chuyển sang bước đối soát.')
+      setStepError(message)
+      showToast(message)
     } finally {
       setSubmitting(false)
     }
@@ -2080,6 +2089,13 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                 <span className="material-symbols-outlined text-lg">fact_check</span>
                 {submitting ? 'Đang cập nhật...' : 'Bắt đầu kiểm tra và khám 6 mặt vỏ'}
               </button>
+            )}
+            {stepError && flowStep < 3 && (
+              <div role="alert" className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-900 flex items-start gap-2">
+                <span className="material-symbols-outlined text-base text-rose-600">error</span>
+                <span className="flex-1">{stepError}</span>
+                <button type="button" onClick={() => setStepError('')} className="text-rose-700 underline cursor-pointer">Đóng</button>
+              </div>
             )}
             {flowStep === 3 && (
               <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl text-center text-xs font-semibold text-orange-950 flex items-center justify-center gap-2">
