@@ -30,7 +30,7 @@
 .vehicle-dwell-panel button[aria-pressed="true"],
 .vehicle-dwell-review button[type="submit"] { background: #145540; color: #fff; border-color: #145540; }
 .vehicle-dwell-panel button:disabled { opacity: .45; }
-.vehicle-dwell-table { max-height: 168px; overflow: auto; }
+.vehicle-dwell-table { max-height: 65vh; overflow: auto; }
 .vehicle-dwell-panel table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vehicle-dwell-panel th,
 .vehicle-dwell-panel td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #edf2f5; }

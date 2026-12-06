@@ -17,6 +17,7 @@ const dateToday = () => vietnamDate(new Date())
 
 export default function DispatchBoard() {
   const { user } = useAuth()
+  const [section, setSection] = useState('dispatch')
   const [searchParams, setSearchParams] = useSearchParams()
   const targetCode = (searchParams.get('bookingCode') || '').trim().toUpperCase()
   const targetId = (searchParams.get('bookingId') || '').trim()
@@ -98,6 +99,12 @@ export default function DispatchBoard() {
       <h1>Theo dõi & điều phối xe</h1>
       <span className={'arrival-live ' + (connected ? 'connected' : '')}>{connected ? '● Đã kết nối' : '◌ Đang kết nối lại'}</span>
     </header>
+    {canControlYard && <nav className="arrival-tabs" aria-label="Chức năng điều phối">
+      {[['dispatch', 'Điều phối xe'], ['active', 'Xe trong cảng'], ['fees', 'Phí quá giờ']].map(([key, label]) =>
+        <button type="button" key={key} aria-pressed={section === key} disabled={busy} onClick={() => setSection(key)}>{label}{key === 'active' && yard ? ` · ${yard.inside}` : ''}</button>)}
+    </nav>}
+    {section !== 'dispatch' && canControlYard ? <VehicleDwellPanel key={section} view={section} session={user.id || user.username}
+      onSelectBooking={id => { changeSelection(id); setSection('dispatch') }} /> : <>
     <div className="arrival-toolbar">
       <label>Ngày hẹn <input type="date" value={date} disabled={busy} onChange={e => { setDate(e.target.value || dateToday()); setPage(1); changeSelection(null) }} /></label>
     </div>
@@ -118,8 +125,6 @@ export default function DispatchBoard() {
       {yard && <div className={'dispatch-capacity-bar ' + (yard.available === 0 ? 'full' : yard.available / yard.capacity < 0.25 ? 'busy' : '')} aria-hidden="true">
         <span style={{ width: Math.min(100, Math.round(((yard.inside + yard.reserved) / yard.capacity) * 100)) + '%' }} /></div>}
     </div>
-    {canControlYard &&
-      <VehicleDwellPanel session={user.id || user.username} onSelectBooking={changeSelection} />}
     <div className="arrival-workspace">
       <section className="arrival-queue" aria-label="Hàng chờ điều phối">
         <div className="arrival-panel-heading">
@@ -213,5 +218,6 @@ export default function DispatchBoard() {
         </>}
       </aside>
     </div>
+    </>}
   </div>
 }

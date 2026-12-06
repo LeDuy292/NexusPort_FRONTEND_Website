@@ -5,15 +5,27 @@ import { getVehicleDwell, reviewVehicleDwell } from './dispatchService'
 import './VehicleDwellPanel.css'
 
 const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
-const clock = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })
 const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 function remaining(deadline, now) {
   const milliseconds = Date.parse(deadline) - now
-  const minutes = Math.ceil(Math.abs(milliseconds) / 60_000)
-  if (milliseconds < 0) return { label: `Quá ${minutes} phút`, tone: 'overdue' }
-  return { label: `Còn ${minutes} phút`, tone: minutes <= 15 ? 'due' : '' }
+  const exact = Math.floor(Math.abs(milliseconds) / 60_000)
+  const minutes = exact < 30 ? exact : Math.floor(exact / 30) * 30
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  const duration = hours ? `${hours} giờ${rest ? ` ${rest} phút` : ''}` : minutes ? `${minutes} phút` : 'dưới 1 phút'
+  return { label: `${milliseconds < 0 ? 'Quá' : 'Còn'} ${duration}`,
+    detail: `${exact.toLocaleString('vi-VN')} phút thực tế`,
+    tone: milliseconds < 0 ? 'overdue' : exact <= 15 ? 'due' : '' }
+}
+
+function estimatedFee(visit, now) {
+  const seconds = Math.max(0, (now - Date.parse(visit.deadlineAt)) / 1000)
+  const rate = Number(visit.rateVnd)
+  if (!Number.isFinite(rate)) return '—'
+  const rest = seconds % 3600
+  return currency.format(Math.floor(seconds / 3600) * rate + (rest === 0 ? 0 : rest <= 1800 ? rate / 2 : rate))
 }
 
 function ReviewForm({ visit, onCancel, onSaved }) {
@@ -59,8 +71,7 @@ function ReviewForm({ visit, onCancel, onSaved }) {
   </form>
 }
 
-export default function VehicleDwellPanel({ session, onSelectBooking }) {
-  const [view, setView] = useState('active')
+export default function VehicleDwellPanel({ session, onSelectBooking, view = 'active' }) {
   const [page, setPage] = useState(1)
   const [review, setReview] = useState(null)
   const [now, setNow] = useState(Date.now)
@@ -76,42 +87,34 @@ export default function VehicleDwellPanel({ session, onSelectBooking }) {
     const timer = setInterval(() => setNow(Date.now()), 5_000)
     return () => clearInterval(timer)
   }, [active])
-  function switchView(tab) {
-    setNow(Date.now())
-    setView(tab)
-    setPage(1)
-    setReview(null)
-  }
 
   return <section className="vehicle-dwell-panel" aria-labelledby="vehicle-dwell-title">
     <header>
-      <h2 id="vehicle-dwell-title">Lưu trú phương tiện</h2>
-      <div className="vehicle-dwell-actions" aria-label="Lọc lượt xe">
-        <button type="button" aria-pressed={active} onClick={() => switchView('active')}>Trong cảng</button>
-        <button type="button" aria-pressed={!active} onClick={() => switchView('fees')}>Phí quá giờ</button>
-      </div>
+      <h2 id="vehicle-dwell-title">{active ? 'Xe trong cảng' : 'Phí quá giờ'}</h2>
     </header>
+    {!active && <p>Các lượt đã ra cổng và phát sinh phí quá giờ.</p>}
     {isPending && <p role="status">Đang tải lượt xe…</p>}
     {isError && <p role="alert">Không cập nhật được lượt xe. <button type="button" onClick={() => void refetch()}>Thử lại</button></p>}
     {data?.visits?.length === 0 && <p>{active ? 'Chưa có lượt lưu trú.' : 'Chưa phát sinh phí quá giờ.'}</p>}
     {!!data?.visits?.length && <div className="vehicle-dwell-table">
       <table>
         <thead><tr><th>Biển số</th><th>Cổng vào</th><th>{active ? 'Hạn lưu trú' : 'Cổng ra'}</th><th>{active ? 'Lưu trú' : 'Phí quá giờ'}</th>
-          {!active && <th>Phê duyệt</th>}</tr></thead>
+          {active ? <th>Phí tạm tính</th> : <th>Phê duyệt</th>}</tr></thead>
         <tbody>{data.visits.map(visit => {
           const status = active ? remaining(visit.deadlineAt, now) : null
           const plate = formatPlateNumber(visit.vehiclePlate) || visit.bookingCode
-          const timeFormat = active ? clock : dateTime
+          const timeFormat = dateTime
           return <tr key={visit.id}>
             <td>{active ? <button className="vehicle-dwell-link" type="button" onClick={() => onSelectBooking(visit.bookingId)}>
               {plate}</button> : plate}</td>
             <td>{timeFormat.format(new Date(visit.enteredAt))}</td>
             <td>{timeFormat.format(new Date(active ? visit.deadlineAt : visit.exitedAt))}</td>
-            <td>{status ? <span data-tone={status.tone}>{status.label}</span> :
+            <td>{status ? <span title={status.detail} data-tone={status.tone}>{status.label}</span> :
               currency.format(visit.adjustedFeeVnd ?? visit.calculatedFeeVnd)}
               {!active && visit.adjustedFeeVnd !== null && visit.adjustedFeeVnd !== visit.calculatedFeeVnd &&
                 <small className="vehicle-dwell-reason"><s>{currency.format(visit.calculatedFeeVnd)}</s></small>}
             </td>
+            {active && <td>{estimatedFee(visit, now)}</td>}
             {!active && <td>
               <button type="button" onClick={() => setReview(visit)}>{visit.revision ? 'Điều chỉnh' : 'Duyệt phí'}</button>
               {visit.reviewReason && <small className="vehicle-dwell-reason">
