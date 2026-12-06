@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { formatPlateNumber } from '../../utils/format'
 import { getVehicleDwell, reviewVehicleDwell } from './dispatchService'
+import Select from '../../components/ui/Select'
 import './VehicleDwellPanel.css'
 
 const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
+const paymentLabels = { PAID: 'Đã thanh toán', UNPAID: 'Chưa thanh toán', REVIEW: 'Chờ xác nhận phí', WAIVED: 'Đã miễn' }
 const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
@@ -29,19 +31,18 @@ function estimatedFee(visit, now) {
 }
 
 function ReviewForm({ visit, onCancel, onSaved }) {
-  const [action, setAction] = useState('waive')
-  const [amount, setAmount] = useState(visit.adjustedFeeVnd || visit.calculatedFeeVnd)
+  const [action, setAction] = useState('confirm')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function submit(event) {
     event.preventDefault()
-    if (busy || !reason.trim()) return
+    if (busy || (action === 'waive' && !reason.trim())) return
     setBusy(true)
     setError('')
     try {
-      await reviewVehicleDwell(visit, action === 'waive' ? 0 : Number(amount), reason.trim())
+      await reviewVehicleDwell(visit, action === 'waive' ? 0 : visit.calculatedFeeVnd, action === 'waive' ? reason.trim() : 'Xác nhận thu theo biểu phí niêm yết')
       onSaved()
     } catch (err) {
       setError(err.response?.data?.message || 'Không lưu được điều chỉnh.')
@@ -51,20 +52,17 @@ function ReviewForm({ visit, onCancel, onSaved }) {
 
   return <form className="vehicle-dwell-review" onSubmit={submit} aria-label="Duyệt phí lưu trú">
     <label>Xử lý
-      <select value={action} onChange={event => setAction(event.target.value)} disabled={busy}>
-        <option value="waive">Miễn phí quá giờ</option>
-        <option value="adjust">Điều chỉnh phí</option>
-      </select>
+      <Select size="sm" aria-label="Xử lý quá giờ" value={action} onChange={event => setAction(event.target.value)} disabled={busy}>
+        <option value="confirm">Xác nhận thu theo biểu phí</option>
+        <option value="waive">Miễn do lỗi cảng</option>
+      </Select>
     </label>
-    {action === 'adjust' && <label>Mức phí (đồng)
-      <input type="number" required min="0" max={visit.calculatedFeeVnd} step="1"
-        value={amount} onChange={event => setAmount(event.target.value)} disabled={busy} />
-    </label>}
-    <label>Lý do
+    <strong>{currency.format(action === 'waive' ? 0 : visit.calculatedFeeVnd)}</strong>
+    {action === 'waive' && <label>Lý do lỗi cảng
       <input value={reason} maxLength="500" required onChange={event => setReason(event.target.value)} disabled={busy} />
-    </label>
+    </label>}
     <div className="vehicle-dwell-actions">
-      <button type="submit" disabled={busy || !reason.trim()}>{busy ? 'Đang lưu…' : 'Duyệt'}</button>
+      <button type="submit" disabled={busy || (action === 'waive' && !reason.trim())}>{busy ? 'Đang lưu…' : 'Xác nhận'}</button>
       <button type="button" disabled={busy} onClick={onCancel}>Hủy</button>
     </div>
     {error && <span role="alert">{error}</span>}
@@ -73,15 +71,19 @@ function ReviewForm({ visit, onCancel, onSaved }) {
 
 export default function VehicleDwellPanel({ session, onSelectBooking, view = 'active' }) {
   const [page, setPage] = useState(1)
+  const [carrierId, setCarrierId] = useState('')
+  const [paymentStatus, setPaymentStatus] = useState('')
+  const [companies, setCompanies] = useState([])
   const [review, setReview] = useState(null)
   const [now, setNow] = useState(Date.now)
   const active = view === 'active'
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['vehicle-dwell', session, view, page],
-    queryFn: ({ signal }) => getVehicleDwell(view, page, signal),
+    queryKey: ['vehicle-dwell', session, view, page, carrierId, paymentStatus],
+    queryFn: ({ signal }) => getVehicleDwell(view, page, signal, { carrierId, paymentStatus }),
     refetchInterval: 15_000,
     retry: false,
   })
+  useEffect(() => { if (data?.companies) setCompanies(data.companies) }, [data?.companies])
   useEffect(() => {
     if (!active) return
     const timer = setInterval(() => setNow(Date.now()), 5_000)
@@ -90,16 +92,30 @@ export default function VehicleDwellPanel({ session, onSelectBooking, view = 'ac
 
   return <section className="vehicle-dwell-panel" aria-labelledby="vehicle-dwell-title">
     <header>
-      <h2 id="vehicle-dwell-title">{active ? 'Xe trong cảng' : 'Phí quá giờ'}</h2>
+      <h2 id="vehicle-dwell-title">{active ? 'Xe trong cảng' : 'Quá giờ lưu trú'}</h2>
     </header>
     {!active && <p>Các lượt đã ra cổng và phát sinh phí quá giờ.</p>}
+    <div className="vehicle-dwell-filters">
+      <label>Công ty vận tải
+        <Select size="sm" aria-label="Công ty vận tải" value={carrierId} onChange={event => { setCarrierId(event.target.value); setPage(1); setReview(null) }}>
+          <option value="">Tất cả công ty</option>
+          {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+        </Select>
+      </label>
+      {!active && <label>Trạng thái thanh toán
+        <Select size="sm" aria-label="Trạng thái thanh toán" value={paymentStatus} onChange={event => { setPaymentStatus(event.target.value); setPage(1); setReview(null) }}>
+          <option value="">Tất cả trạng thái</option>
+          {Object.entries(paymentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </Select>
+      </label>}
+    </div>
     {isPending && <p role="status">Đang tải lượt xe…</p>}
     {isError && <p role="alert">Không cập nhật được lượt xe. <button type="button" onClick={() => void refetch()}>Thử lại</button></p>}
-    {data?.visits?.length === 0 && <p>{active ? 'Chưa có lượt lưu trú.' : 'Chưa phát sinh phí quá giờ.'}</p>}
+    {data?.visits?.length === 0 && <p>{carrierId || paymentStatus ? 'Không có lượt xe phù hợp với bộ lọc.' : active ? 'Chưa có lượt lưu trú.' : 'Chưa phát sinh phí quá giờ.'}</p>}
     {!!data?.visits?.length && <div className="vehicle-dwell-table">
       <table>
-        <thead><tr><th>Biển số</th><th>Cổng vào</th><th>{active ? 'Hạn lưu trú' : 'Cổng ra'}</th><th>{active ? 'Lưu trú' : 'Phí quá giờ'}</th>
-          {active ? <th>Phí tạm tính</th> : <th>Phê duyệt</th>}</tr></thead>
+        <thead><tr><th>Biển số</th><th>Công ty vận tải</th><th>Cổng vào</th><th>{active ? 'Hạn lưu trú' : 'Cổng ra'}</th><th>{active ? 'Lưu trú' : 'Phí quá giờ'}</th>
+          {active ? <th>Phí tạm tính</th> : <><th>Trạng thái thanh toán</th><th>Phê duyệt</th></>}</tr></thead>
         <tbody>{data.visits.map(visit => {
           const status = active ? remaining(visit.deadlineAt, now) : null
           const plate = formatPlateNumber(visit.vehiclePlate) || visit.bookingCode
@@ -107,6 +123,7 @@ export default function VehicleDwellPanel({ session, onSelectBooking, view = 'ac
           return <tr key={visit.id}>
             <td>{active ? <button className="vehicle-dwell-link" type="button" onClick={() => onSelectBooking(visit.bookingId)}>
               {plate}</button> : plate}</td>
+            <td>{visit.companyName || '—'}</td>
             <td>{timeFormat.format(new Date(visit.enteredAt))}</td>
             <td>{timeFormat.format(new Date(active ? visit.deadlineAt : visit.exitedAt))}</td>
             <td>{status ? <span title={status.detail} data-tone={status.tone}>{status.label}</span> :
@@ -115,8 +132,9 @@ export default function VehicleDwellPanel({ session, onSelectBooking, view = 'ac
                 <small className="vehicle-dwell-reason"><s>{currency.format(visit.calculatedFeeVnd)}</s></small>}
             </td>
             {active && <td>{estimatedFee(visit, now)}</td>}
+            {!active && <td><span className="vehicle-dwell-status" data-status={visit.paymentStatus}>{paymentLabels[visit.paymentStatus] || '—'}</span></td>}
             {!active && <td>
-              <button type="button" onClick={() => setReview(visit)}>{visit.revision ? 'Điều chỉnh' : 'Duyệt phí'}</button>
+              {!visit.revision && <button type="button" onClick={() => setReview(visit)}>Xử lý quá giờ</button>}
               {visit.reviewReason && <small className="vehicle-dwell-reason">
                 {visit.adjustedFeeVnd === 0 ? 'Đã miễn' : 'Đã duyệt'} · {visit.reviewReason}</small>}
             </td>}
