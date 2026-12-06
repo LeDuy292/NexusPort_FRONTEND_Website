@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import apiClient from '../../services/apiClient'
 import { yardIncidentService, compressImageToDataUrl } from '../../services/yardIncidentService'
 import { aiVisionService } from '../../services/aiVisionService'
-import GateDamageVerificationPanel from '../../components/Gate/GateDamageVerificationPanel'
 
 const SEVERITIES = [
   { key: 'light', api: 'LOW', label: 'Nhẹ', hint: 'Thẩm mỹ, không ảnh hưởng vận hành' },
@@ -359,9 +358,7 @@ export default function DamageReport() {
                   <span className={`material-symbols-outlined text-base ${aiReport.condition === 'NOT_A_CONTAINER' ? 'text-rose-600' : 'text-orange-600'}`}>
                     {aiReport.condition === 'NOT_A_CONTAINER' ? 'error' : 'auto_awesome'}
                   </span>
-                  <span>
-                    {aiReport.yoloModel ? 'Kết quả AI Giám định (YOLOv8 + Azure Vision)' : 'Kết quả AI Giám định (Azure Vision)'}
-                  </span>
+                  <span>Kết quả AI Giám định vỏ container</span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       aiReport.condition === 'NOT_A_CONTAINER'
@@ -383,15 +380,21 @@ export default function DamageReport() {
                 </span>
               </div>
 
+              {aiReport.suggestedDescription && (
+                <p className="text-xs leading-relaxed text-slate-700 bg-white/70 rounded-lg px-3 py-2 border border-slate-200/70">
+                  {aiReport.suggestedDescription}
+                </p>
+              )}
+
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-700">
                 {aiReport.detectedContainerNo && (
                   <span>
-                    Mã Cont OCR: <strong className="font-mono text-slate-900">{aiReport.detectedContainerNo}</strong>{' '}
-                    ({aiReport.containerIsoValid ? 'ISO 6346 hợp lệ' : 'Cần kiểm tra ISO'})
+                    Số container nhận diện: <strong className="font-mono text-slate-900">{aiReport.detectedContainerNo}</strong>{' '}
+                    ({aiReport.containerIsoValid ? 'hợp lệ' : 'cần đối chiếu lại'})
                   </span>
                 )}
                 {aiReport.detectedSealNo && (
-                  <span>Seal OCR: <strong className="font-mono text-slate-900">{aiReport.detectedSealNo}</strong></span>
+                  <span>Số niêm phong (Seal): <strong className="font-mono text-slate-900">{aiReport.detectedSealNo}</strong></span>
                 )}
               </div>
 
@@ -400,7 +403,7 @@ export default function DamageReport() {
                   <div className="relative inline-block max-w-full rounded-lg overflow-hidden border border-amber-300 bg-slate-900">
                     <img
                       src={aiInspectedPhotoUrl}
-                      alt="Ảnh khoanh vùng hư hại YOLOv8"
+                      alt="Ảnh khoanh vùng vị trí hư hại"
                       className="block max-h-72 w-auto max-w-full object-contain"
                     />
                     {aiReport.detections.map((det, idx) => {
@@ -477,7 +480,7 @@ export default function DamageReport() {
               )}
 
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[10px] text-slate-500">Chế độ Human-in-the-loop: nhân viên kiểm tra lại mô tả trước khi gửi.</span>
+                <span className="text-[10px] text-slate-500">Vui lòng kiểm tra lại mô tả và xác nhận trước khi gửi báo cáo.</span>
                 {aiReport.suggestedDescription && description !== aiReport.suggestedDescription && (
                   <button
                     type="button"
@@ -504,16 +507,6 @@ export default function DamageReport() {
             {busy ? 'Đang gửi…' : 'Gửi báo cáo tới Dispatcher'}
           </button>
         </section>
-
-        {/* Tích hợp luồng DamageReport chuẩn Mức 0–3, Quy tắc & Xác minh */}
-        <GateDamageVerificationPanel
-          containerNo={containerNo}
-          laneCode="YARD-EIR"
-          direction="IN"
-          sourceModule="DAMAGE_REPORT_PAGE"
-          imageDataUrl={photos[0]?.dataUrl || ''}
-          compact
-        />
       </div>
     </div>
   )

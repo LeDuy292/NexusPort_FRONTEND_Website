@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Card, Stat, Pill, Empty, ErrorBox, adminApi, errText, fmtDateTime, num, useAdminData } from '../../components/admin/AdminUi'
 import DamageReportsDashboardPanel from '../../components/Gate/DamageReportsDashboardPanel'
+import AdminDocCheckConfigPanel from '../../components/EportDocCheck/AdminDocCheckConfigPanel'
 
 const inputCls = 'w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100'
 
@@ -92,6 +93,7 @@ export default function GateManagement() {
       </Card>
 
       <DamageReportsDashboardPanel mode="ADMIN" />
+      <AdminDocCheckConfigPanel />
     </div>
   )
 }
