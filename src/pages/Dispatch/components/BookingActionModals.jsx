@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import TienSaYardMapModal from '../../../components/Yard/TienSaYardMapModal'
 import tienSaLayout from '../../../features/yard-design/tienSaLayout.json'
 import Select from '../../../components/ui/Select'
+import { formatYardPosition, normalizeYardPosition } from '../../../utils/yardPosition'
 
 /**
  * Phê duyệt Lịch hẹn xe vào cảng
@@ -536,7 +537,9 @@ export function BookingVehicleModal({
           <div className="flex justify-between py-1.5 border-t border-slate-100">
             <span className="text-slate-500 font-bold">Vị trí bãi chỉ định cho tài xế:</span>
             <span className="font-mono font-black text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-              {booking.yardSlot || (reservedSlot ? `Block ${reservedSlot.blockCode} · ${reservedSlot.bayDisplay || `Bay ${String(reservedSlot.bay || '02').padStart(2, '0')}`} (${reservedSlot.row}-${reservedSlot.tier})` : 'Block D01 · Bay 02 (1-1)')}
+              {normalizeYardPosition(booking.yardSlot) || (reservedSlot
+                ? formatYardPosition(reservedSlot.blockCode, reservedSlot.bay || 2, reservedSlot.row || 1, reservedSlot.tier || 1)
+                : 'Chưa phân ô')}
             </span>
           </div>
         </div>

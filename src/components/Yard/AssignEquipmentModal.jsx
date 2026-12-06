@@ -150,7 +150,7 @@ export default function AssignEquipmentModal({ task, isOpen, onClose, onSuccess 
           <div>
             <span className="text-[11px] text-slate-500 block">Lộ Trình</span>
             <span className="text-slate-700 font-mono font-medium truncate block">
-              {task.fromLocation || 'Cầu Bến'} ➔ {task.toLocation || 'A01-05-02-3'}
+              {task.fromLocation || 'Cầu Bến'} ➔ {task.toLocation || 'A01.05.02.3'}
             </span>
           </div>
         </div>

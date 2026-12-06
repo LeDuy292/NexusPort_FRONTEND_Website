@@ -1,0 +1,45 @@
+.vehicle-dwell-panel {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid #dde6ea;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.vehicle-dwell-panel header,
+.vehicle-dwell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vehicle-dwell-panel header { justify-content: space-between; }
+.vehicle-dwell-panel h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.vehicle-dwell-panel p { margin: 0; font-size: 13px; }
+.vehicle-dwell-panel button {
+  border: 1px solid #cfdae0;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vehicle-dwell-panel button[aria-pressed="true"],
+.vehicle-dwell-review button[type="submit"] { background: #145540; color: #fff; border-color: #145540; }
+.vehicle-dwell-panel button:disabled { opacity: .45; }
+.vehicle-dwell-table { max-height: 65vh; overflow: auto; }
+.vehicle-dwell-panel table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.vehicle-dwell-panel th,
+.vehicle-dwell-panel td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #edf2f5; }
+.vehicle-dwell-panel th { position: sticky; top: 0; background: #f6f9fa; white-space: nowrap; }
+.vehicle-dwell-panel .vehicle-dwell-link { padding: 0; border: 0; color: #145540; text-decoration: underline; }
+.vehicle-dwell-panel [data-tone="due"] { color: #92400e; font-weight: 700; }
+.vehicle-dwell-panel [data-tone="overdue"] { color: #b91c1c; font-weight: 700; }
+.vehicle-dwell-reason { display: block; overflow-wrap: anywhere; }
+.vehicle-dwell-review { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.vehicle-dwell-review label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.vehicle-dwell-review :is(input, select) { min-height: 32px; border: 1px solid #cfdae0; border-radius: 6px; padding: 4px 8px; }
+.vehicle-dwell-review [role="alert"] { color: #b91c1c; }

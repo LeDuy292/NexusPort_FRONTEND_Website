@@ -1,4 +1,5 @@
 import { verifySession } from './sessionValidation'
+import { normalizeYardPositions } from '../utils/yardPosition'
 
 const getApiBaseUrl = () => {
   let raw = '/api'
@@ -98,7 +99,7 @@ const request = async (method, path, data, config = {}) => {
     error.response = { status: res.status, data: payload }
     throw error
   }
-  return { data: payload }
+  return { data: normalizeYardPositions(payload) }
 }
 
 export default {

@@ -31,6 +31,10 @@
 .arrival-page .dispatch-capacity-bar span{display:block;height:100%;border-radius:999px;background:#10b981}
 .arrival-page .dispatch-capacity-bar.busy span{background:#f59e0b}
 .arrival-page .dispatch-capacity-bar.full span{background:#ef4444}
+.arrival-page .dispatch-capacity .dispatch-automatic{margin-left:auto;display:inline-flex;align-items:center;gap:9px;border:1px solid #dbe4e0;border-radius:8px;padding:6px 9px;background:#fff;color:#334155;font-weight:600}
+.dispatch-automatic span:last-child{border-radius:6px;background:#fff2dc;color:#853d13;padding:2px 6px}
+.dispatch-automatic[aria-checked=true] span:last-child{background:#e4f4eb;color:#145540}
+.arrival-page .dispatch-capacity .dispatch-automatic-error{flex-basis:100%;margin:0}
 /* Danh sách xe + chi tiết */
 .arrival-page .arrival-queue,.arrival-page .arrival-detail{border:1px solid #e8e8e8;border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
 .arrival-page .arrival-detail{border-top:1px solid #e8e8e8;padding:24px}

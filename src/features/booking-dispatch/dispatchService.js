@@ -11,12 +11,25 @@ export async function getDispatchBooking(date, selection, signal) {
   const response = await apiClient.get('/booking-dispatch/board/booking', { params: { ...selection, date }, signal })
   return response.data.data
 }
+export async function setAutomaticAdmission(automatic) {
+  const { data } = await apiClient.put('/booking-dispatch/automatic-admission', { automatic })
+  return data.data
+}
 export async function updateDispatch(booking, action, values = {}) {
   const response = await apiClient.post('/booking-dispatch/' + booking.id + '/' + action,
     { ...values, expectedVersion: booking.dispatch?.version || 0 })
   return response.data.data.booking
 }
-export function connectDispatchBoard({ onChange, onConnected, onDisconnected }) {
+export async function getVehicleDwell(view, page, signal) {
+  const { data } = await apiClient.get('/booking-dispatch/vehicle-dwell', { params: { view, page }, signal })
+  return data.data
+}
+export async function reviewVehicleDwell(visit, amountVnd, reason) {
+  await apiClient.post(`/booking-dispatch/vehicle-dwell/${visit.id}/review`, {
+    revision: visit.revision, amountVnd, reason,
+  })
+}
+export function connectDispatchBoard({ onChange, onAdmissionChange, onConnected, onDisconnected }) {
   let token
   try { token = JSON.parse(localStorage.getItem('user') || sessionStorage.getItem('user') || '{}').token } catch { return () => {} }
   if (!token) return () => {}
@@ -24,6 +37,7 @@ export function connectDispatchBoard({ onChange, onConnected, onDisconnected }) 
     new URL(import.meta.env.VITE_API_URL || '/api', window.location.origin).origin
   const socket = io(url, { auth: { token }, transports: ['websocket', 'polling'], reconnection: true })
   socket.on('booking:dispatch_updated', onChange)
+  socket.on('yard:admission_updated', onAdmissionChange)
   socket.on('yard.operation.completed', onChange)
   socket.on('dispatcher.status.updated', onChange)
   socket.on('connect', onConnected)

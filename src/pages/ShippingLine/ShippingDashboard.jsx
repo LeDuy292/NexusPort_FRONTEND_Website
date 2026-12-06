@@ -4,6 +4,7 @@ import expressApiClient from '../../services/expressApiClient'
 import { shippingLineApi, formatApiErrorMessage } from './api/shippingLineApi'
 import { btn, btnSoft, card, inputCls, PageHeader, Pill, SectionTitle, StatCard } from '../../components/Containers/docUi'
 import { manifestStatusView } from './manifestStatusView'
+import DamageReportsDashboardPanel from '../../components/Gate/DamageReportsDashboardPanel'
 
 const when = (value) => (value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—')
 const sumOf = (obj) => Object.values(obj || {}).reduce((a, b) => a + b, 0)
@@ -270,6 +271,9 @@ export default function ShippingDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Phiếu báo cáo hư hỏng container thuộc Hãng tàu (quyết định Cách ly / M&R / Từ chối / Đổi cont) */}
+      <DamageReportsDashboardPanel mode="SHIPPING_LINE" />
     </div>
   )
 }
