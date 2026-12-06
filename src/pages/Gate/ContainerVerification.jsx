@@ -4,7 +4,6 @@ import { io } from 'socket.io-client'
 import gateService from '../../services/gateService'
 import { normalizePlate, formatPlateNumber } from '../../utils/format'
 import Select from '../../components/ui/Select'
-import GateDamageVerificationPanel from '../../components/Gate/GateDamageVerificationPanel'
 
 // Thuật toán kiểm tra số kiểm tra container chuẩn quốc tế ISO 6346
 const validateIso6346 = (containerNumber) => {
@@ -1481,16 +1480,6 @@ export default function ContainerVerification() {
         </div>
       )}
 
-      {/* AI Giám định hư hỏng container theo Quy tắc Mức 0–3, SLA & Xác minh tại cổng */}
-      <div className="mt-6">
-        <GateDamageVerificationPanel
-          containerNo={detectedContainer.containerId || matchedBooking?.containerId || ''}
-          laneCode="GATE-01"
-          direction="IN"
-          sourceModule="GATE_CONTAINER_SCAN"
-          imageDataUrl={detectedContainer.imageUrl || ''}
-        />
-      </div>
     </div>
   )
 }

@@ -22,7 +22,6 @@ import {
 import ElectronicEirReceiptModal from '../../components/Yard/ElectronicEirReceiptModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import Select from '../../components/ui/Select'
-import GateDamageVerificationPanel from '../../components/Gate/GateDamageVerificationPanel'
 
 // ─── DANH MỤC THIẾT BỊ NÂNG HẠ BÃI TIÊN SA ────────────────────────────────────
 const AVAILABLE_EQUIPMENTS = [
@@ -1060,8 +1059,11 @@ const computeInitialFlowStep = (req) => {
   if (status === 'HOÀN THÀNH' || status === 'COMPLETED' || status === 'GATED_OUT') {
     return 5
   }
-  if (req.eirReferenceNo || req.eir_reference_no || status === 'SẴN SÀNG XUẤT' || status === 'READY_FOR_GATE_OUT') {
+  if (req.eirReferenceNo || req.eir_reference_no) {
     return Math.max(req.flowStep ?? req.flow_step ?? 0, 4)
+  }
+  if (status === 'SẴN SÀNG XUẤT' || status === 'READY_FOR_GATE_OUT') {
+    return Math.min(Math.max(req.flowStep ?? req.flow_step ?? 3, 3), 3)
   }
   if (req.flowStep !== undefined && req.flowStep !== null) return Number(req.flowStep)
   if (req.flow_step !== undefined && req.flow_step !== null) return Number(req.flow_step)
@@ -1183,21 +1185,14 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   const [issuedEir, setIssuedEir] = useState(null)
   const [showEirModal, setShowEirModal] = useState(false)
 
-  // Khóa bất biến e-EIR khi đã phát hành hoặc in ấn theo chuẩn pháp lý TOS Cảng Tiên Sa
+  // Khóa bất biến e-EIR CHỈ khi đã có mã phiếu e-EIR thực sự phát hành
   const isEirLocked = useMemo(() => {
     return Boolean(
-      flowStep >= 4 ||
-      issuedEir ||
+      issuedEir?.referenceNo ||
       currentReq.eirReferenceNo ||
-      currentReq.eir_reference_no ||
-      currentReq.status === 'SẴN SÀNG XUẤT' ||
-      currentReq.status === 'HOÀN THÀNH' ||
-      currentReq.status === 'COMPLETED' ||
-      currentReq.status === 'GATED_OUT' ||
-      (currentReq.flowStep !== undefined && currentReq.flowStep >= 4) ||
-      (currentReq.flow_step !== undefined && currentReq.flow_step >= 4)
+      currentReq.eir_reference_no
     )
-  }, [flowStep, issuedEir, currentReq])
+  }, [issuedEir, currentReq])
 
   // 5. Kết quả xuất cổng
   const [gateOutData, setGateOutData] = useState(null)
@@ -1253,7 +1248,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       setCurrentReq(request)
       const computed = computeInitialFlowStep(request)
       setFlowStep(prev => Math.max(prev, computed))
-      const hasEirAlready = Boolean(request.eirReferenceNo || request.eir_reference_no || computed >= 4)
+      const hasEirAlready = Boolean(request.eirReferenceNo || request.eir_reference_no)
       setChecklist({
         correctContainer: Boolean(request.verifiedContainerId || hasEirAlready),
         correctSeal: Boolean(request.verifiedSeal || hasEirAlready),
@@ -2115,7 +2110,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                 Biên bản bàn giao ghi nhận hiện trạng vỏ và số chì tại thời điểm giao hàng.
               </p>
             </div>
-            {flowStep >= 4 && (
+            {isEirLocked && (
               <button
                 type="button"
                 onClick={() => setShowEirModal(true)}
@@ -2216,18 +2211,6 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                       />
                     </div>
                   </div>
-                  {!isEirLocked && (
-                    <div className="pt-2">
-                      <GateDamageVerificationPanel
-                        containerNo={request.containerId || ''}
-                        laneCode="GATE-02"
-                        direction="OUT"
-                        sourceModule="GATE_OUT_PREP"
-                        imageDataUrl={damagePhotos[0]?.url || damagePhotos[0]?.dataUrl || ''}
-                        compact
-                      />
-                    </div>
-                  )}
                 </div>
               )}
                   {/* Ảnh chụp hiện trường */}
@@ -2790,13 +2773,15 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
 
   const handleOpenEirReceipt = (item, e) => {
     e?.stopPropagation()
+    const realRef = item?.eirReferenceNo || item?.eir_reference_no
+    if (!realRef) return
     setSelectedEirData({
       ...item,
-      referenceNo: item.eirReferenceNo || `260228SP${Math.floor(100000 + Math.random() * 900000)}`,
+      referenceNo: realRef,
       containerId: item.containerId,
-      containerType: item.containerType,
+      containerType: item.containerType || '—',
       isoCode: item.isoCode || (item.containerType?.includes('40') ? '45G0' : '22G1'),
-      sealNumber: item.sealNumber || 'UL6824219',
+      sealNumber: item.sealNumber || '—',
       condition: item.condition || 'Tốt',
       hasDamage: item.hasDamage || false,
       damageDetails: item.damageDetails || [],
@@ -2804,20 +2789,20 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
       damagePhotos: Array.isArray(item.damagePhotos) && item.damagePhotos.length > 0
         ? item.damagePhotos
         : [],
-      truckPlate: item.truck || item.truckPlate || '50H-630.74',
-      driverName: item.driver || item.driverName || 'Trần Văn Hùng',
-      grossWeight: item.grossWeight || 28100,
-      vgmWeight: item.vgmWeight || `${(item.grossWeight || 28100).toLocaleString('vi-VN')} kg`,
-      vesselName: item.vessel || 'AEGEAN EXPRESS',
-      voyage: item.voyage || '366S',
-      shippingLine: item.carrier || item.shippingLine || 'HAPAG-LLOYD (HAG)',
-      blBookingNo: item.booking || item.bookingCode || 'HLCUMTR251047484',
-      yardSlot: item.position || item.yardSlot || 'C-02-06-1',
-      gateName: item.gate || item.gateName || 'OUT GATE 1 / LÀN 02',
-      customerName: item.customerName || item.carrier || 'CHI NHÁNH CÔNG TY CỔ PHẦN ITL LOGISTICS TẠI MIỀN TRUNG',
-      transportCompany: item.transportCompany || 'CÔNG TY CP TIÊN SA LOGISTICS',
+      truckPlate: item.truck || item.truckPlate || '—',
+      driverName: item.driver || item.driverName || '—',
+      grossWeight: item.grossWeight || null,
+      vgmWeight: item.vgmWeight || (item.grossWeight ? `${Number(item.grossWeight).toLocaleString('vi-VN')} kg` : '—'),
+      vesselName: item.vessel || '—',
+      voyage: item.voyage || '—',
+      shippingLine: item.carrier || item.shippingLine || '—',
+      blBookingNo: item.booking || item.bookingCode || '—',
+      yardSlot: item.position || item.yardSlot || '—',
+      gateName: item.gate || item.gateName || '—',
+      customerName: item.customerName || item.carrier || '—',
+      transportCompany: item.transportCompany || '—',
       activity: directionMode === 'outbound' ? 'out' : 'out',
-      issuedAt: item.issuedAt || new Date().toISOString(),
+      issuedAt: item.issuedAt || item.updatedAt || null,
     })
     setShowEirReceiptModal(true)
   }
@@ -3141,9 +3126,9 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
     return filteredOutbound.slice(start, start + outboundPageSize)
   }, [filteredOutbound, outboundPage, outboundPageSize])
 
-  // Dữ liệu và phân trang Sổ cái e-EIR (Tab 3)
+  // Dữ liệu và phân trang Sổ cái e-EIR (Tab 3): CHỈ hiển thị các lệnh đã thực sự có mã e-EIR
   const eirList = useMemo(() => {
-    return requests.filter(r => r.eirReferenceNo || r.flowStep >= 4)
+    return requests.filter(r => Boolean(r.eirReferenceNo || r.eir_reference_no))
   }, [requests])
 
   const paginatedEir = useMemo(() => {
@@ -3181,7 +3166,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
     const prio = getAppointmentPriority(r)
     const isAtGate = prio.isAtGate
     const st = STATUS_CFG[r.status] || STATUS_CFG['CHỜ TIẾP NHẬN']
-    const hasEir = Boolean(r.eirReferenceNo || r.flowStep >= 4 || r.status === 'SẴN SÀNG XUẤT' || r.status === 'READY_FOR_GATE_OUT' || r.status === 'HOÀN THÀNH' || r.status === 'COMPLETED')
+    const hasEir = Boolean(r.eirReferenceNo || r.eir_reference_no)
     const isDone = isCompletedSide || r.status === 'HOÀN THÀNH' || r.status === 'COMPLETED' || (r.flowStep || 0) >= 5
     const rankLabel = isDone ? '✓' : `#${index + 1}`
 
@@ -3800,7 +3785,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
             <div className="flex items-center gap-2">
               {[
                 { id: 'dispatch', label: 'Bảng Điều Độ Giao Nhận', icon: 'view_kanban', count: requests.length },
-                { id: 'eir_ledger', label: 'Sổ Cái Biên Bản e-EIR', icon: 'menu_book', count: requests.filter(r => r.eirReferenceNo || r.flowStep >= 4).length },
+                { id: 'eir_ledger', label: 'Sổ Cái Biên Bản e-EIR', icon: 'menu_book', count: requests.filter(r => Boolean(r.eirReferenceNo || r.eir_reference_no)).length },
               ].map(tab => {
                 const isActive = activeTab === tab.id
                 return (
@@ -4012,7 +3997,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                             const isCompletedSide = sideViewMode === 'completed' || r.status === 'HOÀN THÀNH' || r.status === 'COMPLETED' || (r.flowStep || 0) >= 5
                             const st = STATUS_CFG[r.status] || STATUS_CFG['CHỜ TIẾP NHẬN']
                             const prio = getAppointmentPriority(r)
-                            const hasEir = Boolean(r.eirReferenceNo || r.flowStep >= 4 || r.status === 'SẴN SÀNG XUẤT' || r.status === 'READY_FOR_GATE_OUT' || isCompletedSide)
+                            const hasEir = Boolean(r.eirReferenceNo || r.eir_reference_no)
                             const isCritical = prio.isAtGate
                             const isHigh = !prio.isAtGate && !isCompletedSide
                             const globalRank = (inboundPage - 1) * inboundPageSize + index + 1
