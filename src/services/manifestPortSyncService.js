@@ -9,6 +9,7 @@
  *    Sau khi Transport gửi lại -> Bên Gate Booking mới hiện Xe, Tài xế, Giờ hẹn và mở nút "Kiểm duyệt" để xét duyệt vào cổng!
  */
 
+import { formatYardPosition, normalizeYardPosition } from '../utils/yardPosition'
 import { yardReservationStore } from './yardReservationStore'
 import { remoteStateStore } from './remoteStateStore'
 import { shippingLineApi } from '../pages/ShippingLine/api/shippingLineApi'
@@ -38,10 +39,10 @@ const writeBookings = (list) => writeList(GENERATED_BOOKINGS_KEY, list)
  */
 export function parseSlotCoordinate(slotStr) {
   if (!slotStr) return null
-  const clean = String(slotStr).trim().toUpperCase()
+  const clean = normalizeYardPosition(String(slotStr).trim().toUpperCase())
 
   // Format 1: D01-22-01-1 or D01-22-1-1 or D01.22.01.1 or D01_22_01_1 or R-02-01-1
-  let m = clean.match(/^([A-Z][0-9]{2}|[A-Z])[-\._](?:B)?(\d+)[-\._](?:R)?(\d+)[-\._](?:T)?(\d+)$/i)
+  let m = clean.match(/^([A-Z][A-Z0-9]*)[.\-_]B?(\d+)[.\-_]R?(\d+)[.\-_]T?(\d+)$/i)
   if (m) {
     let blockCode = m[1].length === 1 ? (m[1] === 'R' ? 'D01' : `${m[1]}01`) : m[1]
     const bay = parseInt(m[2], 10)
@@ -52,9 +53,9 @@ export function parseSlotCoordinate(slotStr) {
       bay,
       row,
       tier,
-      formattedSlot: `Block ${blockCode} · Bay ${String(bay).padStart(2, '0')} (${row}-${tier})`,
-      slotCode: `${blockCode}.${String(bay).padStart(2, '0')}.${String(row).padStart(2, '0')}.${tier}`,
-      coordinate: `${blockCode}-${String(bay).padStart(2, '0')}-${String(row).padStart(2, '0')}-${tier}`,
+      formattedSlot: formatYardPosition(blockCode, bay, row, tier),
+      slotCode: formatYardPosition(blockCode, bay, row, tier),
+      coordinate: formatYardPosition(blockCode, bay, row, tier),
     }
   }
 
@@ -70,9 +71,9 @@ export function parseSlotCoordinate(slotStr) {
       bay,
       row,
       tier,
-      formattedSlot: `Block ${blockCode} · Bay ${String(bay).padStart(2, '0')} (${row}-${tier})`,
-      slotCode: `${blockCode}.${String(bay).padStart(2, '0')}.${String(row).padStart(2, '0')}.${tier}`,
-      coordinate: `${blockCode}-${String(bay).padStart(2, '0')}-${String(row).padStart(2, '0')}-${tier}`,
+      formattedSlot: formatYardPosition(blockCode, bay, row, tier),
+      slotCode: formatYardPosition(blockCode, bay, row, tier),
+      coordinate: formatYardPosition(blockCode, bay, row, tier),
     }
   }
 
@@ -88,9 +89,9 @@ export function parseSlotCoordinate(slotStr) {
       bay,
       row,
       tier,
-      formattedSlot: `Block ${blockCode} · Bay ${String(bay).padStart(2, '0')} (${row}-${tier})`,
-      slotCode: `${blockCode}.${String(bay).padStart(2, '0')}.${String(row).padStart(2, '0')}.${tier}`,
-      coordinate: `${blockCode}-${String(bay).padStart(2, '0')}-${String(row).padStart(2, '0')}-${tier}`,
+      formattedSlot: formatYardPosition(blockCode, bay, row, tier),
+      slotCode: formatYardPosition(blockCode, bay, row, tier),
+      coordinate: formatYardPosition(blockCode, bay, row, tier),
     }
   }
 
@@ -106,9 +107,9 @@ export function parseSlotCoordinate(slotStr) {
       bay,
       row,
       tier,
-      formattedSlot: `Block ${blockCode} · Bay ${String(bay).padStart(2, '0')} (${row}-${tier})`,
-      slotCode: `${blockCode}.${String(bay).padStart(2, '0')}.${String(row).padStart(2, '0')}.${tier}`,
-      coordinate: `${blockCode}-${String(bay).padStart(2, '0')}-${String(row).padStart(2, '0')}-${tier}`,
+      formattedSlot: formatYardPosition(blockCode, bay, row, tier),
+      slotCode: formatYardPosition(blockCode, bay, row, tier),
+      coordinate: formatYardPosition(blockCode, bay, row, tier),
     }
   }
 
@@ -359,7 +360,7 @@ export function computeAutoYardSlot(container, direction = 'EXPORT', index = 0, 
     tierCode: String(tierNum),
     gate: 'Gate 1',
     gateDisplay: 'Gate 1 (Cổng Cảng Tiên Sa)',
-    slotName: `Khu ${blockCode} · Bay ${bayStr} (R${rowStr}-T${tierNum})`,
+    slotName: formatYardPosition(blockCode, bayStr, rowStr, tierNum),
     fullLocation: `Block ${blockCode} · Bay ${bayStr} · Row ${rowStr} · Tier ${tierNum}`,
     size,
     isoType: iso,
@@ -1499,7 +1500,7 @@ export const manifestPortSyncService = {
             const rowStr = String(rowNum).padStart(2, '0')
             const grossKg = Number(item.grossWeightKg || 22000)
             const tierNum = slot.tier || (grossKg >= 22000 ? 1 : 2)
-            const formattedSlot = `Khu ${blockCode} · Bay ${bayStr} (R${rowStr}-T${tierNum})`
+            const formattedSlot = formatYardPosition(blockCode, bayStr, rowStr, tierNum)
 
             if (item.requestedGate !== 'Gate 1' || slot.gate !== 'Gate 1') {
               hasBookingsMigrated = true
@@ -1520,7 +1521,7 @@ export const manifestPortSyncService = {
               gateDisplay: 'Gate 1 (Cổng Cảng Tiên Sa)',
               slotName: formattedSlot,
               fullLocation: formattedSlot,
-              coordinate: `${blockCode}-${bayStr}-${rowStr}-${tierNum}`,
+              coordinate: formatYardPosition(blockCode, bayStr, rowStr, tierNum),
               posId: `${blockCode}-B${bayStr}-R${rowNum}-T${tierNum}`,
             }
 

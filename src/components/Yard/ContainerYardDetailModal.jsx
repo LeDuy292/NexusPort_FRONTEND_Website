@@ -719,7 +719,7 @@ export default function ContainerYardDetailModal({
             containerId: containerNo,
             size,
           }}
-          currentSlot={`${blockCode}-${bay}-R${row}-T${tier}`}
+          currentSlot={slotCode}
           onSelectBlock={(selectedBlock) => {
             setSelectedBlockForReservation(selectedBlock)
             setShowZoneSelectorModal(false)

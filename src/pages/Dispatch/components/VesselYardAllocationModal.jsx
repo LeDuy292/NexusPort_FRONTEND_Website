@@ -1,3 +1,4 @@
+import { formatYardPosition } from '../../../utils/yardPosition'
 import React, { useState, useEffect } from 'react'
 import sourceLayout from '../../../features/yard-design/tienSaLayout.json'
 import TienSaMap from '../../../features/yard-design/TienSaMap'
@@ -169,8 +170,8 @@ export default function VesselYardAllocationModal({
       tier: tierNum,
       size: sizeNum,
       containerLengthFt: sizeNum,
-      coordinate: `${bCode}-${String(bayNum).padStart(2, '0')}-${String(rowNum).padStart(2, '0')}-${tierNum}`,
-      formattedSlot: `Block ${bCode} · Bay ${String(bayNum).padStart(2, '0')} (${rowNum}-${tierNum})`,
+      coordinate: formatYardPosition(bCode, bayNum, rowNum, tierNum),
+      formattedSlot: formatYardPosition(bCode, bayNum, rowNum, tierNum),
       posId: newRes.posId || `${bCode}-${String(bayNum).padStart(2, '0')}-R${rowNum}-T${tierNum}`,
       posCode: newRes.posCode || `${bCode}.${String(bayNum).padStart(2, '0')}.${String(rowNum).padStart(2, '0')}.${tierNum}`,
       moduleSpan: is20 ? 1 : 2,
@@ -346,7 +347,7 @@ export default function VesselYardAllocationModal({
                     const rowStr = String(rowNum).padStart(2, '0')
                     const grossKg = Number(item.grossWeightKg || 24000)
                     const tierNum = slot.tier || (grossKg >= 22000 ? 1 : 2)
-                    const locationText = `Khu ${block} · Bay ${bayStr} (R${rowStr}-T${tierNum})`
+                    const locationText = formatYardPosition(block, bayStr, rowStr, tierNum)
 
                     return (
                       <tr key={`rf-pop-${idx}`} className="hover:bg-cyan-50/40 transition">
@@ -459,7 +460,7 @@ export default function VesselYardAllocationModal({
                     const rowStr = String(rowNum).padStart(2, '0')
                     const grossKg = Number(item.grossWeightKg || 22000)
                     const tierNum = slot.tier || (grossKg >= 22000 ? 1 : 2)
-                    const locationText = `Khu ${block} · Bay ${bayStr} (R${rowStr}-T${tierNum})`
+                    const locationText = formatYardPosition(block, bayStr, rowStr, tierNum)
                     const isDg = isContainerDG(item)
 
                     return (
@@ -780,7 +781,7 @@ export default function VesselYardAllocationModal({
                 bay: contData.bay,
                 row: contData.row,
                 tier: contData.tier,
-                coordinate: contData.slotCode || `${contData.blockCode || contData.block}-${contData.bay}-R${contData.row}-T${contData.tier}`
+                coordinate: contData.slotCode || formatYardPosition(contData.blockCode || contData.block, contData.bay, contData.row, contData.tier)
               }
               handleOpenChangeYard(contData, slot, contData.blockCode || contData.block, contData.bay, contData.row, contData.tier)
             }}
@@ -799,7 +800,7 @@ export default function VesselYardAllocationModal({
             container={changeYardTargetContainer}
             currentSlot={
               changeYardTargetContainer.autoYardSlot?.coordinate ||
-              `${changeYardTargetContainer.blockCode || 'B01'}-${String(changeYardTargetContainer.bay || 1).padStart(2, '0')}-R${String(changeYardTargetContainer.row || 1).padStart(2, '0')}-T${changeYardTargetContainer.tier || 1}`
+              formatYardPosition(changeYardTargetContainer.blockCode || 'B01', changeYardTargetContainer.bay || 1, changeYardTargetContainer.row || 1, changeYardTargetContainer.tier || 1)
             }
             onSelectBlock={(targetBlock) => {
               setSelectedBlockForSlot(targetBlock)

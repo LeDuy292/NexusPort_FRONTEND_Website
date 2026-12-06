@@ -53,7 +53,6 @@
 .yard-design-preview .yard-detail-metrics { display:flex; flex-wrap:wrap; gap:14px 30px; padding:20px 0 10px; }
 .yard-design-preview .yard-detail-metrics span { color:#85949b; font-size:12px; }
 .yard-design-preview .yard-detail-metrics strong { color:#294d5e; font-size:21px; margin-right:4px; }
-.yard-design-preview .yard-detail-basis { font-size:11px; color:#8b969a; margin:0 0 22px; }
 .yard-design-preview .yard-detail-workspace { display:grid; grid-template-columns:minmax(0,1fr) 240px; gap:22px; }
 .yard-design-preview .yard-detail-plan { min-width:0; }
 .yard-design-preview .yard-detail-plan-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap; }
@@ -70,7 +69,6 @@
 .yard-design-preview .yard-detail-row button.chosen-slot { background:#dbeaf1; border:2px solid #386e88; padding:3px; }
 .yard-design-preview .yard-detail-row button:disabled { opacity:.3; cursor:default; background:repeating-linear-gradient(135deg,#fafafa,#fafafa 4px,#eee 4px,#eee 5px); }
 .yard-design-preview .yard-detail-truck-lane { font-size:11px; text-align:center; padding:10px; border:1px dashed #c2cfd5; color:#768b96; background:#edf2f4; margin-top:8px; }
-.yard-design-preview .yard-detail-convention { font-size:11px; color:#7a8d97; line-height:1.7; margin-top:16px; }
 .yard-design-preview .yard-slot-detail { border-left:1px solid #e2e9ec; padding-left:20px; min-width:0; }
 .yard-design-preview .yard-detail-eyebrow { font-size:10px; color:#7f959f; letter-spacing:.7px; }
 .yard-design-preview .yard-slot-detail output { display:block; font-size:19px; font-weight:600; color:#315f77; margin:7px 0 14px; }

@@ -1,4 +1,5 @@
 import { verifySession } from './sessionValidation'
+import { normalizeYardPositions } from '../utils/yardPosition'
 
 const getApiBaseUrl = () => {
   let raw = '/api'
@@ -57,7 +58,7 @@ const request = async (method, path, body = null) => {
     throw error
   }
 
-  return data.data !== undefined ? data.data : data
+  return normalizeYardPositions(data.data !== undefined ? data.data : data)
 }
 
 const expressApiClient = {

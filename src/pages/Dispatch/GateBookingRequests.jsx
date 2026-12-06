@@ -1,3 +1,4 @@
+import { formatYardPosition } from '../../utils/yardPosition'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { bookingService } from '../../services/bookingService'
@@ -372,7 +373,7 @@ export default function GateBookingRequests() {
         const manual = overrides?.[key]
         const slot = manual || c.autoYardSlot
         if (key && slot) {
-          const slotCoord = slot.coordinate || `${slot.blockCode || slot.block}-${String(slot.bay || 1).padStart(2, '0')}-${String(slot.row || 1).padStart(2, '0')}-${slot.tier || 1}`
+          const slotCoord = slot.coordinate || formatYardPosition(slot.blockCode || slot.block, slot.bay || 1, slot.row || 1, slot.tier || 1)
           await manifestPortSyncService.syncYardSlotAcrossAll({
             containerNumber: key,
             manifestId: mId,
@@ -3208,7 +3209,7 @@ export default function GateBookingRequests() {
       const newTier = Number(slotInfo.tier) || 1
       const bayStr = String(slotInfo.bay).padStart(2, '0')
       const rowStr = String(slotInfo.row).padStart(2, '0')
-      const coordinate = `${slotInfo.blockCode}-${bayStr}-${rowStr}-${newTier}`
+      const coordinate = formatYardPosition(slotInfo.blockCode, bayStr, rowStr, newTier)
 
       // 1. Giải phóng vị trí bãi cũ nếu thay đổi vị trí để không bị lưu 2 chỗ
       const oldSlotObj = reservedSlot || selectedBooking?.autoYardSlot

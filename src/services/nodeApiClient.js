@@ -1,4 +1,5 @@
 import { verifySession } from './sessionValidation'
+import { normalizeYardPositions } from '../utils/yardPosition'
 
 const NODE_API_URL = import.meta.env.VITE_NODE_API_URL || '/node-api'
 
@@ -58,7 +59,7 @@ const request = async (method, path, { params, body, signal } = {}) => {
     error.details = payload?.error?.details
     throw error
   }
-  return payload.data
+  return normalizeYardPositions(payload.data)
 }
 
 export default {

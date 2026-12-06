@@ -12,7 +12,7 @@ export default function YardReceiving() {
   const [condition, setCondition] = useState('Good'); // 'Good' | 'Damaged' | 'SealBroken'
   const [notes, setNotes] = useState('');
   const [yardBlockCode, setYardBlockCode] = useState('A01');
-  const [locationCoordinate, setLocationCoordinate] = useState('A01-05-02-3');
+  const [locationCoordinate, setLocationCoordinate] = useState('A01.05.02.3');
   const [inspectorName, setInspectorName] = useState('Nguyễn Văn Bãi (Yard Officer)');
 
   // Verification & Submission State
@@ -270,7 +270,7 @@ export default function YardReceiving() {
 
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                    Tọa Độ Lưu Bãi (Block-Bay-Row-Tier)
+                    Tọa Độ Lưu Bãi (Block.Bay.Row.Tier)
                   </label>
                   <input
                     type="text"

@@ -75,7 +75,6 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
  return <section className="yard-block-detail" aria-label={`Chi tiết block ${area.code}`}>
   <header className="yard-detail-heading"><div><button type="button" onClick={onBack}>← Toàn cảng</button><h2>Block {area.code}</h2><span className={lengthBasis==='user-count'?'count-source':'count-estimate'}>{lengthBasis==='user-count'?'Chiều dài theo số bạn cung cấp':'Chiều dài ước tính theo tỷ lệ'}</span></div><strong>{bayModules} vị trí 20ft / row</strong></header>
   <div className="yard-detail-metrics"><span><strong>{bayModules}</strong> mô-đun dọc Bay</span><span><strong>{rows}</strong> row</span><span><strong>{tiers}</strong> tier tối đa</span><span><strong>{bayModules*rows*tiers}</strong> TEU hình học</span></div>
-  <p className="yard-detail-basis">{rows} row và {tiers} tier là giả định thiết kế. {live?'Vàng: đã giữ vị trí · Xám: Đang lưu bãi · Ô nét đứt: Ô trống.':'Các ô dưới đây là ô quy hoạch, chưa có snapshot tồn kho.'}</p>
   <div className="yard-detail-workspace">
    <div className="yard-detail-plan">
     <div className="yard-detail-plan-heading">
@@ -323,7 +322,6 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
           })}
         </div>;
       })}</div></div>
-    <p className="yard-detail-convention">Quy ước đề xuất: bay lẻ cho 20ft; 40ft dùng bay chẵn giữa hai ô 20ft liền nhau. Row đánh số 01–06 theo chiều ngang block; không mặc định phía xe tiếp cận. Tier 1 bắt đầu tại nền bãi.</p>
    </div>
    <aside className="yard-slot-detail" aria-label="Vị trí quy hoạch đang chọn">
     <div className="yard-position-summary"><span className="yard-detail-eyebrow">VỊ TRÍ ĐANG CHỌN</span><output>{address?.code}</output>

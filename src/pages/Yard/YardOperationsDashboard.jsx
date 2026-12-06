@@ -1,3 +1,4 @@
+import { formatYardPosition, parseYardPosition } from '../../utils/yardPosition'
 import React, { useState, useEffect, useMemo } from 'react'
 import yardTaskService from '../../services/yardTaskService'
 import yardDischargeService from '../../services/yardDischargeService'
@@ -332,7 +333,7 @@ export default function YardOperationsDashboard() {
       (r) => String(r.containerNo || r.containerId || '').trim().toUpperCase() === cleanNo
     )
     if (storeRes?.blockCode && storeRes?.bay && storeRes?.row) {
-      return `${storeRes.blockCode}-${String(storeRes.bay).padStart(2, '0')}-${String(storeRes.row).padStart(2, '0')}-${storeRes.tier || 1}`
+      return formatYardPosition(storeRes.blockCode, storeRes.bay, storeRes.row, storeRes.tier || 1)
     }
     return null
   }
@@ -551,7 +552,7 @@ export default function YardOperationsDashboard() {
       setSelectedTaskToReceive(matched || {
         containerNo: containerOrTask.id,
         blockCode: containerOrTask.blockCode || 'A01',
-        toLocation: containerOrTask.suggestedPosition || 'A01-05-02-3',
+        toLocation: containerOrTask.suggestedPosition || 'A01.05.02.3',
         expectedSealNo: containerOrTask.seal || 'SEAL-889922'
       })
     }
@@ -612,7 +613,7 @@ export default function YardOperationsDashboard() {
 
         let resolvedSlot = null
         if (storeRes && storeRes.blockCode && !storeRes.isTemporaryBuffer) {
-          resolvedSlot = `${storeRes.blockCode}-${String(storeRes.bay).padStart(2, '0')}-${String(storeRes.row).padStart(2, '0')}-${storeRes.tier}`
+          resolvedSlot = formatYardPosition(storeRes.blockCode, storeRes.bay, storeRes.row, storeRes.tier)
         } else if (c.reservedSlot && !c.isTemporaryBuffer) {
           resolvedSlot = c.reservedSlot
         } else if (isException) {
@@ -623,7 +624,7 @@ export default function YardOperationsDashboard() {
         const isHeavy = Number(c.grossWeightKg || 0) >= 22000
         const is40 = !String(c.isoType || '40').includes('20')
         const is20 = String(c.isoType || '').includes('20')
-        const bCode = resolvedSlot ? resolvedSlot.split('-')[0].trim().toUpperCase() : ''
+        const bCode = resolvedSlot ? (parseYardPosition(resolvedSlot)?.block || resolvedSlot.trim().toUpperCase()) : ''
 
         combined.push({
           ...c,
@@ -694,7 +695,7 @@ export default function YardOperationsDashboard() {
 
       let resolvedSlot = null
       if (storeRes && storeRes.blockCode && !storeRes.isTemporaryBuffer) {
-        resolvedSlot = `${storeRes.blockCode}-${String(storeRes.bay).padStart(2, '0')}-${String(storeRes.row).padStart(2, '0')}-${storeRes.tier}`
+        resolvedSlot = formatYardPosition(storeRes.blockCode, storeRes.bay, storeRes.row, storeRes.tier)
       } else if (c.reservedSlot && !c.isTemporaryBuffer) {
         resolvedSlot = c.reservedSlot
       } else if (isException) {
@@ -705,7 +706,7 @@ export default function YardOperationsDashboard() {
       const isHeavy = Number(c.grossWeightKg || 0) >= 22000
       const is40 = !String(c.isoType || '40').includes('20')
       const is20 = String(c.isoType || '').includes('20')
-      const bCode = resolvedSlot ? resolvedSlot.split('-')[0].trim().toUpperCase() : ''
+      const bCode = resolvedSlot ? (parseYardPosition(resolvedSlot)?.block || resolvedSlot.trim().toUpperCase()) : ''
 
       return {
         ...c,
@@ -1526,13 +1527,13 @@ export default function YardOperationsDashboard() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Vị Trí Mới (Block-Bay-Row-Tier) <span className="text-rose-500">*</span>
+                  Vị Trí Mới (Block.Bay.Row.Tier) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={overrideNewSlot}
                   onChange={(e) => setOverrideNewSlot(e.target.value.toUpperCase())}
-                  placeholder="VD: R-02-01-3 hoặc A01-01-01-1"
+                  placeholder="VD: A01.02.01.1"
                   required
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-500"
                 />
@@ -1649,7 +1650,7 @@ export default function YardOperationsDashboard() {
               const newTier = Number(slotInfo.tier) || 1
               const bayStr = String(slotInfo.bay).padStart(2, '0')
               const rowStr = String(slotInfo.row).padStart(2, '0')
-              const coordinate = `${slotInfo.blockCode}-${bayStr}-${rowStr}-${newTier}`
+              const coordinate = formatYardPosition(slotInfo.blockCode, bayStr, rowStr, newTier)
 
               // Đồng bộ 4 bên (đã bao gồm cập nhật C# override-slot với manifestId UUID hợp lệ)
               await manifestPortSyncService.syncYardSlotAcrossAll({

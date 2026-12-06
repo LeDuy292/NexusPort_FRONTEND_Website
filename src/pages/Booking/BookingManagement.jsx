@@ -11,6 +11,7 @@ import { remoteStateStore } from '../../services/remoteStateStore'
 import { calculatePortServiceTariff, computeAutoBookingTariff } from '../../utils/portStorageFee'
 import { serviceOrdersApi } from '../../features/service-catalog/serviceOrdersApi'
 import Select from '../../components/ui/Select'
+import { formatYardPosition, normalizeYardPosition } from '../../utils/yardPosition'
 
 const mapLocalPortBookings = (generated = [], activePaymentCache = {}) => {
   return (generated || []).map((p, idx) => {
@@ -483,15 +484,14 @@ export default function BookingManagement() {
         if (resv && (resv.bay || resv.posId)) {
           const block = resv.blockCode || resv.block || 'D01'
           const bayNum = Number(resv.bay) || 1
-          const bayStr = String(bayNum).padStart(2, '0')
           const rowNum = Number(resv.row) || 1
-          const rowStr = String(rowNum).padStart(2, '0')
           const tierNum = Number(resv.tier) || 1
+          const position = formatYardPosition(block, bayNum, rowNum, tierNum)
           return {
-            short: `Khu ${block} · Bay ${bayStr} (R${rowStr}-T${tierNum})`,
-            detail: `Block ${block} - Bay ${bayStr} (${rowNum}-${tierNum})`,
+            short: position,
+            detail: position,
             zoneName: resv.zoneName || `Khu ${block[0]} Bãi Cảng Tiên Sa`,
-            slotCode: resv.slotCode || `${block}.${bayStr}.${rowStr}.${tierNum}`
+            slotCode: position
           }
         }
       }
@@ -505,13 +505,12 @@ export default function BookingManagement() {
       if (fleet?.yardSlot || (fleet?.blockCode && fleet?.bay)) {
         const block = fleet.blockCode || 'D01'
         const bayNum = Number(fleet.bay) || 1
-        const bayStr = String(bayNum).padStart(2, '0')
         const rowNum = Number(fleet.row) || 1
-        const rowStr = String(rowNum).padStart(2, '0')
         const tierNum = Number(fleet.tier) || 1
+        const position = normalizeYardPosition(fleet.yardSlot) || formatYardPosition(block, bayNum, rowNum, tierNum)
         return {
-          short: fleet.yardSlot?.includes('·') ? fleet.yardSlot : `Khu ${block} · Bay ${bayStr} (R${rowStr}-T${tierNum})`,
-          detail: `Block ${block} - Bay ${bayStr} (${rowNum}-${tierNum})`,
+          short: position,
+          detail: position,
           zoneName: `Khu ${block[0]} Bãi Cảng Tiên Sa`
         }
       }
@@ -523,8 +522,8 @@ export default function BookingManagement() {
       const bill = storedBills[bk.bookingCode] || storedBills[bk.id] || (contNo ? storedBills[contNo] : null)
       if (bill?.yardSlot) {
         return {
-          short: bill.yardSlot,
-          detail: bill.yardSlot,
+          short: normalizeYardPosition(bill.yardSlot),
+          detail: normalizeYardPosition(bill.yardSlot),
           zoneName: 'Khu Bãi Container Tiên Sa'
         }
       }
@@ -533,8 +532,8 @@ export default function BookingManagement() {
     // 4. Từ autoYardSlot có sẵn trên booking (nếu chưa có điều chỉnh mới)
     if (bk.autoYardSlot?.slotName || bk.autoYardSlot?.fullLocation) {
       return {
-        short: bk.autoYardSlot.slotName || bk.autoYardSlot.posId || `Block ${bk.autoYardSlot.blockCode} · ${bk.autoYardSlot.bayDisplay || 'Bay 01'}`,
-        detail: bk.autoYardSlot.fullLocation || `Block ${bk.autoYardSlot.blockCode} · ${bk.autoYardSlot.bayDisplay || 'Bay 01'} · T${bk.autoYardSlot.tier || 1}-R${bk.autoYardSlot.row || 1}`,
+        short: normalizeYardPosition(bk.autoYardSlot.slotName || bk.autoYardSlot.fullLocation),
+        detail: normalizeYardPosition(bk.autoYardSlot.fullLocation || bk.autoYardSlot.slotName),
         zoneName: bk.autoYardSlot.zoneName || 'Khu Bãi Container Tiên Sa'
       }
     }
@@ -542,8 +541,8 @@ export default function BookingManagement() {
     // 5. Từ yardSlot
     if (bk.yardSlot) {
       return {
-        short: bk.yardSlot,
-        detail: bk.yardSlot,
+        short: normalizeYardPosition(bk.yardSlot),
+        detail: normalizeYardPosition(bk.yardSlot),
         zoneName: 'Khu Bãi Container Tiên Sa'
       }
     }
@@ -557,8 +556,8 @@ export default function BookingManagement() {
       )
       if (matched?.autoYardSlot) {
         return {
-          short: matched.autoYardSlot.slotName || matched.autoYardSlot.posId || `Block ${matched.autoYardSlot.blockCode} · ${matched.autoYardSlot.bayDisplay || 'Bay 01'}`,
-          detail: matched.autoYardSlot.fullLocation || `Block ${matched.autoYardSlot.blockCode} · ${matched.autoYardSlot.bayDisplay || 'Bay 01'}`,
+          short: normalizeYardPosition(matched.autoYardSlot.slotName || matched.autoYardSlot.posCode || matched.autoYardSlot.fullLocation),
+          detail: normalizeYardPosition(matched.autoYardSlot.fullLocation || matched.autoYardSlot.posCode || matched.autoYardSlot.slotName),
           zoneName: matched.autoYardSlot.zoneName || 'Khu Bãi Container Tiên Sa'
         }
       }
@@ -570,8 +569,8 @@ export default function BookingManagement() {
       const isReefer = bk.isReeferPowerRequired || (bk.containerType || '').includes('RF')
       const block = isReefer ? 'D01' : (isImport ? 'B01' : 'A01')
       return {
-        short: `Khu ${block} · Bay 01 (R01-T1)`,
-        detail: `Block ${block} · Bay 01 · Row 01 · Tier 1`,
+        short: formatYardPosition(block, 1, 1, 1),
+        detail: formatYardPosition(block, 1, 1, 1),
         zoneName: isReefer ? 'Khu D · Bãi Container Lạnh (Reefer Zone)' : (isImport ? 'Khu B · Bãi Cont Nhập Khẩu (Bãi Container 1)' : 'Khu A · Bãi Cont Xuất Khẩu (Sau cầu 4–5)')
       }
     }

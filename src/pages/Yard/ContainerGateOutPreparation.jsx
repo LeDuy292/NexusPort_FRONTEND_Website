@@ -1,3 +1,4 @@
+import { formatYardPosition } from '../../utils/yardPosition'
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -251,12 +252,12 @@ function YardStackVisualizer({
   onOpenUnstack,
 }) {
   const tiers = [4, 3, 2, 1]
-  const posParts = (position || '').split('-')
+  const posParts = (position || '').split(/[.-]/)
   const displayBlock = block || posParts[0] || 'B04'
   const displayBay = bay || posParts[1] || '02'
   const displayRow = row || posParts[2] || '02'
   const parsedTargetTier = parseInt(targetTier || posParts[3] || '2', 10) || 2
-  const displayPos = position || `${displayBlock}-${displayBay}-${displayRow}-${parsedTargetTier}`
+  const displayPos = position || formatYardPosition(displayBlock, displayBay, displayRow, parsedTargetTier)
 
   // Tự động đối soát với Yard Reservation Store để lấy thông tin đặt chỗ bãi
   const reservations = yardReservationStore.getReservations()
@@ -445,7 +446,7 @@ function StrictUnstackModal({
   const [step, setStep] = useState(1)
   const [selectedEquipment, setSelectedEquipment] = useState('RS-01')
   const [selectedOperator, setSelectedOperator] = useState('Trần Văn Hùng (Bậc 5/7)')
-  const [selectedBufferSlot, setSelectedBufferSlot] = useState('B04-02-05-1')
+  const [selectedBufferSlot, setSelectedBufferSlot] = useState('B04.02.05.1')
   const [submitting, setSubmitting] = useState(false)
 
   if (!isOpen || !targetReq) return null
@@ -629,7 +630,7 @@ function StrictUnstackModal({
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Vị trí lưu bãi:</span>
                 <span className="font-mono font-bold text-slate-800">
-                  {targetReq.position || `${targetReq.block}-${targetReq.bay}-${targetReq.row}-${targetTier}`} (Tầng {targetTier})
+                  {targetReq.position || formatYardPosition(targetReq.block, targetReq.bay, targetReq.row, targetTier)} (Tầng {targetTier})
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -759,9 +760,9 @@ function StrictUnstackModal({
               </label>
               <div className="space-y-2">
                 {[
-                  { slot: 'B04-02-05-1', desc: 'Cùng Block B04 · Bay 02 · Row 05 · Tầng 1 (Mặt đất - Cự ly di chuyển 15m)', optimal: true },
-                  { slot: 'B04-06-05-1', desc: 'Cùng Block B04 · Bay 06 · Row 05 · Tầng 1 (Bãi đệm dự phòng lân cận)' },
-                  { slot: 'B02-02-05-1', desc: 'Block B02 · Bay 02 · Row 05 · Tầng 1 (Bãi container rỗng gần cổng)' },
+                  { slot: 'B04.02.05.1', desc: 'Cùng Block B04 · Bay 02 · Row 05 · Tầng 1 (Mặt đất - Cự ly di chuyển 15m)', optimal: true },
+                  { slot: 'B04.06.05.1', desc: 'Cùng Block B04 · Bay 06 · Row 05 · Tầng 1 (Bãi đệm dự phòng lân cận)' },
+                  { slot: 'B02.02.05.1', desc: 'Block B02 · Bay 02 · Row 05 · Tầng 1 (Bãi container rỗng gần cổng)' },
                 ].map(opt => (
                   <label
                     key={opt.slot}
@@ -3002,7 +3003,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
         const bayNum = matchRes.bay ? String(matchRes.bay).padStart(2, '0') : (r.bay || r.yard_bay || '02')
         const rowNum = matchRes.row ? String(matchRes.row).padStart(2, '0') : (r.row || r.yard_row || '01')
         const tierNum = String(matchRes.tier || r.tier || r.yard_tier || '1')
-        const posCode = matchRes.posCode || `${blk}-${bayNum}-${rowNum}-${tierNum}`
+        const posCode = matchRes.posCode || formatYardPosition(blk, bayNum, rowNum, tierNum)
         return {
           ...r,
           block: blk,

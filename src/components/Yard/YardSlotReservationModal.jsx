@@ -555,7 +555,7 @@ export default function YardSlotReservationModal({
         containerNumber: reservation.containerNo || '',
         bookingCode: booking?.id || booking?.bookingCode || null,
         manifestId: safeManifestId,
-        newSlotCoordinate: `${currentBlockCode}-${padPosition(primaryBay)}-${padPosition(selection.row)}-${currentTier}`,
+        newSlotCoordinate: posCode,
         reason: 'Điều độ viên đổi vị trí bãi',
         status: 'reserved',
         vehiclePlate: booking?.licensePlate || booking?.vehiclePlate || oldRes?.vehiclePlate || null,
