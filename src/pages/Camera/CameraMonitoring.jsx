@@ -1,8 +1,26 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import Select from '../../components/ui/Select'
 import apiClient from '../../services/apiClient'
 import gateService from '../../services/gateService'
+import { browserCamera } from '../../services/webSerialGate'
+
+function LocalWebcamVideo({ stream, className = '' }) {
+  const videoRef = useRef(null)
+  useEffect(() => {
+    const el = videoRef.current
+    if (!el) return
+    el.srcObject = stream || null
+    if (stream) {
+      browserCamera.attach(el)
+      el.play().catch(() => {})
+    }
+    return () => {
+      if (el) el.srcObject = null
+    }
+  }, [stream])
+  return <video ref={videoRef} autoPlay playsInline muted className={className} />
+}
 
 // ─── CONFIG ─────────────────────────────────────────────────────────────────────
 const TRAFFIC_CFG = {
@@ -72,7 +90,7 @@ function TrafficBadge({ trafficStatus }) {
 }
 
 // ─── REAL CAMERA / NOC TELEMETRY VIEWPORT ───────────────────────────────────────
-function CameraVideoFeed({ camera, clock, isFullscreen = false }) {
+function CameraVideoFeed({ camera, clock, isFullscreen = false, localStream = null }) {
   if (camera.status === 'OFFLINE') {
     return (
       <div className={`bg-slate-900 flex flex-col items-center justify-center gap-2 ${isFullscreen ? 'h-[360px]' : 'aspect-video'}`}>
@@ -80,6 +98,28 @@ function CameraVideoFeed({ camera, clock, isFullscreen = false }) {
           <span className="material-symbols-outlined text-slate-500 text-[28px]">videocam_off</span>
         </div>
         <div className="text-slate-400 font-bold text-xs tracking-wider">CAMERA OFFLINE</div>
+      </div>
+    )
+  }
+
+  // Nếu người dùng đang bật Webcam USB trực tiếp trên trình duyệt cho camera này -> phát hình trực tiếp
+  if (localStream) {
+    return (
+      <div className={`relative bg-slate-950 overflow-hidden ${isFullscreen ? 'h-[360px]' : 'aspect-video'}`}>
+        <LocalWebcamVideo
+          stream={localStream}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+        <div className="absolute top-2 left-2 bg-black/75 text-white text-[10px] font-bold px-2 py-0.5 rounded tabular-nums">
+          {camera.id}
+        </div>
+        <div className="absolute top-2 right-2 bg-red-600 text-white text-[9px] font-extrabold px-2 py-0.5 rounded flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />LIVE WEBCAM
+        </div>
+        <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 flex items-center justify-between text-[10px] text-white tabular-nums">
+          <span>{camera.lastPlate ? `Lượt gần nhất: ${camera.lastPlate}` : 'Webcam trình duyệt trực tiếp'}</span>
+          <span className="text-emerald-300">{clock}</span>
+        </div>
       </div>
     )
   }
@@ -208,8 +248,10 @@ function CameraVideoFeed({ camera, clock, isFullscreen = false }) {
 }
 
 // ─── CAMERA CARD ───────────────────────────────────────────────────────────────
-function CameraCard({ camera, clock, onView }) {
+function CameraCard({ camera, clock, onView, localStream, onToggleWebcam }) {
   const hasAlert = Boolean(camera.alertType && camera.alertType !== 'OFFLINE')
+  const isGateCam = camera.zone === 'GATE'
+  const isWebcamOn = Boolean(localStream)
 
   return (
     <div className={`bg-white rounded-xl border shadow-sm overflow-hidden flex flex-col transition-all hover:shadow-md ${
@@ -233,7 +275,7 @@ function CameraCard({ camera, clock, onView }) {
 
       {/* Viewport — click to view modal */}
       <div className="cursor-pointer" onClick={() => onView(camera)}>
-        <CameraVideoFeed camera={camera} clock={clock} />
+        <CameraVideoFeed camera={camera} clock={clock} localStream={localStream} />
       </div>
 
       {/* Camera info footer */}
@@ -281,6 +323,21 @@ function CameraCard({ camera, clock, onView }) {
         )}
 
         <div className="flex gap-2 mt-auto pt-1">
+          {isGateCam && !camera.liveVideoUrl && (
+            <button
+              type="button"
+              onClick={() => onToggleWebcam?.(camera)}
+              className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer border ${
+                isWebcamOn
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                  : 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+              }`}
+              title={isWebcamOn ? 'Tắt Webcam' : 'Mở Webcam USB trực tiếp'}
+            >
+              <span className="material-symbols-outlined text-[15px]">{isWebcamOn ? 'videocam_off' : 'videocam'}</span>
+              <span>{isWebcamOn ? 'Tắt' : 'Bật Cam'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onView(camera)}
@@ -315,8 +372,33 @@ export default function CameraMonitoring() {
   const [clock, setClock]                         = useState('')
   const [selectedVehicle, setSelectedVehicle]     = useState(null)
   const [toast, setToast]                         = useState('')
+  const [webcamStream, setWebcamStream]           = useState(() => browserCamera.stream)
+  const [webcamCamId, setWebcamCamId]             = useState(null)
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3500) }
+
+  useEffect(() => {
+    return browserCamera.onChange((nextStream) => {
+      setWebcamStream(nextStream)
+      if (!nextStream) setWebcamCamId(null)
+    })
+  }, [])
+
+  const handleToggleWebcam = useCallback(async (cam) => {
+    if (!cam) return
+    if (webcamStream && webcamCamId === cam.id) {
+      browserCamera.stop()
+      setWebcamCamId(null)
+      return
+    }
+    try {
+      const s = await browserCamera.start()
+      setWebcamStream(s)
+      setWebcamCamId(cam.id)
+    } catch (err) {
+      showToast(err?.message || 'Trình duyệt chưa cấp quyền truy cập Webcam.')
+    }
+  }, [webcamStream, webcamCamId])
 
   // Live clock
   useEffect(() => {
@@ -572,6 +654,8 @@ export default function CameraMonitoring() {
                   key={cam.id}
                   camera={cam}
                   clock={clock}
+                  localStream={webcamCamId === cam.id ? webcamStream : null}
+                  onToggleWebcam={handleToggleWebcam}
                   onView={(c) => setDrawerCamId(c.id)}
                 />
               ))}
@@ -669,9 +753,25 @@ export default function CameraMonitoring() {
                       {drawerCam.id} — {drawerCam.name}
                     </h3>
                   </div>
-                  <LiveBadge liveStream={Boolean(drawerCam.liveVideoUrl)} />
+                  <LiveBadge liveStream={Boolean(drawerCam.liveVideoUrl || (webcamCamId === drawerCam.id && webcamStream))} />
                 </div>
                 <div className="flex gap-2">
+                  {drawerCam.zone === 'GATE' && !drawerCam.liveVideoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleWebcam(drawerCam)}
+                      className={`px-3 h-8 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer border ${
+                        webcamCamId === drawerCam.id && webcamStream
+                          ? 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+                          : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[14px]">
+                        {webcamCamId === drawerCam.id && webcamStream ? 'videocam_off' : 'videocam'}
+                      </span>
+                      {webcamCamId === drawerCam.id && webcamStream ? 'Tắt Webcam' : 'Bật Webcam'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openIncident(drawerCam)}
@@ -691,7 +791,12 @@ export default function CameraMonitoring() {
 
               {/* Scrollable body */}
               <div className="flex-1 overflow-y-auto">
-                <CameraVideoFeed camera={drawerCam} clock={clock} isFullscreen />
+                <CameraVideoFeed
+                  camera={drawerCam}
+                  clock={clock}
+                  isFullscreen
+                  localStream={webcamCamId === drawerCam.id ? webcamStream : null}
+                />
 
                 <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* COL 1 */}
