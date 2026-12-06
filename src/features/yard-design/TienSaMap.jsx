@@ -117,20 +117,6 @@ export default function TienSaMap({
 }) {
   const design = useMemo(() => cleanDesign(layout), [layout]);
   const [autoInventory, setAutoInventory] = useState(() => sharedYardSnapshot);
-  const [resTick, setResTick] = useState(0);
-  useEffect(() => {
-    const onResUpdate = () => {
-      invalidateSharedYardSnapshot();
-      setResTick((t) => t + 1);
-      if (!blockDensity && !inventory) {
-        fetchSharedYardSnapshot(true).then((snap) => {
-          if (snap?.slots) setAutoInventory(snap);
-        });
-      }
-    };
-    window.addEventListener("yard-reservation-updated", onResUpdate);
-    return () => window.removeEventListener("yard-reservation-updated", onResUpdate);
-  }, [blockDensity, inventory]);
   useEffect(() => {
     if (blockDensity || inventory) return undefined;
     let active = true;
@@ -145,20 +131,12 @@ export default function TienSaMap({
     if (blockDensity) return blockDensity;
     const snap = inventory || autoInventory;
     if (!snap?.slots) return null;
-    void resTick;
     return computeBlockDensity(design.areas, snap, yardReservationStore.getReservations());
-  }, [blockDensity, inventory, autoInventory, design.areas, resTick]);
-  const [source, setSource] = useState("design");
-  const [includeProposed, setIncludeProposed] = useState(true);
-  const [compare, setCompare] = useState(false);
+  }, [blockDensity, inventory, autoInventory, design.areas]);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const viewport = useRef(null),
     drag = useRef(null);
-  const image =
-    source === "investment"
-      ? layout.references.find((item) => item.id === "investment")
-      : null;
   const drawing = design;
   const assignedRoute =
     navigation?.status === "available" &&
@@ -169,19 +147,11 @@ export default function TienSaMap({
   const upright = (x, y) =>
     geometryAngle ? `rotate(${-geometryAngle} ${x} ${y})` : undefined;
   const frame = { x: 230, y: 240, width: 1580, height: 1040 };
-  const view = image
-    ? { x: 0, y: 0, width: layout.width, height: layout.height }
-    : frame;
-  const visibleAreas = drawing.areas.filter(
-    (item) => includeProposed || item.geometryStatus !== "proposed",
-  );
+  const view = frame;
+  const visibleAreas = drawing.areas;
   const fit = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-  };
-  const changeSource = (value) => {
-    setSource(value);
-    fit();
   };
   const changeZoom = (value) => {
     const next = Math.max(1, Math.min(3, value));
@@ -247,24 +217,6 @@ export default function TienSaMap({
   return (
     <section className="tien-sa-design-map" aria-label="Mặt bằng cảng Tiên Sa">
       <div className="yard-map-controls">
-        {!operational && (
-          <div className="yard-map-tabs" role="group" aria-label="Nguồn bản đồ">
-            <button
-              type="button"
-              aria-pressed={!image}
-              onClick={() => changeSource("design")}
-            >
-              Mặt bằng 2D
-            </button>
-            <button
-              type="button"
-              aria-pressed={!!image}
-              onClick={() => changeSource("investment")}
-            >
-              Sơ đồ đầu tư
-            </button>
-          </div>
-        )}
         <div className="yard-map-view-controls">
           <button
             type="button"
@@ -295,16 +247,6 @@ export default function TienSaMap({
         </div>
       </div>
       <div className="yard-layout-legend">
-        {image ? (
-          <label>
-            <input
-              type="checkbox"
-              checked={compare}
-              onChange={(event) => setCompare(event.target.checked)}
-            />
-            Đối chiếu nét vẽ
-          </label>
-        ) : (
           <>
             <span>
               <i className="reference-key" />
@@ -314,21 +256,10 @@ export default function TienSaMap({
               <i className="proposed-key" />
               Block bổ sung
             </span>
-            {!operational && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={includeProposed}
-                  onChange={(event) => setIncludeProposed(event.target.checked)}
-                />
-                Hiện block bổ sung
-              </label>
-            )}
             {operational && assignedRoute.length > 0 && (
               <span>● Điểm đầu · Tuyến màu cam đến điểm được phân công</span>
             )}
           </>
-        )}
       </div>
       <div
         ref={viewport}
@@ -348,27 +279,16 @@ export default function TienSaMap({
             drag.current = null;
           }}
         >
-          {image && (
-            <image
-              href={image.asset}
-              width={layout.width}
-              height={layout.height}
-            />
-          )}
-          {(!image || compare) && (
             <g
               data-map-geometry="source"
               transform={geometryAngle ? `rotate(${geometryAngle})` : undefined}
-              opacity={image ? 0.55 : 1}
             >
-              {!image && (
                 <path
                   d={roundedPolygon(design.terminal, 9)}
                   fill="#fff"
                   stroke="#b9c6c7"
                   strokeWidth="1.1"
                 />
-              )}
               {design.aprons.map((item) => (
                 <path
                   className="yard-apron"
@@ -515,7 +435,7 @@ export default function TienSaMap({
                         stroke="#91a8b2"
                         strokeWidth="1"
                       />
-                      {name && !image && (
+                      {name && (
                         <text
                           transform={`rotate(${labelAngle} ${center.join(" ")})`}
                           x={center[0]}
@@ -775,7 +695,6 @@ export default function TienSaMap({
                 </g>
               ))}
             </g>
-          )}
         </svg>
       </div>
     </section>
