@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {padPosition,slotAddress,slotCoveringModule} from './positions'
+import {padPosition,slotAddress,renderedSlotCoveringModule,isSelectedYardSlot,slotHasContent} from './positions'
 import Select from '../../components/ui/Select'
 
 export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,onOpenHistory,onOpenContainerDetail,focusPosition}){
@@ -56,19 +56,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
    return item.moduleSpan === 2
  }
 
- const activeSlot = inventorySlots?.find(s => {
-  if (Number(s.row) !== Number(selection.row) || Number(s.tier) !== Number(selection.tier)) return false
-  const isCont40 = isItem40(s)
-  const bayNum = Number(s.bay)
-  if (isCont40) {
-    const startMod = bayNum % 2 === 0 ? Math.floor(bayNum / 2) - 1 : Math.floor((bayNum - 1) / 2)
-    return selection.module === startMod || selection.module === startMod + 1
-  } else {
-    // Container 20ft: module tương ứng với bay lẻ (index = (bay - 1) / 2)
-    const targetMod = Math.floor((bayNum - 1) / 2)
-    return selection.module === targetMod
-  }
- }) || null
+ const activeSlot = renderedSlotCoveringModule(inventorySlots,selection.module,selection.row,selection.tier)
  const address=activeSlot?{bay:activeSlot.bay,code:`${area.code}.${padPosition(activeSlot.bay)}.${padPosition(activeSlot.row)}.${activeSlot.tier}`,modules:Array.from({length:activeSlot.moduleSpan},(_,i)=>(activeSlot.moduleStart+i)*2-1)}:slotAddress(area,selection.module,selection.row,selection.tier,size)
  const displayedSize=activeSlot?(isItem40(activeSlot)?40:20):size
  const chooseSize=value=>{setSize(value);setSelection(current=>({...current,module:Math.min(current.module,bayModules-(value===40?2:1))}))}
@@ -128,7 +116,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
 
             const stored = inventorySlots?.find(s => {
               if (Number(s.row) !== Number(row) || Number(s.tier) !== Number(selection.tier)) return false;
-              if (s.status !== 'reserved' && s.status !== 'occupied' && s.status !== 'in_yard' && !s.containerNumber && !s.tag) return false;
+              if (!slotHasContent(s)) return false;
 
               const isCont40 = isItem40(s);
               const bayNum = Number(s.bay);
@@ -165,7 +153,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
 
             // Trạng thái được chọn
             const selected = hasContainer
-              ? Boolean(activeSlot && (stored?.id === activeSlot.id || (stored?.moduleStart && activeSlot?.moduleStart && stored.moduleStart === activeSlot.moduleStart) || (Number(stored?.bay) === Number(activeSlot?.bay) && Number(stored?.row) === Number(activeSlot?.row))))
+              ? isSelectedYardSlot(stored,activeSlot,selection.row,selection.tier)
               : (row === selection.row && index === selection.module);
 
             const displayBay = span > 1 ? (stored?.bay || (index * 2 + 2)) : (stored?.bay || (index * 2 + 1));
@@ -234,7 +222,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
             // Đếm số tầng có container tại vị trí này để hỗ trợ hiển thị chồng tầng
             const tiersAtPos = (inventorySlots || []).filter(s => {
               if (Number(s.row) !== Number(row)) return false;
-              if (s.status !== 'reserved' && s.status !== 'occupied' && s.status !== 'in_yard' && !s.containerNumber && !s.tag) return false;
+              if (!slotHasContent(s)) return false;
               const isCont40 = isItem40(s);
               const bayNum = Number(s.bay);
               if (isCont40) {
@@ -326,7 +314,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
    <aside className="yard-slot-detail" aria-label="Vị trí quy hoạch đang chọn">
     <div className="yard-position-summary"><span className="yard-detail-eyebrow">VỊ TRÍ ĐANG CHỌN</span><output>{address?.code}</output>
     <dl><div><dt>Bay</dt><dd>{padPosition(address?.bay)}</dd></div><div><dt>Row</dt><dd>{padPosition(selection.row)}</dd></div><div><dt>Tier</dt><dd>{selection.tier}</dd></div></dl>
-    <p>{live?`${displayedSize}ft · ${activeSlot?.containerNumber?`Đang lưu: ${activeSlot.containerNumber}`:activeSlot?.reservedContainerNumber?`Đã giữ: ${activeSlot.reservedContainerNumber}`:activeSlot?.status==='empty'?'Ô trống':activeSlot?.status||'Chưa cấu hình'}`:size===40?`40ft phủ hai ô 20ft: ${address?.modules.map(padPosition).join(' + ')}.`:'20ft sử dụng một ô nền.'}</p>
+    <p>{live?`${displayedSize}ft · ${activeSlot?.status==='reserved'?`Đã giữ: ${activeSlot.containerNumber || activeSlot.reservedContainerNumber || ''}`:activeSlot?.containerNumber?`Đang lưu: ${activeSlot.containerNumber}`:'Ô trống'}`:size===40?`40ft phủ hai ô 20ft: ${address?.modules.map(padPosition).join(' + ')}.`:'20ft sử dụng một ô nền.'}</p>
     {activeSlot?.containerLengthFt===45&&<p>Vị trí 45ft được chừa thêm khoảng đệm ở hai đầu.</p>}
     {area.sector==='D'&&activeSlot&&<p>{activeSlot.hasReeferPlug?'Vị trí có ổ cắm điện.':'Vị trí chưa gắn ổ cắm điện.'}</p>}
     <div style={{marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px'}}>
@@ -425,19 +413,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
     <label className="yard-tier-select">Chọn tier<Select aria-label="Chọn tier" value={selection.tier} onChange={event=>setSelection(current=>({...current,tier:Number(event.target.value)}))}>{Array.from({length:tiers},(_,i)=><option key={i+1} value={i+1}>Tier {i+1}</option>)}</Select></label>
 </div><div>    <div className="yard-tier-profile" aria-label="Mặt cắt tầng">
       {Array.from({length:tiers},(_,i)=>tiers-i).map(tier => {
-        const tierSlot = inventorySlots?.find(s => {
-          if (Number(s.row) !== Number(selection.row) || Number(s.tier) !== Number(tier)) return false;
-          if (s.status !== 'reserved' && s.status !== 'occupied' && s.status !== 'in_yard' && !s.containerNumber && !s.tag) return false;
-          const isCont40 = isItem40(s);
-          const bayNum = Number(s.bay);
-          if (isCont40) {
-            const startMod = bayNum % 2 === 0 ? Math.floor(bayNum / 2) - 1 : Math.floor((bayNum - 1) / 2);
-            return selection.module === startMod || selection.module === startMod + 1;
-          } else {
-            const targetMod = Math.floor((bayNum - 1) / 2);
-            return selection.module === targetMod;
-          }
-        }) || null;
+        const tierSlot = renderedSlotCoveringModule(inventorySlots,selection.module,selection.row,tier);
 
         const hasCont = Boolean(tierSlot && (tierSlot.status === 'reserved' || tierSlot.status === 'occupied' || (Boolean(tierSlot.containerNumber) && tierSlot.status !== 'empty')));
         const isReserved = tierSlot?.status === 'reserved';

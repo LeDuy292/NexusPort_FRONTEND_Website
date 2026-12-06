@@ -22,6 +22,11 @@ import {
 import ElectronicEirReceiptModal from '../../components/Yard/ElectronicEirReceiptModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import Select from '../../components/ui/Select'
+import { aiVisionService } from '../../services/aiVisionService'
+
+// Quy đổi mức độ AI trả về (light / medium / severe) sang các mức của biên bản e-EIR
+const AI_SEVERITY_TO_EIR = { light: 'Nhẹ', medium: 'Vừa', severe: 'Nặng' }
+const EIR_SEVERITY_RANK = { 'Nhẹ': 1, 'Vừa': 2, 'Nặng': 3 }
 
 // ─── DANH MỤC THIẾT BỊ NÂNG HẠ BÃI TIÊN SA ────────────────────────────────────
 const AVAILABLE_EQUIPMENTS = [
@@ -1074,6 +1079,8 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   const [currentReq, setCurrentReq] = useState(request)
   const [submitting, setSubmitting] = useState(false)
   const [stepError, setStepError] = useState('')
+  // Tài xế chưa đến điểm giao nhận thì chưa được điều khiển thiết bị (máy chủ cũng chặn bằng lỗi 409)
+  const driverNotArrived = currentReq?.driverHandover?.required === true && currentReq?.driverHandover?.ready === false
   const [flowStep, setFlowStep] = useState(() => computeInitialFlowStep(request))
   const [showUnstackWorkflowModal, setShowUnstackWorkflowModal] = useState(false)
 
@@ -1169,6 +1176,11 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   const [damageDescription, setDamageDescription] = useState('')
   const [damagePhotos, setDamagePhotos] = useState([])
   const fileInputRef = useRef(null)
+  // AI giám định vỏ container (mô hình YOLO nhận diện hư hỏng) chạy trên ảnh vừa tải lên
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiReport, setAiReport] = useState(null)
+  const [aiError, setAiError] = useState('')
+  const lastAiFileRef = useRef(null)
 
   const damageDetails = useMemo(() => {
     return hasDamage ? [{
@@ -1372,7 +1384,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   useEffect(() => {
     // Không làm mới khi đang gửi lệnh, tránh ghi đè bước vừa bấm bằng dữ liệu cũ của máy chủ
     if (!currentReq?.id || submitting) return
-    const timer = setInterval(async () => {
+    const poll = async () => {
       try {
         const latest = await getGateOutRequestById(currentReq.id)
         if (latest && latest.flowStep !== undefined) {
@@ -1389,7 +1401,9 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       } catch {
         // Bỏ qua lỗi polling ngầm
       }
-    }, 4000)
+    }
+    void poll() // lấy ngay trạng thái tài xế khi mở chi tiết, không phải đợi chu kỳ đầu
+    const timer = setInterval(poll, 4000)
     return () => clearInterval(timer)
   }, [currentReq?.id, flowStep, submitting])
 
@@ -1414,19 +1428,61 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
     )
   }
 
+  // Gửi ảnh cho AI giám định hư hỏng vỏ và điền sẵn kết quả để nhân viên kiểm tra lại, không tự khóa quyết định.
+  const runAiInspection = async (file) => {
+    if (!file || isEirLocked) return
+    lastAiFileRef.current = file
+    setAiBusy(true)
+    setAiError('')
+    try {
+      const result = await aiVisionService.inspectContainerCondition(file, {
+        expectedContainerNo: currentReq.containerId || '',
+        expectedSealNo: currentReq.sealNumber || '',
+      })
+      setAiReport(result || null)
+      if (result?.condition === 'DAMAGED') {
+        setHasDamage(true)
+        const aiSeverity = AI_SEVERITY_TO_EIR[result.severity]
+        if (aiSeverity) {
+          // Không hạ mức độ mà nhân viên đã chọn cao hơn
+          setDamageSeverity(prev => (hasDamage && (EIR_SEVERITY_RANK[prev] || 0) >= EIR_SEVERITY_RANK[aiSeverity] ? prev : aiSeverity))
+        }
+        const labels = [...new Set((result.detections || []).map(d => d.labelVi).filter(Boolean))]
+        const summary = labels.length > 0 ? labels.join(', ') : (result.damageType || 'Hư hỏng vỏ')
+        setDamageDescription(prev => prev.trim() ? prev : `AI phát hiện: ${summary}`)
+        showToast('AI phát hiện hư hỏng trên vỏ container. Vui lòng chọn mặt vỏ bị hư hại và kiểm tra lại.')
+      } else if (result?.condition === 'NOT_A_CONTAINER') {
+        showToast('Ảnh không giống ảnh vỏ container. Vui lòng tải lại ảnh chụp trực tiếp vỏ container.')
+      } else {
+        showToast('AI không phát hiện hư hỏng rõ rệt trên ảnh này.')
+      }
+    } catch (err) {
+      setAiReport(null)
+      setAiError(getFriendlyErrorMessage(err, 'AI giám định tạm thời không khả dụng. Vui lòng kiểm tra vỏ container thủ công.'))
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   const handlePhotoUpload = (e) => {
     const files = e.target.files
     if (!files || files.length === 0) return
     const file = files[0]
+    e.target.value = ''
     const reader = new FileReader()
     reader.onload = () => {
       setDamagePhotos(prev => [...prev, reader.result])
       showToast('Đã đính kèm ảnh hiện trường vỏ container.')
     }
     reader.readAsDataURL(file)
+    void runAiInspection(file)
   }
 
   const handleStartPickup = async () => {
+    if (driverNotArrived) {
+      setStepError('Tài xế chưa đến điểm giao nhận. Chưa thể điều khiển thiết bị.')
+      return
+    }
     try {
       setSubmitting(true)
       const eqCode = currentReq.equipmentCode || currentReq.rtgCrane || 'RS-01'
@@ -1454,6 +1510,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   }
 
   const handleMarkArrived = async () => {
+    if (driverNotArrived) {
+      setStepError('Tài xế chưa đến điểm giao nhận. Chưa thể điều khiển thiết bị.')
+      return
+    }
     try {
       setSubmitting(true)
       const eqCode = currentReq.equipmentCode || currentReq.rtgCrane || 'RS-01'
@@ -1477,6 +1537,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   }
 
   const handleStartVerify = async () => {
+    if (driverNotArrived) {
+      setStepError('Tài xế chưa đến điểm giao nhận. Chưa thể điều khiển thiết bị.')
+      return
+    }
     try {
       setSubmitting(true)
       const updated = await updateFlowStep(currentReq.id, { step: 3, note: 'Bắt đầu đối soát container' })
@@ -2061,7 +2125,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               <button
                 type="button"
                 onClick={handleStartPickup}
-                disabled={submitting}
+                disabled={submitting || driverNotArrived}
                 className="w-full h-12 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">play_arrow</span>
@@ -2072,7 +2136,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               <button
                 type="button"
                 onClick={handleMarkArrived}
-                disabled={submitting}
+                disabled={submitting || driverNotArrived}
                 className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">location_on</span>
@@ -2083,12 +2147,18 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               <button
                 type="button"
                 onClick={handleStartVerify}
-                disabled={submitting}
+                disabled={submitting || driverNotArrived}
                 className="w-full h-12 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">fact_check</span>
                 {submitting ? 'Đang cập nhật...' : 'Bắt đầu kiểm tra và khám 6 mặt vỏ'}
               </button>
+            )}
+            {driverNotArrived && flowStep < 3 && (
+              <div role="status" className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-900 flex items-start gap-2">
+                <span className="material-symbols-outlined text-base text-amber-600">hourglass_top</span>
+                <span className="flex-1">Tài xế chưa đến điểm giao nhận nên chưa thể điều khiển thiết bị. Nút sẽ tự mở khi tài xế xác nhận đã đến trên ứng dụng.</span>
+              </div>
             )}
             {stepError && flowStep < 3 && (
               <div role="alert" className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-900 flex items-start gap-2">
@@ -2275,6 +2345,59 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                       <p className="text-[11px] text-slate-500 italic">
                         {isEirLocked ? 'Không có ảnh chụp hư hại đính kèm theo phiếu e-EIR.' : (hasDamage ? 'Bắt buộc chụp/tải ảnh vị trí hư hại để làm cơ sở đối chiếu.' : 'Bắt buộc chụp/tải ảnh hiện trạng vỏ container nguyên vẹn trước khi phát hành e-EIR.')}
                       </p>
+                    )}
+
+                    {/* Kết quả AI giám định hư hỏng vỏ container */}
+                    {!isEirLocked && (aiBusy || aiError || aiReport) && (
+                      <div className={`mt-3 rounded-lg border p-3 text-xs space-y-2 ${aiBusy ? 'bg-slate-50 border-slate-200 text-slate-700'
+                        : aiError ? 'bg-amber-50 border-amber-200 text-amber-900'
+                          : aiReport?.condition === 'DAMAGED' ? 'bg-rose-50 border-rose-200 text-rose-950'
+                            : aiReport?.condition === 'NOT_A_CONTAINER' ? 'bg-amber-50 border-amber-200 text-amber-900'
+                              : 'bg-emerald-50 border-emerald-200 text-emerald-950'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold">
+                            <span className="material-symbols-outlined text-base">smart_toy</span>
+                            {aiBusy ? 'AI đang giám định ảnh vỏ container…'
+                              : aiError ? 'AI giám định chưa chạy được'
+                                : aiReport?.condition === 'DAMAGED' ? `AI phát hiện hư hỏng (mức ${AI_SEVERITY_TO_EIR[aiReport.severity] || 'chưa xác định'})`
+                                  : aiReport?.condition === 'NOT_A_CONTAINER' ? 'Ảnh không giống ảnh vỏ container'
+                                    : 'AI không phát hiện hư hỏng rõ rệt'}
+                          </span>
+                          {!aiBusy && lastAiFileRef.current && (
+                            <button
+                              type="button"
+                              onClick={() => runAiInspection(lastAiFileRef.current)}
+                              className="inline-flex items-center gap-1 underline font-semibold cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-sm">refresh</span>
+                              Phân tích lại
+                            </button>
+                          )}
+                        </div>
+                        {aiError && <p>{aiError}</p>}
+                        {!aiBusy && aiReport && (
+                          <>
+                            {Array.isArray(aiReport.detections) && aiReport.detections.length > 0 && (
+                              <ul className="list-disc pl-5 space-y-0.5">
+                                {aiReport.detections.slice(0, 5).map((d, i) => (
+                                  <li key={`${d.labelVi || d.damageType}-${i}`}>
+                                    {d.labelVi || d.damageType} ({Math.round((d.confidence || 0) * 100)}%)
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {Array.isArray(aiReport.warnings) && aiReport.warnings.map((w, i) => (
+                              <p key={i} className="font-semibold">⚠ {w}</p>
+                            ))}
+                            {aiReport.condition === 'DAMAGED' && selectedFaces.length === 0 && (
+                              <p className="font-semibold">Hãy chọn mặt vỏ bị hư hại ở sơ đồ 6 mặt phía trên.</p>
+                            )}
+                            <p className="text-[11px] opacity-80">
+                              AI chỉ hỗ trợ giám định (độ tin cậy {Math.round((aiReport.confidence || 0) * 100)}%). Nhân viên bãi kiểm tra và chịu trách nhiệm kết luận trên e-EIR.
+                            </p>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
             </div>
