@@ -1,5 +1,5 @@
 // Shared Yard Reservation Store backed 100% by PostgreSQL (/api/yard-reservations + app_shared_state)
-import { remoteStateStore } from './remoteStateStore';
+import { remoteStateStore } from './remoteStateStore.js';
 
 const API_BASE = '/api/yard-reservations';
 const FREED_SLOTS_KEY = 'yard_freed_slots';
