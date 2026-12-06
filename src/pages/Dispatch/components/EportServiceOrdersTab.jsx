@@ -6,7 +6,6 @@ import { draftDateTime } from '../../../features/service-catalog/serviceDraftsAp
 import { orderStatusLabels, paymentStatusLabels, paymentStateLabel, statusTone } from '../../../features/service-catalog/serviceOrdersApi'
 import { companiesMatch } from '../GateBookingRequests'
 import Select from '../../../components/ui/Select'
-import StaffDocReviewQueuePanel from '../../../components/EportDocCheck/StaffDocReviewQueuePanel'
 
 export default function EportServiceOrdersTab({
   eportListTotal = 0,
@@ -366,7 +365,6 @@ export default function EportServiceOrdersTab({
           </div>
         </div>
       )}
-      <StaffDocReviewQueuePanel />
     </section>
   )
 }
