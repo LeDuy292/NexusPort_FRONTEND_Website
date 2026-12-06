@@ -427,9 +427,23 @@ export default function BookingsScheduleTab({
                                 const isApprovedOrBilled = !isRejectedUnassigned && ((isBookingApprovedOrBillSent && isBookingApprovedOrBillSent(b)) || isEportPaid)
                                 const isPaid = !isRejectedUnassigned && (isEportPaid || !!b.portBillPaid || b.paymentStatus === 'Paid' || b.status === 'Ready')
 
+                                const rawStatus = String(b.status || b.rawStatus || '').trim().toLowerCase()
+                                const isCompletedOrGatedOut =
+                                  ['completed', 'gated_out', 'gatedout', 'checked_out', 'checkedout', 'exited', 'done', 'hoàn thành', 'đã ra cổng'].includes(rawStatus) ||
+                                  Boolean(b.gateOutAt || b.gate_out_at || b.completedAt || b.completed_at)
+                                const isInYardOrGateIn =
+                                  !isCompletedOrGatedOut && (
+                                    ['checked_in', 'checkedin', 'gate_in', 'gatein', 'in_yard', 'inyard', 'in_progress', 'inprogress', 'arrived'].includes(rawStatus) ||
+                                    Boolean(b.gateInAt || b.gate_in_at)
+                                  )
+
                                 let completionBadge = { cls: 'orange', icon: 'local_shipping', text: 'Chờ vận tải gửi booking' }
-                                if (b.status === 'Cancelled' || b.status === 'Canceled') {
+                                if (rawStatus === 'cancelled' || rawStatus === 'canceled') {
                                   completionBadge = { cls: 'slate', icon: 'block', text: 'Đã hủy' }
+                                } else if (isCompletedOrGatedOut) {
+                                  completionBadge = { cls: 'green', icon: 'verified', text: '✓ Đã ra cổng (Hoàn tất)' }
+                                } else if (isInYardOrGateIn) {
+                                  completionBadge = { cls: 'blue', icon: 'warehouse', text: 'Đã vào cổng · Đang trong bãi' }
                                 } else if (isPaid) {
                                   completionBadge = { cls: 'green', icon: 'check_circle', text: '✓ Sẵn sàng vào cổng (Đã thanh toán)' }
                                 } else if (isApprovedOrBilled) {
