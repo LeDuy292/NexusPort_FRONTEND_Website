@@ -1721,8 +1721,9 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
         setCurrentReq(updated)
         setFlowStep(5)
 
-        // Xóa hoàn toàn vị trí container khỏi Bản Đồ Bãi 2D (đồng bộ local store)
-        if (currentReq.containerId) {
+        // Chiều xuất: container ở lại bãi, chỉ xe rỗng ra cổng nên giữ nguyên vị trí trên Bản Đồ Bãi 2D.
+        // Chiều nhập: xóa hoàn toàn vị trí container khỏi Bản Đồ Bãi 2D (đồng bộ local store)
+        if (currentReq.containerId && !res.data.containerStaysInYard) {
           try {
             yardReservationStore.clearContainerReservation(currentReq.containerId)
             window.dispatchEvent(
