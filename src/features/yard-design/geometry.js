@@ -391,7 +391,7 @@ export function cleanDesign(layout) {
         lanes: 2,
         points: [
           [1050, 1210],
-          [335, 1210],
+          [314, 1210],
         ],
         // Two lanes at both ends; only the office frontage fans out to five.
         queue: {
@@ -408,8 +408,8 @@ export function cleanDesign(layout) {
           [945, 1195],
           [865, 1195],
           [835, 1204],
-          [335, 1204],
-          [335, 1216],
+          [314, 1204],
+          [314, 1216],
           [835, 1216],
           [865, 1225],
           [945, 1225],
@@ -423,7 +423,7 @@ export function cleanDesign(layout) {
           ],
           [
             [835, 1210],
-            [335, 1210],
+            [314, 1210],
           ],
           ...[-9, -3, 3, 9].map((offset) => [
             [975, 1210 + offset * 0.4],

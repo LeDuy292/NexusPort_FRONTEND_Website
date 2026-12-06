@@ -88,43 +88,10 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
       }
     }
     syncInYardFromBackend()
-    const timer = setInterval(syncInYardFromBackend, 5000)
     return () => {
       active = false
-      clearInterval(timer)
     }
   }, [])
-
-  useEffect(() => {
-    let pending = false
-    const refreshInventory = async () => {
-      if (pending || previewOnly) return
-      pending = true
-      try {
-        const snapshotRes = await expressApiClient.get('/yard/layout')
-        const snapshot = snapshotRes?.data || snapshotRes
-        if (snapshot?.terminalPlan?.version === operationalPlan.version) {
-          setInventory(snapshot)
-          setInventoryError('')
-        }
-      } catch (err) {
-        // silent fallback
-      } finally {
-        pending = false
-      }
-    }
-
-    const handleUpdate = () => {
-      setLocalReservations(yardReservationStore.getReservations())
-      void refreshInventory()
-    }
-    window.addEventListener('yard-reservation-updated', handleUpdate)
-    window.addEventListener('storage', handleUpdate)
-    return () => {
-      window.removeEventListener('yard-reservation-updated', handleUpdate)
-      window.removeEventListener('storage', handleUpdate)
-    }
-  }, [previewOnly])
 
   useEffect(() => {
     if (previewOnly) return
@@ -151,12 +118,8 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
     yardReservationStore.getReservationsAsync().then((list) => {
       if (active && Array.isArray(list)) setLocalReservations(list)
     }).catch(() => {})
-    const timer = setInterval(refresh, 30000)
-    window.addEventListener('focus', refresh)
     return () => {
       active = false
-      clearInterval(timer)
-      window.removeEventListener('focus', refresh)
     }
   }, [previewOnly])
 
@@ -296,21 +259,8 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
               </p>
             )}
 
-            {!previewOnly && (
-              <p className="yard-page-message" role="status">
-                {inventoryError
-                  ? `${inventoryError}${inventory ? ' · Đang hiển thị lần cập nhật gần nhất.' : ''}`
-                  : inventory
-                  ? `${inventory.slots.filter((s) => s.status === 'occupied' || s.status === 'in_yard').length} container đang lưu bãi · ${
-                      Math.max(
-                        inventory.slots.filter((s) => s.status === 'reserved').length,
-                        localReservations.filter((r) => String(r.status || 'reserved').toLowerCase() === 'reserved').length
-                      )
-                    } vị trí đã giữ · Cập nhật ${new Date(inventory.generatedAt).toLocaleTimeString(
-                      'vi-VN'
-                    )}`
-                  : 'Đang tải tồn kho…'}
-              </p>
+            {!previewOnly && inventoryError && (
+              <p className="yard-page-message" role="alert">{inventoryError}</p>
             )}
 
             <div hidden={detail}>
