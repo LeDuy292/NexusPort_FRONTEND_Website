@@ -90,58 +90,54 @@ function OrderInformation({ order }) {
       )}
       <OrderDeliveryInfo order={order} />
 
-      {/* ── KHỐI INVENTORY_2: DANH SÁCH CONTAINER TRONG LÔ ({displayContainers.length} CONT) ── */}
+      {/* ── DANH SÁCH CONTAINER TRONG LÔ ── */}
       <section className="epo-panel">
-        <div className="epo-panel-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '18px', color: '#2563eb' }}>inventory_2</span>
-            <h3 style={{ margin: 0, fontWeight: 700, textTransform: 'uppercase', fontSize: '12px', color: '#1e293b', letterSpacing: '0.5px' }}>
-              Danh Sách Container Trong Lô ({displayContainers.length} Cont)
-            </h3>
-          </div>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '2px 10px', borderRadius: '9999px', marginLeft: 'auto' }}>
+        <div className="epo-panel-title">
+          <Container size={18} />
+          <h3>Danh sách container trong lô ({displayContainers.length} cont)</h3>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '3px 11px', borderRadius: '9999px' }}>
             Tổng 1 Bill: {totalAmount}
           </span>
         </div>
 
-        <div style={{ overflowX: 'auto', padding: '12px' }}>
-          <table style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse', fontSize: '12px' }}>
+        <div className="epo-container-table-wrap">
+          <table className="epo-container-table">
             <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textTransform: 'uppercase', fontSize: '10px', fontWeight: 700, color: '#64748b', letterSpacing: '0.5px' }}>
-                <th style={{ padding: '8px 12px' }}>Mã Container</th>
-                <th style={{ padding: '8px 12px' }}>Loại Cont</th>
-                <th style={{ padding: '8px 12px' }}>Mã Vận Đơn (B/L)</th>
-                <th style={{ padding: '8px 12px' }}>Vị Trí Bãi Tiên Sa</th>
-                <th style={{ padding: '8px 12px', textAlign: 'right' }}>Biểu Phí</th>
-                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Trạng Thái</th>
+              <tr>
+                <th>Mã Container</th>
+                <th>Loại Cont</th>
+                <th>Mã Vận Đơn (B/L)</th>
+                <th>Vị Trí Bãi</th>
+                <th style={{ textAlign: 'right' }}>Biểu Phí</th>
+                <th style={{ textAlign: 'center' }}>Trạng Thái</th>
               </tr>
             </thead>
             <tbody>
               {displayContainers.map((c, idx) => (
-                <tr key={c.containerNumber || idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '9px 12px', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
+                <tr key={c.containerNumber || idx}>
+                  <td style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 700, color: '#0f172a' }}>
                     {c.containerNumber}
                   </td>
-                  <td style={{ padding: '9px 12px' }}>
+                  <td>
                     <span style={{ fontWeight: 600, color: '#334155' }}>{c.typeCode || '20GP'}</span>
                     {c.isReefer && (
-                      <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: 700, padding: '2px 6px', background: '#ecfeff', color: '#0e7490', border: '1px solid #a5f3fc', borderRadius: '4px' }}>
+                      <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 700, padding: '2px 7px', background: '#ecfeff', color: '#0e7490', border: '1px solid #a5f3fc', borderRadius: '999px' }}>
                         Lạnh
                       </span>
                     )}
                   </td>
-                  <td style={{ padding: '9px 12px', fontFamily: 'monospace', color: '#475569' }}>
-                    {c.blNumber || blNo || 'BL-INB-DAD-2601'}
+                  <td style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: '#475569' }}>
+                    {c.blNumber || blNo || '—'}
                   </td>
-                  <td style={{ padding: '9px 12px', fontFamily: 'monospace', color: '#334155', fontWeight: 500 }}>
+                  <td style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: '#334155', fontWeight: 500 }}>
                     {c.yardSlot}
                   </td>
-                  <td style={{ padding: '9px 12px', textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#047857' }}>
+                  <td style={{ textAlign: 'right', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 700, color: '#047857' }}>
                     {(c.fee || 583200).toLocaleString('vi-VN')} đ
                   </td>
-                  <td style={{ padding: '9px 12px', textAlign: 'center' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 700, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
-                      ✓ Đã đồng bộ Cảng
+                  <td style={{ textAlign: 'center' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '11px', fontWeight: 650, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                      <Check size={12} /> Đã đồng bộ Cảng
                     </span>
                   </td>
                 </tr>
@@ -149,17 +145,14 @@ function OrderInformation({ order }) {
             </tbody>
           </table>
 
-          {/* Dòng tổng hợp 1 Bill */}
-          <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', fontSize: '12px' }}>
-            <div style={{ color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span className="material-symbols-outlined" style={{ fontSize: '18px', color: '#059669' }}>receipt_long</span>
-              <span>Gộp toàn bộ <strong>{displayContainers.length} container</strong> thành <strong>1 Bill Tổng duy nhất</strong> cho Hãng xe.</span>
+          <div className="epo-bill-summary">
+            <div className="epo-bill-summary-left">
+              <FileCheck size={17} style={{ color: '#059669', flexShrink: 0 }} />
+              <span>Gộp toàn bộ <strong>{displayContainers.length} container</strong> thành <strong>1 Bill Tổng duy nhất</strong> cho doanh nghiệp.</span>
             </div>
-            <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <span style={{ color: '#64748b', marginRight: '6px' }}>Tổng 1 Bill ({displayContainers.length} Cont):</span>
-              <strong style={{ color: '#047857', fontSize: '14px', fontFamily: 'monospace', fontWeight: 900 }}>
-                {totalAmount}
-              </strong>
+            <div className="epo-bill-summary-right">
+              <span style={{ color: '#64748b' }}>Tổng 1 Bill ({displayContainers.length} Cont):</span>
+              <strong>{totalAmount}</strong>
             </div>
           </div>
         </div>
