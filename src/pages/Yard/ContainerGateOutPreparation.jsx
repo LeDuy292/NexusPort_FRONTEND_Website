@@ -1079,6 +1079,8 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   const [currentReq, setCurrentReq] = useState(request)
   const [submitting, setSubmitting] = useState(false)
   const [stepError, setStepError] = useState('')
+  // Tài xế chưa đến điểm giao nhận thì chưa được điều khiển thiết bị (máy chủ cũng chặn bằng lỗi 409)
+  const driverNotArrived = currentReq?.driverHandover?.required === true && currentReq?.driverHandover?.ready === false
   const [flowStep, setFlowStep] = useState(() => computeInitialFlowStep(request))
   const [showUnstackWorkflowModal, setShowUnstackWorkflowModal] = useState(false)
 
@@ -1382,7 +1384,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   useEffect(() => {
     // Không làm mới khi đang gửi lệnh, tránh ghi đè bước vừa bấm bằng dữ liệu cũ của máy chủ
     if (!currentReq?.id || submitting) return
-    const timer = setInterval(async () => {
+    const poll = async () => {
       try {
         const latest = await getGateOutRequestById(currentReq.id)
         if (latest && latest.flowStep !== undefined) {
@@ -1399,7 +1401,9 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       } catch {
         // Bỏ qua lỗi polling ngầm
       }
-    }, 4000)
+    }
+    void poll() // lấy ngay trạng thái tài xế khi mở chi tiết, không phải đợi chu kỳ đầu
+    const timer = setInterval(poll, 4000)
     return () => clearInterval(timer)
   }, [currentReq?.id, flowStep, submitting])
 
@@ -1475,6 +1479,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   }
 
   const handleStartPickup = async () => {
+    if (driverNotArrived) {
+      setStepError('Tài xế chưa đến điểm giao nhận. Chưa thể điều khiển thiết bị.')
+      return
+    }
     try {
       setSubmitting(true)
       const eqCode = currentReq.equipmentCode || currentReq.rtgCrane || 'RS-01'
@@ -1502,6 +1510,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   }
 
   const handleMarkArrived = async () => {
+    if (driverNotArrived) {
+      setStepError('Tài xế chưa đến điểm giao nhận. Chưa thể điều khiển thiết bị.')
+      return
+    }
     try {
       setSubmitting(true)
       const eqCode = currentReq.equipmentCode || currentReq.rtgCrane || 'RS-01'
@@ -1525,6 +1537,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   }
 
   const handleStartVerify = async () => {
+    if (driverNotArrived) {
+      setStepError('Tài xế chưa đến điểm giao nhận. Chưa thể điều khiển thiết bị.')
+      return
+    }
     try {
       setSubmitting(true)
       const updated = await updateFlowStep(currentReq.id, { step: 3, note: 'Bắt đầu đối soát container' })
@@ -2109,7 +2125,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               <button
                 type="button"
                 onClick={handleStartPickup}
-                disabled={submitting}
+                disabled={submitting || driverNotArrived}
                 className="w-full h-12 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">play_arrow</span>
@@ -2120,7 +2136,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               <button
                 type="button"
                 onClick={handleMarkArrived}
-                disabled={submitting}
+                disabled={submitting || driverNotArrived}
                 className="w-full h-12 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">location_on</span>
@@ -2131,12 +2147,18 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               <button
                 type="button"
                 onClick={handleStartVerify}
-                disabled={submitting}
+                disabled={submitting || driverNotArrived}
                 className="w-full h-12 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">fact_check</span>
                 {submitting ? 'Đang cập nhật...' : 'Bắt đầu kiểm tra và khám 6 mặt vỏ'}
               </button>
+            )}
+            {driverNotArrived && flowStep < 3 && (
+              <div role="status" className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-900 flex items-start gap-2">
+                <span className="material-symbols-outlined text-base text-amber-600">hourglass_top</span>
+                <span className="flex-1">Tài xế chưa đến điểm giao nhận nên chưa thể điều khiển thiết bị. Nút sẽ tự mở khi tài xế xác nhận đã đến trên ứng dụng.</span>
+              </div>
             )}
             {stepError && flowStep < 3 && (
               <div role="alert" className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-900 flex items-start gap-2">
