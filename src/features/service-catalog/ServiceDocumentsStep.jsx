@@ -20,7 +20,6 @@ import {
 import { bookingService } from '../../services/bookingService'
 import aiVisionService from '../../services/aiVisionService'
 import { draftError } from './serviceDraftsApi'
-import EportDocCheckPanel from '../../components/EportDocCheck/EportDocCheckPanel'
 
 const SPEC_TO_AI_DOCTYPE = {
   CarrierBookingReference: 'BOOKING',
@@ -581,14 +580,6 @@ export function ServiceDocumentsStep({
             </div>
           </div>
         </div>
-
-        {/* AI Kiểm tra bộ chứng từ ePort 6 lớp (Chiều Nhập & Chiều Xuất) */}
-        <EportDocCheckPanel
-          draftId={draftId}
-          flow={flow}
-          containers={containers}
-          source={source}
-        />
 
       </div>
     </section>
