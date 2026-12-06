@@ -22,6 +22,11 @@ import {
 import ElectronicEirReceiptModal from '../../components/Yard/ElectronicEirReceiptModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import Select from '../../components/ui/Select'
+import { aiVisionService } from '../../services/aiVisionService'
+
+// Quy đổi mức độ AI trả về (light / medium / severe) sang các mức của biên bản e-EIR
+const AI_SEVERITY_TO_EIR = { light: 'Nhẹ', medium: 'Vừa', severe: 'Nặng' }
+const EIR_SEVERITY_RANK = { 'Nhẹ': 1, 'Vừa': 2, 'Nặng': 3 }
 
 // ─── DANH MỤC THIẾT BỊ NÂNG HẠ BÃI TIÊN SA ────────────────────────────────────
 const AVAILABLE_EQUIPMENTS = [
@@ -1169,6 +1174,11 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   const [damageDescription, setDamageDescription] = useState('')
   const [damagePhotos, setDamagePhotos] = useState([])
   const fileInputRef = useRef(null)
+  // AI giám định vỏ container (mô hình YOLO nhận diện hư hỏng) chạy trên ảnh vừa tải lên
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiReport, setAiReport] = useState(null)
+  const [aiError, setAiError] = useState('')
+  const lastAiFileRef = useRef(null)
 
   const damageDetails = useMemo(() => {
     return hasDamage ? [{
@@ -1414,16 +1424,54 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
     )
   }
 
+  // Gửi ảnh cho AI giám định hư hỏng vỏ và điền sẵn kết quả để nhân viên kiểm tra lại, không tự khóa quyết định.
+  const runAiInspection = async (file) => {
+    if (!file || isEirLocked) return
+    lastAiFileRef.current = file
+    setAiBusy(true)
+    setAiError('')
+    try {
+      const result = await aiVisionService.inspectContainerCondition(file, {
+        expectedContainerNo: currentReq.containerId || '',
+        expectedSealNo: currentReq.sealNumber || '',
+      })
+      setAiReport(result || null)
+      if (result?.condition === 'DAMAGED') {
+        setHasDamage(true)
+        const aiSeverity = AI_SEVERITY_TO_EIR[result.severity]
+        if (aiSeverity) {
+          // Không hạ mức độ mà nhân viên đã chọn cao hơn
+          setDamageSeverity(prev => (hasDamage && (EIR_SEVERITY_RANK[prev] || 0) >= EIR_SEVERITY_RANK[aiSeverity] ? prev : aiSeverity))
+        }
+        const labels = [...new Set((result.detections || []).map(d => d.labelVi).filter(Boolean))]
+        const summary = labels.length > 0 ? labels.join(', ') : (result.damageType || 'Hư hỏng vỏ')
+        setDamageDescription(prev => prev.trim() ? prev : `AI phát hiện: ${summary}`)
+        showToast('AI phát hiện hư hỏng trên vỏ container. Vui lòng chọn mặt vỏ bị hư hại và kiểm tra lại.')
+      } else if (result?.condition === 'NOT_A_CONTAINER') {
+        showToast('Ảnh không giống ảnh vỏ container. Vui lòng tải lại ảnh chụp trực tiếp vỏ container.')
+      } else {
+        showToast('AI không phát hiện hư hỏng rõ rệt trên ảnh này.')
+      }
+    } catch (err) {
+      setAiReport(null)
+      setAiError(getFriendlyErrorMessage(err, 'AI giám định tạm thời không khả dụng. Vui lòng kiểm tra vỏ container thủ công.'))
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   const handlePhotoUpload = (e) => {
     const files = e.target.files
     if (!files || files.length === 0) return
     const file = files[0]
+    e.target.value = ''
     const reader = new FileReader()
     reader.onload = () => {
       setDamagePhotos(prev => [...prev, reader.result])
       showToast('Đã đính kèm ảnh hiện trường vỏ container.')
     }
     reader.readAsDataURL(file)
+    void runAiInspection(file)
   }
 
   const handleStartPickup = async () => {
@@ -2275,6 +2323,59 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                       <p className="text-[11px] text-slate-500 italic">
                         {isEirLocked ? 'Không có ảnh chụp hư hại đính kèm theo phiếu e-EIR.' : (hasDamage ? 'Bắt buộc chụp/tải ảnh vị trí hư hại để làm cơ sở đối chiếu.' : 'Bắt buộc chụp/tải ảnh hiện trạng vỏ container nguyên vẹn trước khi phát hành e-EIR.')}
                       </p>
+                    )}
+
+                    {/* Kết quả AI giám định hư hỏng vỏ container */}
+                    {!isEirLocked && (aiBusy || aiError || aiReport) && (
+                      <div className={`mt-3 rounded-lg border p-3 text-xs space-y-2 ${aiBusy ? 'bg-slate-50 border-slate-200 text-slate-700'
+                        : aiError ? 'bg-amber-50 border-amber-200 text-amber-900'
+                          : aiReport?.condition === 'DAMAGED' ? 'bg-rose-50 border-rose-200 text-rose-950'
+                            : aiReport?.condition === 'NOT_A_CONTAINER' ? 'bg-amber-50 border-amber-200 text-amber-900'
+                              : 'bg-emerald-50 border-emerald-200 text-emerald-950'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold">
+                            <span className="material-symbols-outlined text-base">smart_toy</span>
+                            {aiBusy ? 'AI đang giám định ảnh vỏ container…'
+                              : aiError ? 'AI giám định chưa chạy được'
+                                : aiReport?.condition === 'DAMAGED' ? `AI phát hiện hư hỏng (mức ${AI_SEVERITY_TO_EIR[aiReport.severity] || 'chưa xác định'})`
+                                  : aiReport?.condition === 'NOT_A_CONTAINER' ? 'Ảnh không giống ảnh vỏ container'
+                                    : 'AI không phát hiện hư hỏng rõ rệt'}
+                          </span>
+                          {!aiBusy && lastAiFileRef.current && (
+                            <button
+                              type="button"
+                              onClick={() => runAiInspection(lastAiFileRef.current)}
+                              className="inline-flex items-center gap-1 underline font-semibold cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-sm">refresh</span>
+                              Phân tích lại
+                            </button>
+                          )}
+                        </div>
+                        {aiError && <p>{aiError}</p>}
+                        {!aiBusy && aiReport && (
+                          <>
+                            {Array.isArray(aiReport.detections) && aiReport.detections.length > 0 && (
+                              <ul className="list-disc pl-5 space-y-0.5">
+                                {aiReport.detections.slice(0, 5).map((d, i) => (
+                                  <li key={`${d.labelVi || d.damageType}-${i}`}>
+                                    {d.labelVi || d.damageType} ({Math.round((d.confidence || 0) * 100)}%)
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {Array.isArray(aiReport.warnings) && aiReport.warnings.map((w, i) => (
+                              <p key={i} className="font-semibold">⚠ {w}</p>
+                            ))}
+                            {aiReport.condition === 'DAMAGED' && selectedFaces.length === 0 && (
+                              <p className="font-semibold">Hãy chọn mặt vỏ bị hư hại ở sơ đồ 6 mặt phía trên.</p>
+                            )}
+                            <p className="text-[11px] opacity-80">
+                              AI chỉ hỗ trợ giám định (độ tin cậy {Math.round((aiReport.confidence || 0) * 100)}%). Nhân viên bãi kiểm tra và chịu trách nhiệm kết luận trên e-EIR.
+                            </p>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
             </div>
