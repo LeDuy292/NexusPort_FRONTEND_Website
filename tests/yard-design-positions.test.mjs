@@ -2,8 +2,29 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {cleanDesign,MODULE_PITCH} from '../src/features/yard-design/geometry.js'
-import {slotAddress,slotCoveringModule} from '../src/features/yard-design/positions.js'
+import {slotAddress,slotCoveringModule,renderedSlotCoveringModule,isSelectedYardSlot} from '../src/features/yard-design/positions.js'
 const layout=cleanDesign(JSON.parse(fs.readFileSync(new URL('../src/features/yard-design/tienSaLayout.json',import.meta.url))))
+
+test('selecting one container never highlights another row or tier with the same module start',()=>{
+ const selected={bay:1,row:2,tier:1,moduleStart:1,status:'reserved',containerNumber:'NXPU6100048'}
+ assert.equal(isSelectedYardSlot(selected,selected,2,1),true)
+ for(const other of [{...selected,row:1},{...selected,row:3},{...selected,tier:2},{...selected,bay:2}]){
+  assert.equal(isSelectedYardSlot(other,selected,2,1),false)
+ }
+})
+
+test('a rendered empty cell cannot borrow details from a hidden overlapping reservation',()=>{
+ const twenty={bay:1,row:2,tier:1,status:'reserved',containerNumber:'NXPU6100048'}
+ const forty={bay:2,row:2,tier:1,status:'reserved',containerNumber:'EGSU5303027'}
+ const slots=[twenty,forty]
+ assert.equal(renderedSlotCoveringModule(slots,0,2,1),twenty)
+ assert.equal(renderedSlotCoveringModule(slots,1,2,1),null)
+ assert.equal(renderedSlotCoveringModule(slots,0,1,1),null)
+ assert.equal(renderedSlotCoveringModule(slots,0,2,2),null)
+ // After removing the overlapping 20ft reservation, both halves resolve to the 40ft container.
+ for(const module of [0,1])assert.equal(renderedSlotCoveringModule([forty],module,2,1),forty)
+ assert.equal(renderedSlotCoveringModule([{...forty,status:'empty'}],0,2,1),null)
+})
 
 test('live footprints select every covered module, including the 45ft clearance envelope',()=>{
  const slot={id:'45ft',moduleStart:5,moduleSpan:4,row:1,tier:1,bay:12,containerLengthFt:45}
