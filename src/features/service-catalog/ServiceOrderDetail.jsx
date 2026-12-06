@@ -256,7 +256,7 @@ function VietQrPaymentCard({ payment, order }) {
               <>
                 <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: '2px 0 6px', padding: '4px 10px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '20px', fontSize: '11px', color: '#64748b' }}>
                   <Loader2 size={12} className="epc-spin" style={{ color: '#0284c7' }} />
-                  <span>Hệ thống đang tự động kiểm tra giao dịch (mỗi 10s)...</span>
+                  <span>Hệ thống đang tự động kiểm tra giao dịch (mỗi 4s)...</span>
                 </div>
               </>
             )}
@@ -407,16 +407,19 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
   const shownSuccess = useRef(false)
   const previousPaymentStatus = useRef(null)
   const formRef = useRef(null)
-  const orderQuery = useQuery({ queryKey: [...serviceOrderKey, session, 'detail', orderId], queryFn: () => serviceOrdersApi.get(orderId), retry: false, refetchOnWindowFocus: true, refetchInterval: query => query.state.data?.pricingStatus === 'AWAITING' || query.state.data?.paymentStatus === 'PENDING' || query.state.data?.emailNotifications?.some(item => ['PENDING','SENDING'].includes(item.status)) ? 5000 : false })
+  const busyRef = useRef(false)
+  const syncingRef = useRef(false)
+  const orderQuery = useQuery({ queryKey: [...serviceOrderKey, session, 'detail', orderId], queryFn: () => serviceOrdersApi.get(orderId), retry: false, refetchOnWindowFocus: true, refetchInterval: query => query.state.data?.pricingStatus === 'AWAITING' || (tab !== 'payments' && query.state.data?.paymentStatus === 'PENDING') || query.state.data?.emailNotifications?.some(item => ['PENDING','SENDING'].includes(item.status)) ? 5000 : false })
   const historyQuery = useQuery({ queryKey: [...serviceOrderKey, session, 'history', orderId], queryFn: () => serviceOrdersApi.history(orderId), enabled: tab === 'history', retry: false, refetchOnWindowFocus: false })
-  const paymentQuery = useQuery({ queryKey: [...serviceOrderKey, session, 'payments', orderId], queryFn: () => serviceOrdersApi.payments(orderId), enabled: tab === 'payments', retry: false, refetchOnWindowFocus: true, refetchInterval: () => tab === 'payments' && orderQuery.data?.paymentStatus === 'PENDING' ? 5000 : false })
+  const paymentQuery = useQuery({ queryKey: [...serviceOrderKey, session, 'payments', orderId], queryFn: () => serviceOrdersApi.payments(orderId), enabled: tab === 'payments', retry: false, refetchOnWindowFocus: true, refetchInterval: false })
   const order = orderQuery.data
 
   useEffect(() => {
     if (!order) return
-    const wasPending = previousPaymentStatus.current === 'PENDING'
+    const prev = previousPaymentStatus.current
     previousPaymentStatus.current = order.paymentStatus
-    if (order.paymentStatus === 'PAID' && (wasPending || showPaymentSuccess) && !shownSuccess.current) {
+    const wasUnpaid = Boolean(prev && prev !== 'PAID' && prev !== 'NOT_REQUIRED')
+    if (order.paymentStatus === 'PAID' && (wasUnpaid || showPaymentSuccess) && !shownSuccess.current) {
       shownSuccess.current = true
       setSuccessOpen(true)
       onPaymentSuccessShown?.()
@@ -491,6 +494,7 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
     onError: error => { if (error?.response?.status === 409) setConflict(true) },
   })
   const pending = mutation.isPending
+  busyRef.current = pending || Boolean(form)
   const requestClose = () => { if (!pending) onClose() }
 
   const syncPaymentToCarrierBooking = async (targetOrder) => {
@@ -620,36 +624,85 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
     }
   }, [orderQuery.data?.paymentStatus, orderQuery.data?.id])
 
-  // Tự động kiểm tra đối soát giao dịch ngân hàng mỗi 10s khi có yêu cầu đang chờ thanh toán
-  // Tự động kiểm tra đối soát giao dịch ngân hàng định kỳ khi tab Thanh toán đang mở
+  // Tự động kiểm tra đối soát giao dịch ngân hàng định kỳ (mỗi 4s) khi tab Thanh toán đang mở
   const pendingPayment = paymentQuery.data?.items?.find(p => p.status === 'PENDING')
   useEffect(() => {
     if (tab !== 'payments' || !pendingPayment || order?.paymentStatus === 'PAID') return
-    const timer = setInterval(async () => {
-      if (mutation.isPending || form) return
+    let cancelled = false
+    let timeoutId = null
+    const startedAt = Date.now()
+    const MAX_POLL_MS = 15 * 60 * 1000
+    const POLL_INTERVAL_MS = 4000
+
+    const handlePaidDetected = async (paidOrder) => {
+      if (cancelled) return
+      if (!shownSuccess.current) {
+        shownSuccess.current = true
+        setSuccessOpen(true)
+        onPaymentSuccessShown?.()
+      }
+      await syncPaymentToCarrierBooking(paidOrder)
+      if (cancelled) return
+      setNoticeWarning(false)
+      setNotice('✓ Xác nhận thanh toán thành công! Hệ thống đã ghi nhận và gửi hóa đơn & biên lai (PDF) về email.')
+      await Promise.all([
+        client.invalidateQueries({ queryKey: serviceOrderKey }),
+        client.invalidateQueries({ queryKey: serviceDraftKey }),
+      ])
+    }
+
+    const scheduleNext = () => {
+      if (cancelled) return
+      if (Date.now() - startedAt >= MAX_POLL_MS) return
+      timeoutId = setTimeout(pollOnce, POLL_INTERVAL_MS)
+    }
+
+    const pollOnce = async () => {
+      if (cancelled) return
+      if (document.visibilityState !== 'visible' || busyRef.current || syncingRef.current) {
+        scheduleNext()
+        return
+      }
+      syncingRef.current = true
       try {
         const latest = await serviceOrdersApi.get(orderId).catch(() => null)
+        if (cancelled) return
         if (latest?.paymentStatus === 'PAID') {
-          client.invalidateQueries({ queryKey: [...serviceOrderKey, session, 'detail', orderId] })
-          client.invalidateQueries({ queryKey: [...serviceOrderKey, session, 'payments', orderId] })
+          await handlePaidDetected(latest)
           return
         }
         const syncResult = await serviceOrdersApi.syncPayment(orderId, pendingPayment.id, {
           requestId: crypto.randomUUID(),
           expectedVersion: latest?.version || order?.version,
         })
+        if (cancelled) return
         if (syncResult?.paymentStatus === 'PAID') {
-          if (!shownSuccess.current) { shownSuccess.current = true; setSuccessOpen(true); onPaymentSuccessShown?.() }
-          await syncPaymentToCarrierBooking(syncResult)
-          setNotice('✓ Xác nhận thanh toán thành công! Hệ thống đã ghi nhận và gửi hóa đơn & biên lai (PDF) về email.')
-          client.invalidateQueries({ queryKey: [...serviceOrderKey, session, 'detail', orderId] })
-          client.invalidateQueries({ queryKey: [...serviceOrderKey, session, 'payments', orderId] })
+          await handlePaidDetected(syncResult)
+          return
         }
       } catch {
         // Background sync im lặng, không quăng lỗi ra màn hình
+      } finally {
+        syncingRef.current = false
       }
-    }, 12000)
-    return () => clearInterval(timer)
+      scheduleNext()
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !cancelled && !syncingRef.current) {
+        if (timeoutId) clearTimeout(timeoutId)
+        pollOnce()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    scheduleNext()
+
+    return () => {
+      cancelled = true
+      if (timeoutId) clearTimeout(timeoutId)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [tab, pendingPayment?.id, pendingPayment?.status, order?.paymentStatus, orderId])
   useEffect(() => { if (form?.kind) { formRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' }); formRef.current?.querySelector('input:not([type="checkbox"]),textarea,button')?.focus({ preventScroll: true }) } }, [form?.kind])
   const changeTab = value => { if (!pending) { setTab(value); setNotice('') } }
