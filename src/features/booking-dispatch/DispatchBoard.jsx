@@ -57,6 +57,25 @@ export default function DispatchBoard() {
     setSearchParams(params, { replace: true })
     setNote(''); setFeedback(null); setContainerId('')
   }, [searchParams, setSearchParams])
+  useEffect(() => {
+    const refreshDay = () => {
+      const today = dateToday()
+      if (today !== date && !busy) {
+        setDate(today)
+        setPage(1)
+        changeSelection(null)
+      }
+    }
+    const timer = setInterval(refreshDay, 30_000)
+    window.addEventListener('focus', refreshDay)
+    document.addEventListener('visibilitychange', refreshDay)
+    refreshDay()
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refreshDay)
+      document.removeEventListener('visibilitychange', refreshDay)
+    }
+  }, [date, busy, changeSelection])
   const firstBooking = bookings[0]
   useEffect(() => {
     if (hasSelection) initialSelectionDone.current = true
@@ -98,16 +117,6 @@ export default function DispatchBoard() {
     <header className="arrival-header">
       <h1>Theo dõi & điều phối xe</h1>
       <span className={'arrival-live ' + (connected ? 'connected' : '')}>{connected ? '● Đã kết nối' : '◌ Đang kết nối lại'}</span>
-    </header>
-    <div className="arrival-toolbar">
-      <label>Ngày hẹn <input type="date" value={date} disabled={busy} onChange={e => { setDate(e.target.value || dateToday()); setPage(1); changeSelection(null) }} /></label>
-    </div>
-    {error && <div className="arrival-error" role="alert">Không tải được danh sách xe: {error} <button type="button" onClick={() => void reload()}>Thử lại</button></div>}
-    <div className="arrival-counts">
-      <div className="count-ready"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">local_shipping</span><div><span>Đã đến cổng</span><strong>{counts.ready}</strong></div></div>
-      <div className="count-absent"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">schedule</span><div><span>Chưa đến cổng</span><strong>{counts.absent}</strong></div></div>
-      <div className="count-called"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">campaign</span><div><span>Đã phát lệnh vào cổng</span><strong>{counts.called}</strong></div></div>
-    </div>
     <div className="dispatch-capacity"><strong>{yard ? yard.inside + ' / ' + yard.capacity + ' xe trong bãi' : 'Sức chứa bãi'}</strong>
       {yard && <span>Giữ chỗ {yard.reserved} · Còn trống {yard.available}</span>}
       {canControlYard && yard && <button type="button" role="switch" aria-label="Điều phối tự động"
@@ -119,8 +128,15 @@ export default function DispatchBoard() {
       {yard && <div className={'dispatch-capacity-bar ' + (yard.available === 0 ? 'full' : yard.available / yard.capacity < 0.25 ? 'busy' : '')} aria-hidden="true">
         <span style={{ width: Math.min(100, Math.round(((yard.inside + yard.reserved) / yard.capacity) * 100)) + '%' }} /></div>}
     </div>
+    </header>
+    {error && <div className="arrival-error" role="alert">Không tải được danh sách xe: {error} <button type="button" onClick={() => void reload()}>Thử lại</button></div>}
+    <div className="arrival-counts">
+      <div className="count-ready"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">local_shipping</span><div><span>Đã đến cổng</span><strong>{counts.ready}</strong></div></div>
+      <div className="count-absent"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">schedule</span><div><span>Chưa đến cổng</span><strong>{counts.absent}</strong></div></div>
+      <div className="count-called"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">campaign</span><div><span>Đã phát lệnh vào cổng</span><strong>{counts.called}</strong></div></div>
+    </div>
     {canControlYard && <nav className="arrival-tabs" aria-label="Chức năng điều phối">
-      {[['dispatch', 'Điều phối xe'], ['active', 'Xe trong cảng'], ['fees', 'Phí quá giờ']].map(([key, label]) =>
+      {[['dispatch', 'Điều phối xe'], ['active', 'Xe trong cảng'], ['fees', 'Quá giờ lưu trú']].map(([key, label]) =>
         <button type="button" key={key} aria-pressed={section === key} disabled={busy} onClick={() => setSection(key)}>{label}{key === 'active' && yard ? ` · ${yard.inside}` : ''}</button>)}
     </nav>}
     {section !== 'dispatch' && canControlYard ? <VehicleDwellPanel key={section} view={section} session={user.id || user.username}

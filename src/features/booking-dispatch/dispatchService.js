@@ -20,8 +20,8 @@ export async function updateDispatch(booking, action, values = {}) {
     { ...values, expectedVersion: booking.dispatch?.version || 0 })
   return response.data.data.booking
 }
-export async function getVehicleDwell(view, page, signal) {
-  const { data } = await apiClient.get('/booking-dispatch/vehicle-dwell', { params: { view, page }, signal })
+export async function getVehicleDwell(view, page, signal, filters = {}) {
+  const { data } = await apiClient.get('/booking-dispatch/vehicle-dwell', { params: { view, page, ...filters }, signal })
   return data.data
 }
 export async function reviewVehicleDwell(visit, amountVnd, reason) {

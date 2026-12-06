@@ -306,6 +306,12 @@ const sidebarItems = [
     roles: [ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF],
   },
   {
+    path: '/carrier-billing',
+    label: 'Chi Phí & Thanh Toán',
+    icon: 'payments',
+    roles: [ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF],
+  },
+  {
     path: '/carrier-staff',
     label: 'Quản Lý Nhân Viên',
     icon: 'manage_accounts',
