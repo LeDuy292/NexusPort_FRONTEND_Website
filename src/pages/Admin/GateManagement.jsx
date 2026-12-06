@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Card, Stat, Pill, Empty, ErrorBox, adminApi, errText, fmtDateTime, num, useAdminData } from '../../components/admin/AdminUi'
+import DamageReportsDashboardPanel from '../../components/Gate/DamageReportsDashboardPanel'
 
 const inputCls = 'w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100'
 
@@ -89,6 +90,8 @@ export default function GateManagement() {
           <button type="submit" disabled={busy} className="h-10 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer transition-colors">Thêm cổng</button>
         </form>
       </Card>
+
+      <DamageReportsDashboardPanel mode="ADMIN" />
     </div>
   )
 }

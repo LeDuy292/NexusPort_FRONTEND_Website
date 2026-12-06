@@ -22,6 +22,7 @@ import {
 import ElectronicEirReceiptModal from '../../components/Yard/ElectronicEirReceiptModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import Select from '../../components/ui/Select'
+import GateDamageVerificationPanel from '../../components/Gate/GateDamageVerificationPanel'
 
 // ─── DANH MỤC THIẾT BỊ NÂNG HẠ BÃI TIÊN SA ────────────────────────────────────
 const AVAILABLE_EQUIPMENTS = [
@@ -252,12 +253,20 @@ function YardStackVisualizer({
   onOpenUnstack,
 }) {
   const tiers = [4, 3, 2, 1]
-  const posParts = (position || '').split(/[.-]/)
-  const displayBlock = block || posParts[0] || 'B04'
-  const displayBay = bay || posParts[1] || '02'
-  const displayRow = row || posParts[2] || '02'
-  const parsedTargetTier = parseInt(targetTier || posParts[3] || '2', 10) || 2
-  const displayPos = position || formatYardPosition(displayBlock, displayBay, displayRow, parsedTargetTier)
+  const rawPos = String(position || '').trim()
+  const isUnassignedPos = !rawPos || /chưa xếp|unassigned/i.test(rawPos)
+  const posParts = isUnassignedPos ? [] : rawPos.split(/[.-]/)
+  const displayBlock = (block && block !== '—' ? block : '') || posParts[0] || '—'
+  const displayBay = (bay && bay !== '—' ? bay : '') || posParts[1] || '—'
+  const displayRow = (row && row !== '—' ? row : '') || posParts[2] || '—'
+  const existingTargetInStack = stackContainers.find(
+    c => c && (c.isTarget || (targetContainerId && c.id === targetContainerId))
+  )
+  const parsedTargetTier =
+    parseInt(targetTier || posParts[3] || existingTargetInStack?.tier || '1', 10) || 1
+  const displayPos = !isUnassignedPos
+    ? rawPos
+    : 'Chưa xếp vị trí'
 
   // Tự động đối soát với Yard Reservation Store để lấy thông tin đặt chỗ bãi
   const reservations = yardReservationStore.getReservations()
@@ -337,7 +346,8 @@ function YardStackVisualizer({
           }
 
           // Tầng chỉ định: Luôn hiển thị container mục tiêu cần lấy từ bãi nếu chưa xuất xong
-          if (!item && tierNum === parsedTargetTier && !isDone) {
+          // (chỉ tạo fallback khi container mục tiêu chưa xuất hiện ở bất kỳ tầng nào khác trong stack)
+          if (!item && tierNum === parsedTargetTier && !isDone && !existingTargetInStack) {
             item = {
               id: targetContainerId || matchedReservation?.containerNo,
               tier: parsedTargetTier,
@@ -1067,26 +1077,36 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   // Tính toán mặt cắt stack thực tế đồng bộ 100% với Sơ đồ bãi 2D
   const computedStackContainers = useMemo(() => {
     const backendStack = Array.isArray(currentReq.stackContainers) ? currentReq.stackContainers : []
-    const targetBlock = currentReq.block || currentReq.yard_block || 'B'
+    const targetBlock = currentReq.block || currentReq.yard_block || ''
     const targetBay = Number(currentReq.bay || currentReq.yard_bay)
     const targetRow = Number(currentReq.row || currentReq.yard_row)
     const targetTier = Number(currentReq.tier || currentReq.yard_tier || 1)
+    const hasValidSlotCoords =
+      Boolean(targetBlock && targetBlock !== '—') &&
+      Number.isFinite(targetBay) && targetBay > 0 &&
+      Number.isFinite(targetRow) && targetRow > 0
 
-    const sameStackReqs = (allRequests || []).filter(r => {
-      if (!r.containerId) return false
-      if (r.status === 'COMPLETED' || r.status === 'HOÀN THÀNH' || (r.flowStep || 0) >= 5) return false
-      const rBlk = r.block || r.yard_block || 'B'
-      const rBay = Number(r.bay || r.yard_bay)
-      const rRow = Number(r.row || r.yard_row)
-      const matchBlk = rBlk === targetBlock || String(rBlk).replace(/[^A-Z]/g, '') === String(targetBlock).replace(/[^A-Z]/g, '')
-      return matchBlk && rBay === targetBay && rRow === targetRow
-    })
+    const sameStackReqs = hasValidSlotCoords
+      ? (allRequests || []).filter(r => {
+          if (!r.containerId) return false
+          if (r.status === 'COMPLETED' || r.status === 'HOÀN THÀNH' || (r.flowStep || 0) >= 5) return false
+          const rBlk = r.block || r.yard_block || ''
+          const rBay = Number(r.bay || r.yard_bay)
+          const rRow = Number(r.row || r.yard_row)
+          if (!rBlk || rBlk === '—' || !Number.isFinite(rBay) || !Number.isFinite(rRow)) return false
+          const matchBlk = rBlk === targetBlock || String(rBlk).replace(/[^A-Z]/g, '') === String(targetBlock).replace(/[^A-Z]/g, '')
+          return matchBlk && rBay === targetBay && rRow === targetRow
+        })
+      : []
 
     const mapByTier = new Map()
+    const seenIds = new Set()
     for (const r of sameStackReqs) {
+      if (seenIds.has(r.containerId)) continue
       const tier = Number(r.tier || r.yard_tier || 1)
       const isTarget = r.containerId === currentReq.containerId
       const isUpper = tier > targetTier
+      seenIds.add(r.containerId)
       mapByTier.set(tier, {
         id: r.containerId,
         tier,
@@ -1099,9 +1119,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
     }
 
     for (const c of backendStack) {
-      if (c && c.tier) {
+      if (c && c.tier && (!c.id || !seenIds.has(c.id))) {
         const tier = Number(c.tier)
         const isUpper = tier > targetTier
+        if (c.id) seenIds.add(c.id)
         mapByTier.set(tier, {
           ...c,
           tier,
@@ -1112,7 +1133,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
     }
 
     const isDone = currentReq.status === 'COMPLETED' || currentReq.status === 'HOÀN THÀNH' || flowStep >= 5
-    if (!isDone && !mapByTier.has(targetTier)) {
+    if (!isDone && currentReq.containerId && !seenIds.has(currentReq.containerId) && !mapByTier.has(targetTier)) {
       mapByTier.set(targetTier, {
         id: currentReq.containerId,
         tier: targetTier,
@@ -2195,6 +2216,18 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                       />
                     </div>
                   </div>
+                  {!isEirLocked && (
+                    <div className="pt-2">
+                      <GateDamageVerificationPanel
+                        containerNo={request.containerId || ''}
+                        laneCode="GATE-02"
+                        direction="OUT"
+                        sourceModule="GATE_OUT_PREP"
+                        imageDataUrl={damagePhotos[0]?.url || damagePhotos[0]?.dataUrl || ''}
+                        compact
+                      />
+                    </div>
+                  )}
                 </div>
               )}
                   {/* Ảnh chụp hiện trường */}
