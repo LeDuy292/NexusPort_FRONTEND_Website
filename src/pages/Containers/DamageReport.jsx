@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import apiClient from '../../services/apiClient'
 import { yardIncidentService, compressImageToDataUrl } from '../../services/yardIncidentService'
 import { aiVisionService } from '../../services/aiVisionService'
+import GateDamageVerificationPanel from '../../components/Gate/GateDamageVerificationPanel'
 
 const SEVERITIES = [
   { key: 'light', api: 'LOW', label: 'Nhẹ', hint: 'Thẩm mỹ, không ảnh hưởng vận hành' },
@@ -503,6 +504,16 @@ export default function DamageReport() {
             {busy ? 'Đang gửi…' : 'Gửi báo cáo tới Dispatcher'}
           </button>
         </section>
+
+        {/* Tích hợp luồng DamageReport chuẩn Mức 0–3, Quy tắc & Xác minh */}
+        <GateDamageVerificationPanel
+          containerNo={containerNo}
+          laneCode="YARD-EIR"
+          direction="IN"
+          sourceModule="DAMAGE_REPORT_PAGE"
+          imageDataUrl={photos[0]?.dataUrl || ''}
+          compact
+        />
       </div>
     </div>
   )
