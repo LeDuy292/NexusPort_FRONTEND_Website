@@ -56,25 +56,32 @@ export function OrderDeliveryInfo({ order }) {
       </dl>
 
       {delivery.transportMode === 'TRUCK' && (
-        <ServiceTripSummary trips={delivery.trips} containers={order.containers} showProfiles />
+        <div style={{ padding: '0 20px' }}>
+          <ServiceTripSummary trips={delivery.trips} containers={order.containers} showProfiles />
+        </div>
       )}
 
       {/* HỒ SƠ PHÁP LÝ & HÌNH ẢNH XE - TÀI XẾ */}
       {delivery.transportMode === 'TRUCK' && delivery.trips?.length > 0 && (
-        <div style={{ marginTop: '16px' }}>
+        <div style={{ margin: '16px 20px 0' }}>
           <FleetDocumentsReview trips={delivery.trips} containers={order.containers} />
         </div>
       )}
 
       {/* BỘ CHỨNG TỪ TẢI LÊN & HỒ SƠ PHÁP LÝ */}
-      <div style={{ marginTop: '16px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-          <FolderOpen size={16} className="text-orange" />
-          <strong style={{ fontSize: '13px', color: '#1e293b' }}>Bộ hồ sơ chứng từ nộp Dispatcher</strong>
+      <div style={{ margin: '16px 20px 18px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <FolderOpen size={17} style={{ color: '#ea580c' }} />
+            <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>Bộ hồ sơ chứng từ nộp Dispatcher</strong>
+          </div>
+          <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#64748b' }}>
+            {docs.length} tệp đính kèm
+          </span>
         </div>
 
         {docs.length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '8px', marginBottom: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '10px', marginBottom: '14px' }}>
             {docs.map((doc, idx) => (
               <div
                 key={idx}
@@ -82,19 +89,25 @@ export function OrderDeliveryInfo({ order }) {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '8px 12px',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '8px',
-                  fontSize: '12px',
+                  padding: '10px 12px',
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  fontSize: '12.5px',
+                  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
                 }}
               >
-                <div style={{ minWidth: 0, flex: 1, marginRight: '8px' }}>
-                  <div style={{ fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {doc.title || doc.documentType}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>
-                    {doc.fileName} {doc.fileSizeBytes ? `(${formatSize(doc.fileSizeBytes)})` : ''}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1, marginRight: '8px' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, background: '#fff7ed', color: '#ea580c', flexShrink: 0 }}>
+                    <FileText size={15} />
+                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 650, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {doc.title || doc.documentType}
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {doc.fileName} {doc.fileSizeBytes ? `· ${formatSize(doc.fileSizeBytes)}` : ''}
+                    </div>
                   </div>
                 </div>
                 {doc.fileUrl && (
@@ -106,10 +119,15 @@ export function OrderDeliveryInfo({ order }) {
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
-                      color: '#0284c7',
+                      padding: '5px 9px',
+                      borderRadius: '7px',
+                      background: '#f0f9ff',
+                      border: '1px solid #bae6fd',
+                      color: '#0369a1',
                       fontWeight: 600,
                       textDecoration: 'none',
-                      fontSize: '11px',
+                      fontSize: '11.5px',
+                      flexShrink: 0,
                     }}
                   >
                     Xem <ExternalLink size={12} />
@@ -119,15 +137,15 @@ export function OrderDeliveryInfo({ order }) {
             ))}
           </div>
         ) : (
-          <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 10px' }}>Chưa có tệp chứng từ tải lên kèm theo đơn.</p>
+          <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 12px' }}>Chưa có tệp chứng từ tải lên kèm theo đơn.</p>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', fontSize: '11px', color: '#475569' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <UserCheck size={14} className="text-emerald" /> Hồ sơ GPLX & CCCD tài xế: <strong style={{ color: '#166534' }}>Đã xác thực</strong>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', paddingTop: '10px', borderTop: '1px dashed #cbd5e1', fontSize: '12px', color: '#475569' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <UserCheck size={15} style={{ color: '#059669' }} /> Hồ sơ GPLX & CCCD tài xế: <strong style={{ color: '#047857' }}>Đã xác thực</strong>
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <FileCheck size={14} className="text-emerald" /> Giấy kiểm định & Bảo hiểm xe: <strong style={{ color: '#166534' }}>Đã xác thực</strong>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <FileCheck size={15} style={{ color: '#059669' }} /> Giấy kiểm định & Bảo hiểm xe: <strong style={{ color: '#047857' }}>Đã xác thực</strong>
           </span>
         </div>
       </div>
