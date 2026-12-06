@@ -33,6 +33,7 @@ export default function DamageReport() {
   const [photos, setPhotos] = useState([])
   const [aiBusy, setAiBusy] = useState(false)
   const [aiReport, setAiReport] = useState(null)
+  const [aiInspectedPhotoUrl, setAiInspectedPhotoUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(null)
@@ -81,6 +82,7 @@ export default function DamageReport() {
     const targetPhoto = photoDataUrl || photos[0]?.dataUrl
     if (!targetPhoto || aiBusy) return
     setAiBusy(true)
+    setAiInspectedPhotoUrl(targetPhoto)
     setError('')
     try {
       const result = await aiVisionService.inspectContainerCondition(targetPhoto, {
@@ -356,7 +358,9 @@ export default function DamageReport() {
                   <span className={`material-symbols-outlined text-base ${aiReport.condition === 'NOT_A_CONTAINER' ? 'text-rose-600' : 'text-orange-600'}`}>
                     {aiReport.condition === 'NOT_A_CONTAINER' ? 'error' : 'auto_awesome'}
                   </span>
-                  <span>Kết quả AI Giám định (Azure Vision)</span>
+                  <span>
+                    {aiReport.yoloModel ? 'Kết quả AI Giám định (YOLOv8 + Azure Vision)' : 'Kết quả AI Giám định (Azure Vision)'}
+                  </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       aiReport.condition === 'NOT_A_CONTAINER'
@@ -392,6 +396,81 @@ export default function DamageReport() {
                   <span>Ghi nhận hình ảnh: <em className="text-slate-600">{aiReport.visualCaption}</em></span>
                 )}
               </div>
+
+              {aiReport.condition === 'DAMAGED' && Array.isArray(aiReport.detections) && aiReport.detections.length > 0 && aiInspectedPhotoUrl && (
+                <div className="space-y-2 pt-1">
+                  <div className="relative inline-block max-w-full rounded-lg overflow-hidden border border-amber-300 bg-slate-900">
+                    <img
+                      src={aiInspectedPhotoUrl}
+                      alt="Ảnh khoanh vùng hư hại YOLOv8"
+                      className="block max-h-72 w-auto max-w-full object-contain"
+                    />
+                    {aiReport.detections.map((det, idx) => {
+                      const box = det.bbox || {}
+                      const left = `${(box.x1 || 0) * 100}%`
+                      const top = `${(box.y1 || 0) * 100}%`
+                      const width = `${Math.max(0, (box.x2 || 0) - (box.x1 || 0)) * 100}%`
+                      const height = `${Math.max(0, (box.y2 || 0) - (box.y1 || 0)) * 100}%`
+                      const boxColor =
+                        det.severity === 'severe'
+                          ? '#ef4444'
+                          : det.severity === 'medium'
+                            ? '#f59e0b'
+                            : '#0ea5e9'
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            position: 'absolute',
+                            left,
+                            top,
+                            width,
+                            height,
+                            border: `2px solid ${boxColor}`,
+                            background: `${boxColor}22`,
+                            boxSizing: 'border-box',
+                            pointerEvents: 'none',
+                          }}
+                        >
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: -18,
+                              left: -2,
+                              background: boxColor,
+                              color: '#ffffff',
+                              fontSize: '10px',
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: '4px',
+                              whiteSpace: 'nowrap',
+                              lineHeight: 1.3,
+                            }}
+                          >
+                            {det.labelVi || det.damageType} {Math.round((det.confidence || 0) * 100)}%
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {aiReport.detections.map((det, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                          det.severity === 'severe'
+                            ? 'bg-rose-100 text-rose-800 border-rose-200'
+                            : det.severity === 'medium'
+                              ? 'bg-amber-100 text-amber-800 border-amber-200'
+                              : 'bg-sky-100 text-sky-800 border-sky-200'
+                        }`}
+                      >
+                        {det.labelVi || det.damageType} · {Math.round((det.confidence || 0) * 100)}%
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {Array.isArray(aiReport.warnings) && aiReport.warnings.length > 0 && (
                 <ul className={`list-disc pl-4 text-[11px] space-y-0.5 ${aiReport.condition === 'NOT_A_CONTAINER' ? 'text-rose-800 font-medium' : 'text-amber-900'}`}>
