@@ -99,7 +99,7 @@ export default function DamageReport() {
           setSeverity(result.severity)
         }
       }
-      if (result?.suggestedDescription && !description.trim()) {
+      if (result?.condition !== 'NOT_A_CONTAINER' && result?.suggestedDescription && !description.trim()) {
         setDescription(result.suggestedDescription)
       }
     } catch (e) {
@@ -342,13 +342,35 @@ export default function DamageReport() {
           </div>
 
           {aiReport && (
-            <div className={`rounded-xl border p-3.5 text-xs space-y-2 ${aiReport.condition === 'DAMAGED' ? 'border-amber-300 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/70'}`}>
+            <div
+              className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                aiReport.condition === 'NOT_A_CONTAINER'
+                  ? 'border-rose-300 bg-rose-50/80'
+                  : aiReport.condition === 'DAMAGED'
+                    ? 'border-amber-300 bg-amber-50/70'
+                    : 'border-emerald-200 bg-emerald-50/70'
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                  <span className="material-symbols-outlined text-base text-orange-600">auto_awesome</span>
+                  <span className={`material-symbols-outlined text-base ${aiReport.condition === 'NOT_A_CONTAINER' ? 'text-rose-600' : 'text-orange-600'}`}>
+                    {aiReport.condition === 'NOT_A_CONTAINER' ? 'error' : 'auto_awesome'}
+                  </span>
                   <span>Kết quả AI Giám định (Azure Vision)</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${aiReport.condition === 'DAMAGED' ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'}`}>
-                    {aiReport.condition === 'DAMAGED' ? `Cảnh báo: ${aiReport.damageType}` : 'Chưa thấy hư hại nặng'}
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      aiReport.condition === 'NOT_A_CONTAINER'
+                        ? 'bg-rose-600 text-white'
+                        : aiReport.condition === 'DAMAGED'
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-emerald-600 text-white'
+                    }`}
+                  >
+                    {aiReport.condition === 'NOT_A_CONTAINER'
+                      ? 'Không phải ảnh container'
+                      : aiReport.condition === 'DAMAGED'
+                        ? `Cảnh báo: ${aiReport.damageType}`
+                        : 'Chưa thấy hư hại nặng'}
                   </span>
                 </div>
                 <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
@@ -372,7 +394,7 @@ export default function DamageReport() {
               </div>
 
               {Array.isArray(aiReport.warnings) && aiReport.warnings.length > 0 && (
-                <ul className="list-disc pl-4 text-[11px] text-amber-900 space-y-0.5">
+                <ul className={`list-disc pl-4 text-[11px] space-y-0.5 ${aiReport.condition === 'NOT_A_CONTAINER' ? 'text-rose-800 font-medium' : 'text-amber-900'}`}>
                   {aiReport.warnings.map((w, idx) => <li key={idx}>{w}</li>)}
                 </ul>
               )}
