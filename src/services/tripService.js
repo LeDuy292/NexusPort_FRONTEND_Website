@@ -73,18 +73,10 @@ export async function confirmContainerDelivery(tripId, payload = {}) {
 }
 
 /**
- * Bước 7: Xác nhận Gate Out (Container Delivered → Gate Out Completed).
+ * Bước 7: Xác nhận Gate Out (Container Delivered → Completed).
  */
 export async function confirmGateOut(tripId, note = '') {
   const res = await apiClient.patch(`/driver/trips/${tripId}/gate-out`, { note })
-  return res.data
-}
-
-/**
- * Bước 8: Xác nhận trả xe và hoàn thành chuyến (Gate Out Completed → Completed).
- */
-export async function confirmVehicleReturn(tripId, note = '') {
-  const res = await apiClient.patch(`/driver/trips/${tripId}/return-vehicle`, { note })
   return res.data
 }
 

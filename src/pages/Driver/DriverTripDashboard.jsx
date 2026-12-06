@@ -9,7 +9,6 @@ import {
   confirmArrivedAtYard,
   confirmContainerDelivery,
   confirmGateOut,
-  confirmVehicleReturn,
 } from '../../services/tripService'
 import { subscribeDriverTripEvents } from '../../services/driverRealtimeService'
 import DriverYardNavigation from './DriverYardNavigation'
@@ -25,8 +24,8 @@ const STATUS_CONFIG = {
   'In Transit':         { label: 'Đang vận chuyển',      icon: '🛣️', color: 'bg-purple-50 text-purple-700 border-purple-200', step: 5 },
   'Arrived at Yard':    { label: 'Đã đến Yard',          icon: '🏭', color: 'bg-teal-50 text-teal-700 border-teal-200',   step: 6 },
   'Container Delivered':{ label: 'Đã giao container',    icon: '🤝', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', step: 7 },
-  'Gate Out Completed': { label: 'Đã Gate Out',          icon: '🏁', color: 'bg-lime-50 text-lime-700 border-lime-200',   step: 8 },
-  'Vehicle Returned':   { label: 'Đã trả xe',            icon: '🔑', color: 'bg-green-50 text-green-700 border-green-200',step: 9 },
+  'Gate Out Completed': { label: 'Hoàn thành · đã ra cổng',          icon: '🏁', color: 'bg-lime-50 text-lime-700 border-lime-200',   step: 8 },
+  'Vehicle Returned':   { label: 'Hoàn thành · đã ra cổng',            icon: '🔑', color: 'bg-green-50 text-green-700 border-green-200',step: 9 },
   'Completed':          { label: 'Hoàn thành',           icon: '🎉', color: 'bg-green-100 text-green-800 border-green-300', step: 10 },
   'Cancelled':          { label: 'Đã hủy',               icon: '❌', color: 'bg-red-50 text-red-700 border-red-200',      step: -1 },
 }
@@ -39,7 +38,6 @@ const STEPS = [
   { key: 'In Transit',         label: 'Đến Yard' },
   { key: 'Arrived at Yard',    label: 'Giao container' },
   { key: 'Container Delivered',label: 'Gate Out' },
-  { key: 'Gate Out Completed', label: 'Trả xe & Xong' },
 ]
 
 const ACTION_CONFIG = {
@@ -51,7 +49,6 @@ const ACTION_CONFIG = {
   'In Transit':         { label: 'Xác nhận đã đến bãi (Yard)',  fn: confirmArrivedAtYard,       icon: '🏭', color: 'bg-teal-600 hover:bg-teal-700' },
   'Arrived at Yard':    { label: 'Xác nhận giao container',     fn: confirmContainerDelivery,  icon: '🤝', color: 'bg-emerald-600 hover:bg-emerald-700' },
   'Container Delivered':{ label: 'Xác nhận Gate Out rời cảng',  fn: confirmGateOut,             icon: '🏁', color: 'bg-lime-600 hover:bg-lime-700' },
-  'Gate Out Completed': { label: 'Xác nhận trả xe & hoàn tất',  fn: confirmVehicleReturn,      icon: '🔑', color: 'bg-green-600 hover:bg-green-700' },
 }
 
 const NEXT_STEP_LABELS = {
@@ -63,8 +60,7 @@ const NEXT_STEP_LABELS = {
   'Arrived at Yard': 'Xác nhận đến Bãi',
   'Container Delivered': 'Xác nhận giao cont',
   'Gate Out Completed': 'Thực hiện Gate Out',
-  'Vehicle Returned': 'Xác nhận trả xe',
-  'Completed': 'Hoàn tất chuyến',
+  'Completed': 'Gate Out · hoàn thành',
 }
 
 // ── Toast Component ───────────────────────────────────────────────────────────
@@ -121,7 +117,7 @@ function ProgressStepper({ currentStatus }) {
 // ── Trip Card (danh sách) ─────────────────────────────────────────────────────
 function TripCard({ trip, onSelect, onOpenNavigation }) {
   const cfg = STATUS_CONFIG[trip.status] || STATUS_CONFIG['Assigned']
-  const isActive = !['Completed', 'Cancelled'].includes(trip.status)
+  const isActive = !['Completed', 'Gate Out Completed', 'Vehicle Returned', 'Cancelled'].includes(trip.status)
   const nextStepLabel = trip.nextStep ? (NEXT_STEP_LABELS[trip.nextStep] || trip.nextStep) : null
 
   return (
@@ -202,7 +198,7 @@ function TripDetail({ trip, onBack, onTripUpdated, onOpenNavigation }) {
 
   const cfg = STATUS_CONFIG[trip.status] || {}
   const action = ACTION_CONFIG[trip.status]
-  const isCompleted = trip.status === 'Completed'
+  const isCompleted = ['Completed', 'Gate Out Completed', 'Vehicle Returned'].includes(trip.status)
   const isCancelled = trip.status === 'Cancelled'
   const isDeliverStep = trip.status === 'Arrived at Yard'
 
@@ -521,7 +517,7 @@ export default function DriverTripDashboard() {
     getTransportOrderDetail(updatedTrip.id).then(r => setSelectedTrip(r.order || r.trip)).catch(() => {})
   }
 
-  const activeCount = trips.filter(t => !['Completed', 'Cancelled'].includes(t.status)).length
+  const activeCount = trips.filter(t => !['Completed', 'Gate Out Completed', 'Vehicle Returned', 'Cancelled'].includes(t.status)).length
 
   if (navigatingTrip) {
     return (

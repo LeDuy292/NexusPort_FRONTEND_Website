@@ -75,7 +75,7 @@ export default function DriverAppointments({ onSelectQR }) {
         const orders = res?.orders || res?.trips || []
         if (Array.isArray(orders) && orders.length > 0) {
           const mapped = orders.map(o => {
-            const isCompleted = ['Completed', 'Vehicle Returned'].includes(o.status)
+            const isCompleted = ['Completed', 'Gate Out Completed', 'Vehicle Returned'].includes(o.status)
             const isCancelled = o.status === 'Cancelled'
             let tabGroup = 'Today'
             if (isCompleted) tabGroup = 'Completed'
