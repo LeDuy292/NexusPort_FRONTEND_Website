@@ -3,7 +3,7 @@ import referenceLayout from "./tienSaLayout.json";
 import operationalPlan from "./operationalPlan.json";
 import expressApiClient from "../../services/expressApiClient";
 import { yardReservationStore } from "../../services/yardReservationStore";
-import { computeBlockDensity } from "../../services/yardPlanningRules";
+import { computeBlockDensity, compatibleYardInventory } from "../../services/yardPlanningRules";
 import {
   areaPolygon,
   pointInArea,
@@ -32,11 +32,12 @@ function fetchSharedYardSnapshot(force = false) {
     sharedYardInFlight = expressApiClient
       .get("/yard/layout")
       .then((res) => {
-        const snap = res?.data || res;
+        const snap = compatibleYardInventory(res?.data || res, operationalPlan.version);
         if (snap?.slots) {
           sharedYardSnapshot = snap;
           sharedYardFetchedAt = Date.now();
         }
+        if (!snap) invalidateSharedYardSnapshot();
         return sharedYardSnapshot;
       })
       .catch(() => sharedYardSnapshot)
@@ -114,11 +115,12 @@ export default function TienSaMap({
   highlightBlocks = null,
   blockDensity = null,
   inventory = null,
+  autoLoadInventory = true,
 }) {
   const design = useMemo(() => cleanDesign(layout), [layout]);
   const [autoInventory, setAutoInventory] = useState(() => sharedYardSnapshot);
   useEffect(() => {
-    if (blockDensity || inventory) return undefined;
+    if (!autoLoadInventory || blockDensity || inventory) return undefined;
     let active = true;
     fetchSharedYardSnapshot().then((snap) => {
       if (active && snap?.slots) setAutoInventory(snap);
@@ -126,13 +128,13 @@ export default function TienSaMap({
     return () => {
       active = false;
     };
-  }, [blockDensity, inventory]);
+  }, [autoLoadInventory, blockDensity, inventory]);
   const resolvedBlockDensity = useMemo(() => {
     if (blockDensity) return blockDensity;
-    const snap = inventory || autoInventory;
+    const snap = compatibleYardInventory(inventory || (autoLoadInventory ? autoInventory : null), operationalPlan.version);
     if (!snap?.slots) return null;
     return computeBlockDensity(design.areas, snap, yardReservationStore.getReservations());
-  }, [blockDensity, inventory, autoInventory, design.areas]);
+  }, [autoLoadInventory, blockDensity, inventory, autoInventory, design.areas]);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const viewport = useRef(null),

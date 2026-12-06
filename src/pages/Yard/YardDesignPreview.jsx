@@ -10,7 +10,7 @@ import YardSlotHistoryModal from '../../components/Yard/YardSlotHistoryModal'
 import ContainerYardDetailModal from '../../components/Yard/ContainerYardDetailModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import yardDischargeService from '../../services/yardDischargeService'
-import { padPosition } from '../../features/yard-design/positions'
+import { renderableYardSlots } from '../../features/yard-design/positions'
 import { computeBlockDensity, getMergedYardSlotsForBlock } from '../../services/yardPlanningRules'
 import '../../features/yard-design/YardDesignPreview.css'
 
@@ -103,7 +103,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
         const snapshotRes = await expressApiClient.get('/yard/layout')
         const snapshot = snapshotRes?.data || snapshotRes
         if (snapshot?.terminalPlan?.version !== operationalPlan.version)
-          throw Error('Tồn kho chưa khớp phiên bản mặt bằng này.')
+          throw Error('Tồn kho chưa khớp phiên bản mặt bằng hiện tại. Chưa thể xác nhận container và mật độ bãi; cần đồng bộ dữ liệu mặt bằng.')
         if (active) {
           setInventory(snapshot)
           setInventoryError('')
@@ -138,7 +138,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
   // Gộp dữ liệu tồn kho API Backend với danh sách đã Giữ chỗ (Dùng chung hàm chuẩn với Modal Điều Độ)
   const mergedInventorySlots = useMemo(() => {
     if (!selected) return []
-    return getMergedYardSlotsForBlock(selected.code, inventory, localReservations, inYardMap)
+    return renderableYardSlots(selected, getMergedYardSlotsForBlock(selected.code, inventory, localReservations, inYardMap))
   }, [selected, inventory, localReservations, inYardMap])
   const choose = (area) => {
     setCode(area.code)
@@ -269,11 +269,20 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 selectedCode={code}
                 onSelectArea={choose}
                 blockDensity={blockDensity}
+                autoLoadInventory={false}
                 movement={activeMovement ? { fromBlock: blockFromPosition(activeMovement.from), toBlock: blockFromPosition(activeMovement.to) } : undefined}
               />
             </div>
 
-            {detail && selected && (
+            {detail && selected && inventoryError && !inventory && (
+              <section className="yard-block-detail" aria-label={`Chi tiết block ${selected.code}`}>
+                <header className="yard-detail-heading">
+                  <div><button type="button" onClick={() => setDetail(false)}>← Toàn cảng</button><h2>Block {selected.code}</h2></div>
+                </header>
+                <p role="status">Chưa xác định được tồn kho của block này vì dữ liệu chưa khớp mặt bằng. Không thể kết luận các ô đang trống.</p>
+              </section>
+            )}
+            {detail && selected && !(inventoryError && !inventory) && (
               <BlockDetail
                 key={selected.code}
                 area={selected}
