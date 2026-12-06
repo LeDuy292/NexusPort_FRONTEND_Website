@@ -1,20 +1,21 @@
 import TienSaMap from "../../features/yard-design/TienSaMap";
-import operationalPlan from "../../features/yard-design/operationalPlan.json";
+import { useMemo } from "react";
+import { resolveYardRoute } from "../../features/yard-design/resolveYardRoute";
 import "../../features/yard-design/YardDesignPreview.css";
 export default function SmartYardMap({
   navigation,
+  target,
   label = "Sơ đồ đường nội bộ bãi",
 }) {
+  const current = useMemo(() => resolveYardRoute(navigation, target), [navigation, target]);
   return (
     <div className="yard-design-preview" aria-label={label}>
-      {navigation?.status === "available" &&
-        navigation.map?.terminalPlan?.version !== operationalPlan.version && (
+      {navigation?.status === "available" && current?.status !== "available" && (
           <p role="status">
-            Lệnh này dùng phiên bản bản đồ khác. Chưa thể hiển thị đường đi trên
-            mặt bằng mới.
+            {current?.message}
           </p>
         )}
-      <TienSaMap navigation={navigation} operational />
+      <TienSaMap navigation={current} operational />
     </div>
   );
 }
