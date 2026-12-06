@@ -392,9 +392,6 @@ export default function DamageReport() {
                 {aiReport.detectedSealNo && (
                   <span>Seal OCR: <strong className="font-mono text-slate-900">{aiReport.detectedSealNo}</strong></span>
                 )}
-                {aiReport.visualCaption && (
-                  <span>Ghi nhận hình ảnh: <em className="text-slate-600">{aiReport.visualCaption}</em></span>
-                )}
               </div>
 
               {aiReport.condition === 'DAMAGED' && Array.isArray(aiReport.detections) && aiReport.detections.length > 0 && aiInspectedPhotoUrl && (
