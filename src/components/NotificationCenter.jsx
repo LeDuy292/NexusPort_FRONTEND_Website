@@ -300,13 +300,7 @@ export default function NotificationCenter() {
             )}
           </div>
 
-          {/* Footer */}
-          <div className="p-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between px-4">
-            <span className="text-[10px] font-bold text-emerald-700 font-mono flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-              Realtime Sync
-            </span>
-          </div>
+
 
         </div>
       )}

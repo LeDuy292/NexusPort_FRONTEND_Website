@@ -7,8 +7,8 @@
 .carrier-billing-button:disabled { opacity: .45; cursor: not-allowed; }
 .carrier-billing-page .material-symbols-outlined { font-size: 18px; }
 .carrier-billing-page :is(button,a,summary):focus-visible { outline: 2px solid var(--billing-accent); outline-offset: 3px; }
-.carrier-billing-overview { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: 16px; }
-.carrier-billing-balance, .carrier-billing-report, .carrier-billing-ledger { border: 1px solid var(--billing-border); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+.carrier-billing-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.carrier-billing-balance, .carrier-billing-ledger { border: 1px solid var(--billing-border); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
 .carrier-billing-balance { padding: 20px 24px; position: relative; overflow: hidden; }
 .carrier-billing-balance:before { content: ''; position: absolute; left: 0; top: 24px; bottom: 24px; width: 3px; border-radius: 0 3px 3px 0; background: var(--billing-accent); }
 .carrier-billing-card-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--billing-muted); font-size: 12px; font-weight: 600; }
@@ -16,14 +16,6 @@
 .carrier-billing-balance .carrier-billing-icon { background: #fff7ed; color: #ea580c; }
 .carrier-billing-balance > strong { display: block; margin-top: 10px; font-size: clamp(24px, 2.4vw, 32px); font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .carrier-billing-balance p { margin: 5px 0 0; color: var(--billing-muted); font-size: 11px; }
-.carrier-billing-report { display: flex; align-items: flex-start; gap: 14px; padding: 24px; }
-.carrier-billing-report-content { flex: 1; min-width: 0; }
-.carrier-billing-report-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.carrier-billing-report h2 { margin: 0; font-size: 14px; font-weight: 700; }
-.carrier-billing-report p { margin: 8px 0 4px; font-size: 12px; color: #475569; }
-.carrier-billing-report small { font-size: 11px; color: var(--billing-muted); line-height: 1.6; }
-.carrier-billing-report summary { margin-top: 8px; font-size: 11px; font-weight: 600; color: #64748b; cursor: pointer; }
-.carrier-billing-report .carrier-billing-text-error { color: #b91c1c; overflow-wrap: anywhere; }
 .carrier-billing-ledger { overflow: hidden; min-width: 0; }
 .carrier-billing-ledger-top { padding: 16px 20px; border-bottom: 1px solid var(--billing-border); }
 .carrier-billing-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--billing-border); border-radius: 12px; background: #f5f5f5; }
@@ -75,9 +67,6 @@
  .carrier-billing-page { padding: 16px; gap: 16px; }
  .carrier-billing-heading { align-items: flex-start; }
  .carrier-billing-heading h1 { font-size: 22px; }
- .carrier-billing-report { padding: 18px; flex-wrap: wrap; }
- .carrier-billing-report-content { flex-basis: calc(100% - 54px); }
- .carrier-billing-report > button { margin-left: 52px; }
  .carrier-billing-ledger-top, .carrier-billing-table-title { padding: 16px; }
  .carrier-billing-tabs { display: flex; }
  .carrier-billing-tabs button { flex: 1; justify-content: center; padding: 9px; }
