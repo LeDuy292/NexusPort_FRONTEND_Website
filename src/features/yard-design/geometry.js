@@ -469,6 +469,14 @@ export function cleanDesign(layout) {
           [314, 972],
         ],
       },
+      {
+        id: "bg-cross-connection", kind: "internal", width: 6,
+        points: [[314, 972], [492, 972]],
+      },
+      {
+        id: "southwest-corner-connection", kind: "internal", width: 10,
+        points: [[314, 1210], [330, 1210], [330, 1225]],
+      },
       // Mountains behind E/F: only the aisle between the yards, no rear link.
       {
         id: "ef-divider",
