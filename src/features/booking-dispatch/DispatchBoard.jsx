@@ -9,10 +9,14 @@ import { SmartRouteDetail } from './SmartRouteMonitor'
 import DispatchJourney from './JourneyTimeline'
 import { formatPlateNumber } from '../../utils/format'
 import Select from '../../components/ui/Select'
+import VehicleDwellPanel from './VehicleDwellPanel'
+import useAuth from '../../hooks/useAuth'
+import { ROLES } from '../../routes/routeConfig'
 
 const dateToday = () => vietnamDate(new Date())
 
 export default function DispatchBoard() {
+  const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const targetCode = (searchParams.get('bookingCode') || '').trim().toUpperCase()
   const targetId = (searchParams.get('bookingId') || '').trim()
@@ -22,12 +26,14 @@ export default function DispatchBoard() {
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(1)
   const { data, loading, error, connected, selected, detailsLoading, detailError,
-    routes, routesLoading, routeError, cacheBooking, reload } = useDispatchBoard(date, filter, page, selection)
+    routes, routesLoading, routeError, cacheBooking, reload, updateAutomatic } = useDispatchBoard(date, filter, page, selection)
   const [containerId, setContainerId] = useState('')
   const [note, setNote] = useState('')
   const [minutes, setMinutes] = useState(15)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [automaticBusy, setAutomaticBusy] = useState(false)
+  const [automaticError, setAutomaticError] = useState('')
   const initialSelectionDone = useRef(hasSelection)
   const currentPage = loading ? page : data?.pagination?.page
   useEffect(() => {
@@ -35,6 +41,7 @@ export default function DispatchBoard() {
   }, [currentPage, page])
   const route = routes.find(item => item.containerId === containerId) || routes[0]
   const yard = data?.yard
+  const canControlYard = [ROLES.DISPATCHER, ROLES.ADMINISTRATOR].includes(user?.role)
   const counts = data?.counts || { ready: 0, absent: 0, called: 0 }
   const bookings = loading ? [] : data?.bookings || []
   const { total, pageSize } = data?.pagination || { total: 0, pageSize: 3 }
@@ -71,33 +78,52 @@ export default function DispatchBoard() {
     } catch (err) { setFeedback({ ok: false, text: err.message }) }
     finally { await reload(); setBusy(false) }
   }
+  async function toggleAutomatic() {
+    if (automaticBusy || !yard) return
+    setAutomaticBusy(true)
+    setAutomaticError('')
+    try {
+      await updateAutomatic(!yard.automatic)
+    } catch (err) {
+      setAutomaticError(err.response?.data?.message || 'Không đổi được chế độ điều phối.')
+    } finally {
+      setAutomaticBusy(false)
+    }
+  }
   const selectedState = selected && stateOf(selected)
   const entryOrder = selected?.gateEntryOrder
   const canDelay = ['ready', 'called', 'acknowledged'].includes(selectedState)
   return <div className="arrival-page">
     <header className="arrival-header">
-      <div><p className="arrival-eyebrow"><span className="arrival-badge">KHÔNG GIAN ĐIỀU ĐỘ</span></p><h1>Theo dõi & điều phối xe</h1></div>
-      <span className={'arrival-live ' + (connected ? 'connected' : '')}>{connected ? '● Realtime đang kết nối' : '◌ Đang nối lại realtime'}</span>
+      <h1>Theo dõi & điều phối xe</h1>
+      <span className={'arrival-live ' + (connected ? 'connected' : '')}>{connected ? '● Đã kết nối' : '◌ Đang kết nối lại'}</span>
     </header>
     <div className="arrival-toolbar">
       <label>Ngày hẹn <input type="date" value={date} disabled={busy} onChange={e => { setDate(e.target.value || dateToday()); setPage(1); changeSelection(null) }} /></label>
     </div>
     {error && <div className="arrival-error" role="alert">Không tải được danh sách xe: {error} <button type="button" onClick={() => void reload()}>Thử lại</button></div>}
     <div className="arrival-counts">
-      <div className="count-ready"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">local_shipping</span><div><span>Đã đến cổng · có thể gọi ngay</span><strong>{counts.ready}</strong></div></div>
+      <div className="count-ready"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">local_shipping</span><div><span>Đã đến cổng</span><strong>{counts.ready}</strong></div></div>
       <div className="count-absent"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">schedule</span><div><span>Chưa đến cổng</span><strong>{counts.absent}</strong></div></div>
-      <div className="count-called"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">campaign</span><div><span>Đã gọi / đã nhận lệnh vào cổng</span><strong>{counts.called}</strong></div></div>
+      <div className="count-called"><span className="arrival-stat-icon material-symbols-outlined" aria-hidden="true">campaign</span><div><span>Đã phát lệnh vào cổng</span><strong>{counts.called}</strong></div></div>
     </div>
-    <div className="dispatch-capacity" role="status"><strong>{yard ? yard.inside + ' / ' + yard.capacity + ' xe trong bãi' : 'Sức chứa bãi'}</strong>
-      <span>{yard ? yard.reserved + ' chỗ đã giữ cho lệnh vào · Còn ' + yard.available + ' chỗ' : 'Đang tải sức chứa từ hệ thống'}</span>
-      <span>{yard?.automatic ? 'Tự gọi xe sẵn sàng khi còn sức chứa' : 'Điều độ gọi xe theo sức chứa'}</span>
+    <div className="dispatch-capacity"><strong>{yard ? yard.inside + ' / ' + yard.capacity + ' xe trong bãi' : 'Sức chứa bãi'}</strong>
+      {yard && <span>Giữ chỗ {yard.reserved} · Còn trống {yard.available}</span>}
+      {canControlYard && yard && <button type="button" role="switch" aria-label="Điều phối tự động"
+        aria-checked={yard.automatic} disabled={automaticBusy} className="dispatch-automatic" onClick={() => void toggleAutomatic()}>
+        <span>Điều phối tự động</span>
+        <span aria-hidden="true">{automaticBusy ? 'Đang lưu…' : yard.automatic ? 'Bật' : 'Tạm dừng'}</span>
+      </button>}
+      {automaticError && <p className="arrival-error dispatch-automatic-error" role="alert">{automaticError}</p>}
       {yard && <div className={'dispatch-capacity-bar ' + (yard.available === 0 ? 'full' : yard.available / yard.capacity < 0.25 ? 'busy' : '')} aria-hidden="true">
         <span style={{ width: Math.min(100, Math.round(((yard.inside + yard.reserved) / yard.capacity) * 100)) + '%' }} /></div>}
     </div>
+    {canControlYard &&
+      <VehicleDwellPanel session={user.id || user.username} onSelectBooking={changeSelection} />}
     <div className="arrival-workspace">
       <section className="arrival-queue" aria-label="Hàng chờ điều phối">
         <div className="arrival-panel-heading">
-          <div><h2>Danh sách xe</h2>{data && <span>{total} lịch hẹn · {pageSize} lịch hẹn mỗi trang</span>}</div>
+          <h2>Danh sách xe</h2>
         </div>
         <div className="arrival-tabs" aria-label="Lọc hàng chờ">
           {[['all','Tất cả'],['waiting','Đã đến cổng'],['called','Đã gọi'],['inside','Trong bãi'],['exited','Đã ra'],['absent','Chưa đến cổng']].map(([key,label]) =>
@@ -135,14 +161,14 @@ export default function DispatchBoard() {
           <button type="button" disabled={busy} onClick={() => changeSelection(null)} aria-label="Đóng chi tiết">×</button></div>}
         {detailError && <div className="arrival-error" role="alert">{detailError} <button type="button" onClick={() => void reload()}>Thử lại</button></div>}
         {detailsLoading && <p className="arrival-empty" role="status">Đang tải chi tiết chuyến…</p>}
-        {!selection && <div className="dispatch-no-selection"><span className="material-symbols-outlined" aria-hidden="true">route</span><h2>Chọn xe để theo dõi hành trình</h2><p>Lộ trình, các bước đã hoàn tất và việc cần làm sẽ hiển thị ở đây.</p></div>}
+        {!selection && <div className="dispatch-no-selection"><span className="material-symbols-outlined" aria-hidden="true">route</span><h2>Chọn xe để xem hành trình</h2></div>}
         {selected && <>
           <dl className="arrival-facts">
             <div><dt>Giờ hẹn</dt><dd>{time(selected.appointmentStart)} – {time(selected.appointmentEnd)}</dd></div>
             {entryOrder?.issuedAt && <div><dt>Gọi vào cổng</dt><dd>{time(entryOrder.issuedAt)}</dd></div>}
             {entryOrder?.revokedAt && <div><dt>Thu hồi lệnh</dt><dd>{time(entryOrder.revokedAt)}</dd></div>}
           </dl>
-          {(selected.group === 'queue' || route) && <DispatchJourney booking={selected} route={route} />}
+          <DispatchJourney booking={selected} route={route} />
           {routesLoading && <p role="status" className="arrival-muted">Đang tải lộ trình xe…</p>}
           {routeError && <div className="arrival-error" role="alert">{routeError} <button type="button" onClick={() => void reload()}>Thử lại</button></div>}
           {selected.group !== 'queue' && !route && !routesLoading && !routeError &&
@@ -168,24 +194,22 @@ export default function DispatchBoard() {
             {!selected.containers.length && <p className="arrival-muted">Chưa có container liên kết.</p>}
           </div>
           {selected.dispatch?.message && <div className="arrival-message" aria-live="polite">{selected.dispatch.message}</div>}
-          <details className="dispatch-intervention"><summary>Can thiệp điều phối / gọi thủ công</summary>
+          {canControlYard && <details className="dispatch-intervention"><summary>Điều phối thủ công</summary>
           <label className="arrival-note">Hướng dẫn / lý do chờ
-            <textarea rows="3" maxLength="500" value={note} onChange={e => setNote(e.target.value)} placeholder="Ví dụ: Tiếp tục chờ tại khu chờ, thiết bị đang phục vụ xe trước." />
+            <textarea rows="3" maxLength="500" value={note} onChange={e => setNote(e.target.value)} />
           </label>
           <button type="button" className="arrival-call" disabled={busy || !selected.coordination.canCall || yard?.available === 0 || Boolean(detailError)} onClick={() => void act('call')}>{busy ? 'Đang gửi…' : 'Gọi tài xế'}</button>
-          {yard?.available === 0 && <p className="arrival-muted">Đã đủ xe hoặc chỗ giữ cho lệnh vào. Chờ xe Gate Out để có chỗ.</p>}
+          {yard?.available === 0 && <p className="arrival-muted">Bãi hết chỗ trống.</p>}
           {!selected.coordination.canCall && <p className="arrival-muted">{selectedState === 'acknowledged'
-            ? 'Xe đã có lệnh vào cổng. Khi lệnh hết hạn, hệ thống trả xe về sẵn sàng để gọi lại.'
-            : selectedState === 'called' ? 'Đã gửi lệnh gọi, đang chờ tài xế nhận trên app trong 10 phút.'
-            : 'Có thể gọi xe khi tài xế đã báo đến cổng và sẵn sàng, trong khung điều phối từ 3 ngày trước giờ hẹn và sau thời gian chờ thêm.'}</p>}
+            ? 'Lệnh vào cổng còn hiệu lực.'
+            : selectedState === 'called' ? 'Chờ tài xế nhận lệnh.'
+            : 'Xe chưa đủ điều kiện phát lệnh.'}</p>}
           <div className="arrival-delay"><label>Chờ thêm (phút)<input type="number" min="1" max="120" value={minutes} onChange={e => setMinutes(e.target.value)} /></label>
             <button type="button" disabled={busy || !canDelay || !note.trim() || Boolean(detailError)} onClick={() => void act('delay')}>Báo chờ thêm</button></div>
           {(['called','acknowledged'].includes(selectedState) || selected.dispatch?.holdUntil) && <button type="button" disabled={busy || Boolean(detailError)} onClick={() => void act('release')}>Thu hồi lệnh / bỏ thời gian chờ</button>}
-          </details>
+          </details>}
           {feedback && <p role="status" className={feedback.ok ? 'arrival-success' : 'arrival-error'}>{feedback.text}</p>}
-          <p className="arrival-boundary">Lệnh vào còn hạn giữ một chỗ trong bãi. Gate In chuyển chỗ đã giữ thành xe trong bãi; Gate Out mới giải phóng chỗ.</p>
           </>}
-          {route && <p className="arrival-boundary">Dùng cùng lịch hẹn đến Gate Out. Tài xế xác nhận đã đến và kiểm tra container; nhân viên bãi hoàn tất thao tác hàng. Điều độ theo dõi và xử lý ngoại lệ.</p>}
         </>}
       </aside>
     </div>

@@ -1,3 +1,4 @@
+import { formatYardPosition } from '../../utils/yardPosition'
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import yardTaskService from "../../services/yardTaskService";
 import yardRestackService from "../../services/yardRestackService";
@@ -314,8 +315,8 @@ export default function YardMovementOperations() {
           containerId: t.containerNo,
           containerType: t.containerType || "40FT HC",
           cargoType: t.cargoType || "Hàng Khô",
-          from: t.fromLocation || "A01-01-01-1",
-          to: t.toLocation || "B02-01-01-1",
+          from: t.fromLocation || "A01.01.01.1",
+          to: t.toLocation || "B02.01.01.1",
           reason: t.shiftingReason || t.notes || "Tái cơ cấu xếp bãi",
           priority: (t.priority || "Normal").toUpperCase(),
           assignedBy: t.assignedBy || "Operator / Điều phối",
@@ -555,7 +556,7 @@ export default function YardMovementOperations() {
 
   // Computed destination coordinate in Create Modal
   const computedDestLocation = useMemo(() => {
-    return `${newTargetBlock}-${newTargetBay.padStart(2, "0")}-${newTargetRow.padStart(2, "0")}-${newTargetTier}`;
+    return formatYardPosition(newTargetBlock, newTargetBay, newTargetRow, newTargetTier);
   }, [newTargetBlock, newTargetBay, newTargetRow, newTargetTier]);
 
   // Auto calculate fee when billable or reason changes
@@ -614,7 +615,7 @@ export default function YardMovementOperations() {
     if (found) {
       const matched = normalizeDropdownType(found.type);
       setNewContainerType(matched);
-      if (found.location && (!newFromLocation || newFromLocation === "A01-01-01-1")) {
+      if (found.location && (!newFromLocation || newFromLocation === "A01.01.01.1")) {
         setNewFromLocation(found.location);
       }
     }
@@ -737,7 +738,7 @@ export default function YardMovementOperations() {
       const payload = {
         containerNo: newContainerNo.trim().toUpperCase(),
         containerType: newContainerType,
-        sourceBlockCode: newFromLocation.split("-")[0] || "A01",
+        sourceBlockCode: parsePosition(newFromLocation).block || "A01",
         fromLocation: newFromLocation,
         targetBlockCode: newTargetBlock,
         toLocation: computedDestLocation,
@@ -858,7 +859,7 @@ export default function YardMovementOperations() {
       return;
     }
     const finalPos = confirmedPosInput.trim() || task.to;
-    const [block] = finalPos.split("-");
+    const { block } = parsePosition(finalPos);
     setReceiptBusy(true);
     try {
       if (task.taskId) {
@@ -1008,7 +1009,7 @@ export default function YardMovementOperations() {
     const targetCont =
       availableContainers.find((c) => c.containerNo?.toUpperCase() === targetNo) ||
       activeConflictContainer;
-    const location = targetCont.location || "B02-02-01-2";
+    const location = targetCont.location || "B02.02.01.2";
     const dest =
       customDestinationInput.trim() || "Cầu Tàu Bến 02 (Xuất Lên Tàu)";
 
@@ -1016,7 +1017,7 @@ export default function YardMovementOperations() {
       const res = await yardRestackService.analyzeBlockedContainer({
         containerNo: targetNo,
         location: location,
-        blockCode: location.split("-")[0] || "B02",
+        blockCode: parsePosition(location).block || "B02",
         targetDestination: dest,
         restackBackToOriginal: restackBackOption,
       });
@@ -1160,7 +1161,7 @@ export default function YardMovementOperations() {
       const targetNo = conflictPlanResult.targetContainerNo;
       const targetLoc = conflictPlanResult.targetLocation || "";
       const targetDest = conflictPlanResult.targetDestination || "";
-      const blockCode = conflictPlanResult.blockCode || targetLoc.split("-")[0] || "";
+      const blockCode = conflictPlanResult.blockCode || parsePosition(targetLoc).block || "";
 
       const planPayload = {
         targetContainerNo: targetNo,
@@ -2032,7 +2033,7 @@ export default function YardMovementOperations() {
                     </strong>
                     <div className="text-[11px] text-orange-600 font-sans font-bold">
                       {activeConflictContainer.location?.includes("-")
-                        ? `Tầng ${activeConflictContainer.location.split("-")[3] || 1}`
+                        ? `Tầng ${parsePosition(activeConflictContainer.location).tier || 1}`
                         : "Tầng 1"}
                     </div>
                   </div>
@@ -2885,7 +2886,7 @@ export default function YardMovementOperations() {
                     onChange={(e) =>
                       setNewFromLocation(e.target.value.toUpperCase())
                     }
-                    placeholder="VD: A01-03-02-2"
+                    placeholder="VD: A01.03.02.2"
                     required
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:border-orange-400 font-sans tabular-nums font-bold text-sm focus:outline-none focus:border-slate-900"
                   />

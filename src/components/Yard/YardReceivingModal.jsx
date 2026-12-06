@@ -30,14 +30,14 @@ export default function YardReceivingModal({ task, isOpen, onClose, onSuccess, a
         setCondition(task.condition || 'Good')
         setNotes(task.notes || '')
         setYardBlockCode(task.blockCode || 'A01')
-        setLocationCoordinate(task.toLocation || 'A01-05-02-3')
+        setLocationCoordinate(task.toLocation || 'A01.05.02.3')
       } else if (allTasks && allTasks.length > 0) {
         const first = allTasks[0]
         setSelectedTask(first)
         setContainerInput(first.containerNo || '')
         setActualSealNo(first.actualSealNo || first.expectedSealNo || 'SEAL-VN-8831')
         setYardBlockCode(first.blockCode || 'A01')
-        setLocationCoordinate(first.toLocation || 'A01-05-02-3')
+        setLocationCoordinate(first.toLocation || 'A01.05.02.3')
       }
     }
   }, [isOpen, task, allTasks])
@@ -49,7 +49,7 @@ export default function YardReceivingModal({ task, isOpen, onClose, onSuccess, a
     if (found) {
       setSelectedTask(found)
       setYardBlockCode(found.blockCode || 'A01')
-      setLocationCoordinate(found.toLocation || 'A01-05-02-3')
+      setLocationCoordinate(found.toLocation || 'A01.05.02.3')
       if (found.expectedSealNo) {
         setActualSealNo(found.expectedSealNo)
       }
@@ -110,7 +110,7 @@ export default function YardReceivingModal({ task, isOpen, onClose, onSuccess, a
         notes: notes.trim(),
         inspectorName: inspectorName.trim() || 'Yard Staff',
         yardBlockCode: yardBlockCode.trim() || selectedTask?.blockCode || 'A01',
-        locationCoordinate: locationCoordinate.trim() || selectedTask?.toLocation || 'A01-05-02-3',
+        locationCoordinate: locationCoordinate.trim() || selectedTask?.toLocation || 'A01.05.02.3',
         photoImages: photos,
       }
 
@@ -436,13 +436,13 @@ export default function YardReceivingModal({ task, isOpen, onClose, onSuccess, a
 
             <div>
               <label className="text-slate-600 text-xs font-medium block mb-1">
-                Tọa Độ Vị Trí Hạ (Bay-Row-Tier)
+                Tọa Độ Vị Trí Hạ (Block.Bay.Row.Tier)
               </label>
               <input
                 type="text"
                 value={locationCoordinate}
                 onChange={e => setLocationCoordinate(e.target.value.toUpperCase())}
-                placeholder="VD: A01-05-02-3"
+                placeholder="VD: A01.05.02.3"
                 className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold text-slate-900 text-xs uppercase focus:outline-none focus:border-slate-500 focus:bg-white"
               />
             </div>

@@ -157,8 +157,8 @@ export function createSlotRecord(blockCode, bayNum, rowNum, tierNum, size = 40) 
     slotCode: posCode,
     posId,
     slotId: posId,
-    slotName: `Khu ${blockCode} · Bay ${padB} (R${padR}-T${tierNum})`,
-    fullLocation: `Block ${blockCode} · Bay ${padB} · Row ${padR} · Tier ${tierNum}`,
+    slotName: posCode,
+    fullLocation: posCode,
     tag: 'ĐT',
     status: 'reserved',
     isPendingPlacement: true

@@ -11,8 +11,8 @@ export default function CompleteLiftModal({ task, isOpen, onClose, onSuccess }) 
   useEffect(() => {
     if (isOpen && task) {
       setErrorMessage('')
-      setCompletedLocation(task.toLocation || task.completedLocation || 'A01-05-02-3')
-      setNotes(`Hạ container an toàn vào vị trí ${task.toLocation || 'A01-05-02-3'}`)
+      setCompletedLocation(task.toLocation || task.completedLocation || 'A01.05.02.3')
+      setNotes(`Hạ container an toàn vào vị trí ${task.toLocation || 'A01.05.02.3'}`)
     }
   }, [isOpen, task])
 
@@ -133,13 +133,13 @@ export default function CompleteLiftModal({ task, isOpen, onClose, onSuccess }) 
           <div className="space-y-1">
             <label className="text-slate-700 font-semibold text-xs flex items-center gap-1.5">
               <span className="material-symbols-outlined text-slate-500 text-sm">location_on</span>
-              Vị Trí Hạ Container Thực Tế (Bay-Row-Tier) *
+              Vị Trí Hạ Container Thực Tế (Block.Bay.Row.Tier) *
             </label>
             <input
               type="text"
               value={completedLocation}
               onChange={e => setCompletedLocation(e.target.value.toUpperCase())}
-              placeholder="VD: A01-05-02-3"
+              placeholder="VD: A01.05.02.3"
               className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-mono font-bold text-xs uppercase focus:outline-none focus:border-slate-500 focus:bg-white"
             />
           </div>
