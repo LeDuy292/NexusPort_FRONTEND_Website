@@ -3478,7 +3478,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
               </div>
             </div>
 
-            {/* Hàng 2: Lọc Loại Container & Nguyên tắc TOS */}
+            {/* Hàng 2: Lọc Loại Container */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
@@ -3512,11 +3512,6 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                     </button>
                   )
                 })}
-              </div>
-
-              <div className="text-xs text-slate-500 font-medium flex items-center gap-1.5 bg-orange-50/70 border border-orange-100 px-3 py-1.5 rounded-xl">
-                <span className="material-symbols-outlined text-base text-orange-600">info</span>
-                Nguyên tắc TOS: Cont đáy hầm xếp trước (Lead time 180m); Cont trên boong xếp sau (60m).
               </div>
             </div>
           </div>
