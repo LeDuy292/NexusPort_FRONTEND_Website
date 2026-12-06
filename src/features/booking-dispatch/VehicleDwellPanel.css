@@ -1,11 +1,13 @@
 .vehicle-dwell-panel {
   display: grid;
-  gap: 10px;
+  gap: 16px;
   margin: 12px 0;
-  padding: 14px 16px;
-  border: 1px solid #dde6ea;
-  border-radius: 12px;
+  padding: 20px;
+  border: 1px solid var(--dispatch-border, #e8e8e8);
+  border-radius: 16px;
   background: #fff;
+  box-shadow: 0 1px 2px rgba(15,23,42,.05);
+  color: var(--dispatch-ink, #202020);
 }
 
 .vehicle-dwell-panel header,
@@ -18,28 +20,43 @@
 
 .vehicle-dwell-panel header { justify-content: space-between; }
 .vehicle-dwell-panel h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.vehicle-dwell-panel p { margin: 0; font-size: 13px; }
-.vehicle-dwell-panel button {
-  border: 1px solid #cfdae0;
-  border-radius: 6px;
-  padding: 4px 9px;
-  font-size: 13px;
+.vehicle-dwell-panel p { margin: 0; font-size: 13px; color: var(--dispatch-muted, #64748b); }
+.vehicle-dwell-panel button:not([aria-haspopup]) {
+  border: 1px solid var(--dispatch-border, #e8e8e8);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .vehicle-dwell-panel button[aria-pressed="true"],
-.vehicle-dwell-review button[type="submit"] { background: #145540; color: #fff; border-color: #145540; }
+.vehicle-dwell-review button[type="submit"] { background: var(--dispatch-accent, #ff682c); color: #fff; border-color: var(--dispatch-accent, #ff682c); }
 .vehicle-dwell-panel button:disabled { opacity: .45; }
-.vehicle-dwell-table { max-height: 65vh; overflow: auto; }
+.vehicle-dwell-table { max-height: 65vh; overflow: auto; border: 1px solid var(--dispatch-border, #e8e8e8); border-radius: 12px; }
 .vehicle-dwell-panel table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vehicle-dwell-panel th,
-.vehicle-dwell-panel td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #edf2f5; }
-.vehicle-dwell-panel th { position: sticky; top: 0; background: #f6f9fa; white-space: nowrap; }
+.vehicle-dwell-panel td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #f1f5f9; }
+.vehicle-dwell-panel th { position: sticky; top: 0; background: #f8fafc; color: #64748b; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.vehicle-dwell-panel tbody tr:last-child td { border-bottom: 0; }
+.vehicle-dwell-panel tbody tr:hover { background: #fafafa; }
+.vehicle-dwell-status { display: inline-flex; white-space: nowrap; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; border: 1px solid #e2e8f0; background: #f1f5f9; color: #475569; }
+.vehicle-dwell-status[data-status="PAID"] { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.vehicle-dwell-status[data-status="UNPAID"] { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.vehicle-dwell-status[data-status="REVIEW"] { background: #fffbeb; color: #b45309; border-color: #fde68a; }
 .vehicle-dwell-panel .vehicle-dwell-link { padding: 0; border: 0; color: #145540; text-decoration: underline; }
 .vehicle-dwell-panel [data-tone="due"] { color: #92400e; font-weight: 700; }
 .vehicle-dwell-panel [data-tone="overdue"] { color: #b91c1c; font-weight: 700; }
 .vehicle-dwell-reason { display: block; overflow-wrap: anywhere; }
 .vehicle-dwell-review { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
 .vehicle-dwell-review label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
-.vehicle-dwell-review :is(input, select) { min-height: 32px; border: 1px solid #cfdae0; border-radius: 6px; padding: 4px 8px; }
+.vehicle-dwell-review input { min-height: 36px; border: 1px solid #e8e8e8; border-radius: 12px; padding: 8px 12px; }
 .vehicle-dwell-review [role="alert"] { color: #b91c1c; }
+.vehicle-dwell-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.vehicle-dwell-filters label { display: grid; gap: 6px; width: min(100%, 320px); font-size: 12px; font-weight: 600; color: #64748b; }
+.vehicle-dwell-review label { min-width: 220px; }
+.arrival-page .vehicle-dwell-review button[type="submit"] { background: var(--dispatch-accent, #ff682c); color: #fff; border-color: var(--dispatch-accent, #ff682c); }
+.arrival-page .vehicle-dwell-panel button[aria-haspopup] { padding: 0 10px; border-radius: 12px; }
+@media (max-width: 600px) {
+  .vehicle-dwell-filters label { width: 100%; }
+  .vehicle-dwell-filters select { width: 100%; }
+}

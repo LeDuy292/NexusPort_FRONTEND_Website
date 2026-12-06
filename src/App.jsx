@@ -56,6 +56,7 @@ const DispatchHistory = lazy(() => import('./pages/Dispatch/DispatchHistory'))
 const YardIncidents = lazy(() => import('./pages/Dispatch/YardIncidents'))
 const CameraMonitoring = lazy(() => import('./pages/Camera/CameraMonitoring'))
 const GateBookingRequests = lazy(() => import('./pages/Dispatch/GateBookingRequests'))
+const CarrierBilling = lazy(() => import('./pages/Carrier/CarrierBilling'))
 
 // Import các trang Admin Portal
 const CarrierManagement = lazy(() => import('./pages/Admin/CarrierManagement'))
@@ -156,6 +157,7 @@ function App() {
           {/* 1. Nhóm Doanh nghiệp vận tải (Transport Company) */}
           <Route element={<RoleRoute allowedRoles={[ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF, ROLES.ADMINISTRATOR]} />}>
             <Route path="/carrier-portal" element={<CarrierPortal />} />
+            <Route path="/carrier-billing" element={<CarrierBilling />} />
             <Route path="/booking" element={<BookingManagement />} />
             <Route path="/fleet" element={<VehicleManagement />} />
             <Route path="/drivers" element={<DriverManagement />} />
