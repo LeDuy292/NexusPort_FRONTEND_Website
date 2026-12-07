@@ -1744,6 +1744,9 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
     }
   }
 
+  // Máy chủ trả 'COMPLETED', còn thao tác tại trang và realtime đặt 'HOÀN THÀNH'
+  const isGateOutDone = currentReq.status === 'COMPLETED' || currentReq.status === 'HOÀN THÀNH' || flowStep >= 5
+
   const STEPS = [
     { num: 1, title: 'Kiểm Tra Cổng', desc: 'Điều kiện giao cont' },
     { num: 2, title: 'Điều Động Thiết Bị', desc: 'Di chuyển đến ô bãi' },
@@ -2527,13 +2530,13 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                   <button
                     type="button"
                     onClick={handleConfirmGateOut}
-                    disabled={submitting || currentReq.status === 'COMPLETED'}
+                    disabled={submitting || isGateOutDone}
                     className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow-xs flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
                   >
                     <span className="material-symbols-outlined text-base">
-                      {currentReq.status === 'COMPLETED' ? 'check_circle' : 'logout'}
+                      {isGateOutDone ? 'check_circle' : 'logout'}
                     </span>
-                    {currentReq.status === 'COMPLETED' ? 'Đã hoàn tất xuất cổng' : 'Xác nhận xe xuất cổng'}
+                    {isGateOutDone ? 'Đã hoàn tất xuất cổng' : 'Xác nhận xe xuất cổng'}
                   </button>
                 </div>
               )}
