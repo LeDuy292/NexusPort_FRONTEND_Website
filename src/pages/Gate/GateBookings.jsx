@@ -469,7 +469,7 @@ export default function GateBookings() {
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-orange-500"
+            className="w-56 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-orange-500"
           >
             <option value="All">Tất cả trạng thái</option>
             <option value="Approved">Chờ vào cổng (Approved)</option>
@@ -483,7 +483,7 @@ export default function GateBookings() {
           <Select
             value={operationFilter}
             onChange={(e) => setOperationFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-orange-500"
+            className="w-56 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-orange-500"
           >
             <option value="All">Tất cả tác nghiệp</option>
             <option value="Pickup">Lấy Container (Giao vỏ/nhận hàng)</option>
@@ -494,7 +494,7 @@ export default function GateBookings() {
           <Select
             value={gateFilter}
             onChange={(e) => setGateFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-orange-500"
+            className="w-56 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-orange-500"
           >
             <option value="All">Tất cả cổng</option>
             <option value="GATE-01">GATE-01 · Cổng vào</option>

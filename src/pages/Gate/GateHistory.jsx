@@ -5,6 +5,7 @@ import Select from '../../components/ui/Select'
 export default function GateHistory() {
   const [historyLogs, setHistoryLogs] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [actionFilter, setActionFilter] = useState('All')
   const [resultFilter, setResultFilter] = useState('All')
@@ -18,6 +19,7 @@ export default function GateHistory() {
 
   const loadHistory = async () => {
     setLoading(true)
+    setLoadError('')
     const res = await gateService.getVerificationHistory()
     if (res.success && Array.isArray(res.data)) {
       // Map API fields sang UI format (kèm hình ảnh lưu trữ)
@@ -45,6 +47,7 @@ export default function GateHistory() {
       setHistoryLogs(mapped)
     } else {
       setHistoryLogs([])
+      setLoadError(res.error || 'Không tải được lịch sử kiểm soát cổng.')
     }
     setLoading(false)
   }
@@ -60,7 +63,7 @@ export default function GateHistory() {
         (log.bookingId || '').toLowerCase().includes(q)
       const matchA = actionFilter === 'All' || log.action === actionFilter
       const matchR = resultFilter === 'All' || log.result === resultFilter
-      const matchG = gateFilter === 'All' || log.gate === gateFilter
+      const matchG = gateFilter === 'All' || log.action === (gateFilter === 'Cổng Vào' ? 'CHECK-IN' : 'CHECK-OUT')
       return matchQ && matchA && matchR && matchG
     })
   }, [historyLogs, search, actionFilter, resultFilter, gateFilter])
@@ -161,16 +164,22 @@ export default function GateHistory() {
               key={label}
               value={val}
               onChange={(e) => setter(e.target.value)}
-              className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-orange-500"
+              className="w-44 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-orange-500"
             >
               {opts.map((o) => (
-                <option key={o}>{o === 'All' ? `${label}: Tất cả` : o === 'CHECK-IN' ? 'Vào cổng' : o === 'CHECK-OUT' ? 'Ra cổng' : o === 'Passed' ? 'Hợp lệ' : o === 'Rejected' ? 'Từ chối' : o === 'Pending' ? 'Chờ duyệt' : o}</option>
+                <option key={o} value={o}>{o === 'All' ? `${label}: Tất cả` : o === 'CHECK-IN' ? 'Vào cổng' : o === 'CHECK-OUT' ? 'Ra cổng' : o === 'Passed' ? 'Hợp lệ' : o === 'Rejected' ? 'Từ chối' : o === 'Pending' ? 'Chờ duyệt' : o}</option>
               ))}
             </Select>
           ))}
           <span className="text-xs text-slate-500 self-center">{filtered.length} bản ghi</span>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">
+          {loadError}
+        </div>
+      )}
 
       {/* History Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">

@@ -132,14 +132,10 @@ export default function ContainerVerification() {
   const [isScanning, setIsScanning] = useState(false)
   const [scanProgress, setScanProgress] = useState(100)
   const [toastMessage, setToastMessage] = useState('')
-  const [currentTime, setCurrentTime] = useState('')
 
   // Trạng thái AI ONNX Model
-  const [modelStatus, setModelStatus] = useState(null)
-  const [loadingModelStatus, setLoadingModelStatus] = useState(false)
 
   // Kết nối Socket.IO IoT Camera
-  const [iotConnected, setIotConnected] = useState(false)
 
   // Camera máy trạm
   const [cameraActive, setCameraActive] = useState(false)
@@ -199,41 +195,9 @@ export default function ContainerVerification() {
   // Lịch sử đối soát ca trực
   const [history, setHistory] = useState([])
 
-  // 1. Đồng hồ thời gian thực
-  useEffect(() => {
-    const update = () => {
-      const now = new Date()
-      setCurrentTime(
-        now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) +
-        ' · ' +
-        now.toLocaleDateString('vi-VN')
-      )
-    }
-    update()
-    const timer = setInterval(update, 1000)
-    return () => clearInterval(timer)
-  }, [])
-
   const showToast = (msg) => {
     setToastMessage(msg)
     setTimeout(() => setToastMessage(''), 5000)
-  }
-
-  // 2. Tải trạng thái mô hình AI container.onnx
-  const loadAiModelStatus = async () => {
-    setLoadingModelStatus(true)
-    try {
-      const res = await gateService.getContainerModelStatus()
-      if (res.success && res.data) {
-        setModelStatus(res.data)
-      } else {
-        setModelStatus({ isModelLoaded: false, message: res.error || 'Chưa nạp model' })
-      }
-    } catch (err) {
-      setModelStatus({ isModelLoaded: false, message: err.message })
-    } finally {
-      setLoadingModelStatus(false)
-    }
   }
 
   // 3. Tải danh sách bookings thực tế của cảng
@@ -250,10 +214,10 @@ export default function ContainerVerification() {
           || ''
         const seal = b.sealNumber
           || b.containerSelections?.[0]?.sealNumber
-          || (contId ? `SL-${contId.slice(-6)}` : 'SL-928371')
+          || ''
         const cType = b.containerSelections?.[0]?.containerTypeCode
           || b.containerType
-          || "40' HC"
+          || ''
         const plate = b.vehiclePlate
           || b.truckPlateNumber
           || b.truck?.licensePlate
@@ -263,14 +227,14 @@ export default function ContainerVerification() {
           || '—'
         const carrier = b.carrierName
           || b.carrier?.name
-          || 'Doanh nghiệp vận tải liên kết'
+          || '—'
         const sLine = b.shippingLine
           || b.shippingLineName
-          || 'MSC / Maersk Line'
+          || '—'
         const isDelivery = b.bookingType === 'Dropoff' || b.bookingType === 'Delivery'
 
         return {
-          bookingId: b.bookingCode || b.bookingNumber || (b.id ? b.id.substring(0, 10).toUpperCase() : 'GB-2026'),
+          bookingId: b.bookingCode || b.bookingNumber || (b.id ? b.id.substring(0, 10).toUpperCase() : '—'),
           fullId: b.id,
           containerId: contId,
           sealNumber: seal,
@@ -280,7 +244,7 @@ export default function ContainerVerification() {
           transportCompany: carrier,
           shippingLine: sLine,
           operation: isDelivery ? 'Hạ bãi xuất khẩu (Gate-in Export)' : 'Bốc bãi nhập khẩu (Gate-out Import)',
-          status: b.status || 'Đã duyệt điều độ',
+          status: b.status || '—',
           validFrom: b.validFrom || b.appointmentStart || null,
           validTo: b.validTo || b.appointmentEnd || null,
           isPaid: b.paidAt || b.isPaid || true,
@@ -297,7 +261,6 @@ export default function ContainerVerification() {
   }
 
   useEffect(() => {
-    loadAiModelStatus()
     loadPortBookings()
   }, [])
 
@@ -319,20 +282,12 @@ export default function ContainerVerification() {
       reconnectionDelay: 1000,
     })
 
-    socket.on('connect', () => {
-      setIotConnected(true)
-    })
-
-    socket.on('disconnect', () => {
-      setIotConnected(false)
-    })
-
     // Sự kiện xe đến cổng được camera IoT hoặc cảm biến cổng phát hiện
     socket.on('gate:iot_scan', (eventData) => {
       const plate = eventData?.detectedPlate ? eventData.detectedPlate.trim().toUpperCase() : ''
       if (!plate) return
 
-      const conf = eventData.plateConfidence ? Math.round(eventData.plateConfidence * 100) : 98
+      const conf = eventData.plateConfidence ? Math.round(eventData.plateConfidence * 100) : 0
       const overview = eventData.overviewImageUrl || null
 
       showToast(`🚗 [IoT Camera] Xe ${plate} vừa đến cổng! Đang tự động đối soát...`)
@@ -488,26 +443,26 @@ export default function ContainerVerification() {
       setScanProgress(90)
       const data = res.data || {}
       const hasAiId = Boolean(data.detectedContainerNumber)
-      const detectedId = data.detectedContainerNumber || (curBooking?.containerId && curBooking.containerId !== '—' ? curBooking.containerId : '')
-      const detectedType = data.detectedContainerType || curBooking?.containerType || "40' HC"
-      const confidence = data.idConfidence ? Math.round(data.idConfidence * 100) : (hasAiId ? 97 : 89)
+      const detectedId = data.detectedContainerNumber || ''
+      const detectedType = data.detectedContainerType || ''
+      const confidence = data.idConfidence ? Math.round(data.idConfidence * 100) : 0
 
       // Cập nhật kết quả container
       setDetectedContainer({
         containerId: detectedId,
-        sealNumber: curBooking?.sealNumber || 'SL-928371',
+        sealNumber: '',
         containerType: detectedType,
         confidence: confidence,
         imagePreview: previewUrl,
         annotatedImage: data.annotatedImageBase64 || previewUrl,
         rawOcrText: data.rawIdText || '',
         processingTimeMs: data.processingTimeMs || 0,
-        inspectionDecision: data.inspectionDecision || (detectedId === curBooking?.containerId ? 'PASS' : 'REVIEW_REQUIRED'),
+        inspectionDecision: data.inspectionDecision || (detectedId && detectedId === curBooking?.containerId ? 'PASS' : 'REVIEW_REQUIRED'),
         decisionReason: data.decisionReason || (hasAiId ? 'AI ONNX & OCR đã nhận diện thành công.' : 'Chưa nhận diện rõ số cont từ ảnh, vui lòng kiểm tra lại.'),
       })
 
       setManualContainerId(detectedId)
-      setManualSealNumber(curBooking?.sealNumber || 'SL-928371')
+      setManualSealNumber('')
 
       // Nếu trước đó chưa tìm được booking nhưng AI đọc được số container -> Tự động tìm lại Booking theo Container!
       if (!curBooking && detectedId) {
@@ -560,15 +515,7 @@ export default function ContainerVerification() {
       if (!blob) throw new Error('Không thể ghi lại khung hình camera')
       const previewUrl = URL.createObjectURL(blob)
 
-      // Nếu chưa có biển số quét, thử lấy biển số từ hàng chờ hoặc giữ nguyên
-      let currentBooking = matchedBooking
-      if (!currentBooking && portBookings.length > 0) {
-        // Tự động gán lượt xe đầu tiên đang tại cổng nếu chưa nhập
-        currentBooking = portBookings[0]
-        handleVehicleArrival(currentBooking.vehiclePlate, 95, previewUrl, 'LIVE_SCAN')
-      }
-
-      await executeContainerInspection(blob, previewUrl, scannedVehicle.plate, currentBooking)
+      await executeContainerInspection(blob, previewUrl, scannedVehicle.plate, matchedBooking)
     } catch (err) {
       setIsScanning(false)
       showToast(`⚠️ Lỗi capture camera: ${err.message}`)
@@ -581,46 +528,20 @@ export default function ContainerVerification() {
     if (!file) return
 
     const previewUrl = URL.createObjectURL(file)
-    // Nếu chưa có xe, lấy booking mẫu đầu tiên để đối chiếu
-    let curBkg = matchedBooking
-    if (!curBkg && portBookings.length > 0) {
-      curBkg = portBookings[0]
-      handleVehicleArrival(curBkg.vehiclePlate, 95, previewUrl, 'FILE_UPLOAD')
-    }
-
-    await executeContainerInspection(file, previewUrl, scannedVehicle.plate, curBkg)
+    await executeContainerInspection(file, previewUrl, scannedVehicle.plate, matchedBooking)
     e.target.value = ''
   }
 
-  // 10. Nút kiểm thử nhanh: Nạp xe mẫu đến cổng
-  const handleSimulateArrival = (bookingSample) => {
-    if (!bookingSample) return
-    const arrivalTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    setScannedVehicle({
-      plate: bookingSample.vehiclePlate,
-      confidence: 98.5,
-      arrivalTime: arrivalTime,
-      source: 'MÔ_PHỎNG_XE_ĐẾN',
-    })
-    setMatchedBooking(bookingSample)
-
-    // Tự động nạp container của xe đó
+  // 10. Chọn một lịch hẹn trong hàng xe để đối soát (container phải quét hoặc nhập tay)
+  const handleSelectBooking = (booking) => {
+    handleVehicleArrival(booking.vehiclePlate, 0, null, 'MANUAL_LOOKUP')
+    setMatchedBooking(booking)
     setDetectedContainer({
-      containerId: bookingSample.containerId || 'MSCU7182901',
-      sealNumber: bookingSample.sealNumber || 'SL-928371',
-      containerType: bookingSample.containerType || "40' HC",
-      confidence: 96.5,
-      imagePreview: '/images/container_ocr_camera.jpg',
-      annotatedImage: '/images/container_ocr_camera.jpg',
-      rawOcrText: bookingSample.containerId || 'MSCU7182901',
-      processingTimeMs: 245,
-      inspectionDecision: 'PASS',
-      decisionReason: 'Xe đến cổng và đã nhận diện khớp hồ sơ.',
+      containerId: '', sealNumber: '', containerType: '', confidence: 0, imagePreview: null,
+      annotatedImage: null, rawOcrText: '', processingTimeMs: 0, inspectionDecision: '', decisionReason: '',
     })
-    setManualContainerId(bookingSample.containerId || 'MSCU7182901')
-    setManualSealNumber(bookingSample.sealNumber || 'SL-928371')
-
-    showToast(`🚗 Xe ${bookingSample.vehiclePlate} vừa tới làn cổng! Hệ thống đã tự động đối soát lịch hẹn.`)
+    setManualContainerId('')
+    setManualSealNumber('')
   }
 
   // 11. Xử lý tra cứu nhanh biển số hoặc mã lệnh
@@ -707,8 +628,9 @@ export default function ContainerVerification() {
         notes: `Gate Officer duyệt xe ${scannedVehicle.plate} và container ${detectedContainer.containerId} qua cổng đúng lịch hẹn.`
       })
 
+      if (!res.success) throw new Error(res.error)
       const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      const recordCode = res.data?.verificationCode || `GVR-${Math.floor(1000 + Math.random() * 9000)}`
+      const recordCode = res.data?.verificationCode || '—'
 
       const newEntry = {
         id: recordCode,
@@ -719,7 +641,7 @@ export default function ContainerVerification() {
         containerId: detectedContainer.containerId || matchedBooking?.containerId,
         sealNumber: detectedContainer.sealNumber || matchedBooking?.sealNumber,
         scheduleStatus: scheduleCheck.badgeText,
-        method: `AI ONNX & Quét Cổng (${detectedContainer.confidence || 96}%)`,
+        method: `AI ONNX & Quét Cổng (${detectedContainer.confidence}%)`,
         status: 'PASSED',
         image: detectedContainer.annotatedImage || detectedContainer.imagePreview,
         resultText: selectedGate === 'GATE_IN' ? 'Cho phép Gate-in vào bãi' : 'Cho phép Gate-out xuất cảng'
@@ -739,7 +661,7 @@ export default function ContainerVerification() {
     e.preventDefault()
     setIsSubmittingDecision(true)
     try {
-      await gateService.recordContainerDecision({
+      const res = await gateService.recordContainerDecision({
         bookingNumber: matchedBooking?.bookingId,
         containerNumber: detectedContainer.containerId || matchedBooking?.containerId || 'UNKNOWN',
         detectedContainerType: detectedContainer.containerType,
@@ -749,10 +671,11 @@ export default function ContainerVerification() {
         gateType: selectedGate === 'GATE_IN' ? 'GateIn' : 'GateOut',
         notes: `Từ chối qua cổng: [${incidentSeverity}] ${incidentType} - ${incidentNote}`
       })
+      if (!res.success) throw new Error(res.error)
 
       const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       const newEntry = {
-        id: `INC-${Math.floor(1000 + Math.random() * 9000)}`,
+        id: res.data?.verificationCode || `INC-${Date.now()}`,
         time: nowTime,
         gate: selectedGate === 'GATE_IN' ? 'Cổng Vào' : 'Cổng Ra',
         bookingId: matchedBooking?.bookingId || '—',
@@ -798,32 +721,7 @@ export default function ContainerVerification() {
 
       {/* ══ HEADER ĐIỀU KHIỂN & CHỌN CỔNG ══ */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-sm">login</span>
-              Kiểm Soát Cổng Tự Động (Smart Gate)
-            </span>
-            <span className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 ${
-              iotConnected ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'
-            }`}>
-              <span className={`w-2 h-2 rounded-full ${iotConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
-              {iotConnected ? 'Cảm Biến IoT & Socket: Trực Tuyến' : 'Cảm Biến Cổng: Ngoại Tuyến'}
-            </span>
-            <span
-              onClick={loadAiModelStatus}
-              title={modelStatus?.message || 'Trạng thái AI'}
-              className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
-                modelStatus?.isModelLoaded ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-              }`}
-            >
-              <span className="material-symbols-outlined text-sm">psychology</span>
-              <span>{loadingModelStatus ? 'Đang nạp AI...' : modelStatus?.isModelLoaded ? 'AI container.onnx: Sẵn Sàng' : 'AI: Chưa nạp'}</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Cổng Vào / Cổng Ra + Đồng hồ */}
+        {/* Cổng Vào / Cổng Ra */}
         <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto justify-start xl:justify-end">
           <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
             <button
@@ -846,10 +744,6 @@ export default function ContainerVerification() {
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 bg-slate-100 border border-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>{currentTime}</span>
-          </div>
         </div>
       </div>
 
@@ -892,16 +786,6 @@ export default function ContainerVerification() {
               <span>Tải Ảnh Container</span>
             </button>
 
-            {portBookings.length > 0 && (
-              <button
-                onClick={() => handleSimulateArrival(portBookings[0])}
-                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                title="Mô phỏng xe đăng ký đến cổng để kiểm thử luồng tự động"
-              >
-                <span className="material-symbols-outlined text-sm">play_arrow</span>
-                <span>Thử Xe Đến Cổng</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -921,7 +805,7 @@ export default function ContainerVerification() {
                 return (
                   <button
                     key={b.bookingId}
-                    onClick={() => handleSimulateArrival(b)}
+                    onClick={() => handleSelectBooking(b)}
                     className={`flex-shrink-0 px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
@@ -1207,7 +1091,7 @@ export default function ContainerVerification() {
                       type="text"
                       value={manualSealNumber}
                       onChange={(e) => setManualSealNumber(e.target.value)}
-                      placeholder="Số chì (SL-928371)"
+                      placeholder="Số chì"
                       className="px-2.5 py-1.5 border border-slate-300 rounded-lg font-mono text-xs"
                     />
                   </div>

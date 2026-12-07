@@ -113,7 +113,7 @@ export default function GateIncidents() {
           ['Làn cổng', gateFilter, setGateFilter, ['All', 'Cổng Vào', 'Cổng Ra']],
         ].map(([label, val, setter, opts]) => (
           <Select key={label} value={val} onChange={e => setter(e.target.value)}
-            className="px-3.5 py-2 bg-fog border border-chalk rounded-xl text-carbon focus:outline-none focus:border-signal-orange">
+            className="w-48 px-3.5 py-2 bg-fog border border-chalk rounded-xl text-carbon focus:outline-none focus:border-signal-orange">
             {opts.map(o => <option key={o} value={o}>{o === 'All' ? `${label}: Tất cả` : o === 'Pending' ? 'Chờ xử lý' : o === 'Under Review' ? 'Đang xem xét' : o === 'Resolved' ? 'Đã giải quyết' : o === 'Rejected' ? 'Từ chối' : o === 'Low' ? 'Thấp' : o === 'Medium' ? 'Trung bình' : o === 'High' ? 'Cao' : o === 'Critical' ? 'Khẩn cấp' : o}</option>)}
           </Select>
         ))}
