@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { containerService } from '../../services/containerService'
 import { bookingService } from '../../services/bookingService'
 import { aiVisionService } from '../../services/aiVisionService'
+import { AI_DOCUMENT_SCAN_ENABLED } from '../../config/features'
 import BookingSourcePicker from './BookingSourcePicker'
 import BookingFleetDetails from './BookingFleetDetails'
 import { bookingWindow, suggestedBookingWindow, sourceOperation, retainAvailableFleet } from '../../features/booking-dispatch/bookingPlanning'
@@ -607,7 +608,7 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
 
       // Tự động gọi AI Vision quét ảnh chứng từ đầu tiên vừa upload (không cần bấm nút thêm)
       const firstImage = files.find((f) => f.type?.startsWith('image/') || /\.(jpe?g|png|webp|bmp)$/i.test(f.name || ''))
-      if (firstImage) {
+      if (firstImage && AI_DOCUMENT_SCAN_ENABLED) {
         void autoScanUploadedDocument(opIndex, firstImage, docType)
       }
     } catch (err) {
@@ -1214,7 +1215,7 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
                       <span className="text-[11px] font-extrabold uppercase text-slate-400 tracking-wider block">
                         Thông Tin Chứng Từ Tham Chiếu Theo Nghiệp Vụ
                       </span>
-                      {aiDocBusyIdx === idx ? (
+                      {AI_DOCUMENT_SCAN_ENABLED && (aiDocBusyIdx === idx ? (
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-signal-orange">
                           <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>
                           AI đang tự động quét chứng từ vừa tải lên…
@@ -1224,10 +1225,10 @@ export default function ContainerBookingForm({ onSaved, onClose, exportContext }
                           <span className="material-symbols-outlined text-xs text-signal-orange">auto_awesome</span>
                           Tự động quét & đối chiếu khi tải ảnh chứng từ
                         </span>
-                      )}
+                      ))}
                     </div>
 
-                    {aiDocFeedback[idx] && (
+                    {AI_DOCUMENT_SCAN_ENABLED && aiDocFeedback[idx] && (
                       <div className={`rounded-xl border px-3 py-2 text-[11px] space-y-1 ${aiDocFeedback[idx].error ? 'border-red-200 bg-red-50 text-red-800' : aiDocFeedback[idx].warnings?.length ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
                         {aiDocFeedback[idx].error ? (
                           <div className="font-semibold">{aiDocFeedback[idx].error}</div>

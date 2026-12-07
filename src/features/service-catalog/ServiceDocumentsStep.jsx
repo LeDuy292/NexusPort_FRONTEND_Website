@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { bookingService } from '../../services/bookingService'
 import aiVisionService from '../../services/aiVisionService'
+import { AI_DOCUMENT_SCAN_ENABLED } from '../../config/features'
 import { draftError } from './serviceDraftsApi'
 
 const SPEC_TO_AI_DOCTYPE = {
@@ -261,7 +262,7 @@ export function ServiceDocumentsStep({
       onChangeDocuments(nextDocs)
 
       // Tự động chạy AI Nhóm 1 quét & đối chiếu chứng từ ngay sau khi tải lên (hỗ trợ cả Ảnh và PDF)
-      void runAiScanForSpec(spec, file)
+      if (AI_DOCUMENT_SCAN_ENABLED) void runAiScanForSpec(spec, file)
 
     } catch (failure) {
       setError(draftError(failure))
@@ -408,12 +409,12 @@ export function ServiceDocumentsStep({
                       onClick={() => handleUploadClick(spec.type)}
                     >
                       <Upload size={15} />
-                      <span>Tải lên tệp chứng từ (AI tự quét Ảnh & PDF)</span>
+                      <span>{AI_DOCUMENT_SCAN_ENABLED ? 'Tải lên tệp chứng từ (AI tự quét Ảnh & PDF)' : 'Tải lên tệp chứng từ'}</span>
                     </button>
                   )}
 
                   {/* Khối kết quả AI Nhóm 1: OCR & Đối chiếu chứng từ tự động */}
-                  {aiScanning[spec.type] && (
+                  {AI_DOCUMENT_SCAN_ENABLED && aiScanning[spec.type] && (
                     <div
                       style={{
                         marginTop: 10,
@@ -433,7 +434,7 @@ export function ServiceDocumentsStep({
                     </div>
                   )}
 
-                  {!aiScanning[spec.type] && aiResults[spec.type] && (
+                  {AI_DOCUMENT_SCAN_ENABLED && !aiScanning[spec.type] && aiResults[spec.type] && (
                     <div
                       style={{
                         marginTop: 10,
