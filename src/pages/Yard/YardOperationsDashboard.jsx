@@ -22,7 +22,7 @@ const currentUserRole = () => {
   }
 }
 
-export default function YardOperationsDashboard() {
+export default function YardOperationsDashboard({ initialPlanId = 'ALL', initialVesselName = '', initialVoyageNumber = '' }) {
   const canChangeSlot = ['Dispatcher', 'Administrator'].includes(currentUserRole())
   const [toastMessage, setToastMessage] = useState('')
   const [todayDate] = useState(
@@ -59,7 +59,7 @@ export default function YardOperationsDashboard() {
 
   // Inbound Vessel Discharge & Smart Yard Allocation State
   const [dischargePlans, setDischargePlans] = useState([])
-  const [selectedPlanId, setSelectedPlanId] = useState('ALL')
+  const [selectedPlanId, setSelectedPlanId] = useState(initialPlanId)
   const [loadingPlans, setLoadingPlans] = useState(false)
   const [isPreAllocating, setIsPreAllocating] = useState(false)
 
@@ -244,7 +244,9 @@ export default function YardOperationsDashboard() {
 
       setDischargePlans(data)
       if (data.length > 0) {
-        setSelectedPlanId(prev => (keepSelection && prev && (prev === 'ALL' || data.some(p => p.manifestId === prev)) ? prev : 'ALL'))
+        setSelectedPlanId(prev => (keepSelection && prev && (prev === 'ALL' || data.some(p => p.manifestId === prev))
+          ? prev
+          : data.find(p => initialPlanId !== 'ALL' && p.voyageNumber === initialVoyageNumber && p.vesselName === initialVesselName)?.manifestId || 'ALL'))
       } else {
         setSelectedPlanId('ALL')
       }

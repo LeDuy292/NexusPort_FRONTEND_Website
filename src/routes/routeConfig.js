@@ -19,6 +19,9 @@ export const YARD_VISIT_READERS = [
 export const YARD_VISIT_OPERATORS = [ROLES.ADMINISTRATOR, ROLES.DISPATCHER, ROLES.YARD_OPERATOR, ROLES.GATE_OFFICER]
 
 export const routeConfig = [
+  { path: '/dispatcher/terminal-operations', allowedRoles: [ROLES.DISPATCHER, ROLES.ADMINISTRATOR] },
+  { path: '/dispatcher/terminal-operations/loading/:callKey', allowedRoles: [ROLES.DISPATCHER, ROLES.ADMINISTRATOR] },
+  { path: '/dispatcher/terminal-operations/discharge/:callKey', allowedRoles: [ROLES.DISPATCHER, ROLES.ADMINISTRATOR] },
   { path: '/carrier-billing', allowedRoles: [ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF] },
   { path: '/services', allowedRoles: [ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF, ROLES.ADMINISTRATOR] },
   { path: '/admin/service-catalog', allowedRoles: [ROLES.ADMINISTRATOR] },
