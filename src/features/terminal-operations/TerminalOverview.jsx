@@ -39,7 +39,7 @@ function FlowDrawing({ totals: t }) {
 function CallList({ calls, outgoing, search, view, query }) {
   const [page, setPage] = useState(1)
   useEffect(() => { setPage(1) }, [search, view, query])
-  const list = calls.filter(c => outgoing || c.counts.imports > 0 || c.importManifestIds?.length > 0 || c.counts.exports === 0).filter(c => `${c.vesselName} ${c.voyageNumber} ${c.berth || ''}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
+  const list = calls.filter(c => outgoing || c.counts.imports > 0 || c.importManifestIds?.length > 0 || c.counts.exports === 0).filter(c => `${c.vesselName} ${c.voyageNumber}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
     .filter(c => view === 'all' || (view === 'done' ? outgoing ? c.departed : c.arrived && c.counts.inYard === c.counts.imports : outgoing ? !c.departed : !c.arrived || c.counts.inYard < c.counts.imports))
     .sort((a,b) => compareCalls(a,b,outgoing))
   const { start, end } = pageWindow(list.length, 5, page)
@@ -48,13 +48,13 @@ function CallList({ calls, outgoing, search, view, query }) {
     {!list.length && <div className="tvo-empty"><Icon name="sailing" /><strong>Không có chuyến phù hợp</strong><span>Thử đổi ngày hoặc bộ lọc đang chọn.</span></div>}
     <div className="tvo-call-list">{list.slice(start, end).map(c => {
       const total = outgoing ? c.counts.exports : c.counts.imports, done = outgoing ? c.counts.loaded : c.counts.inYard
-      return <Link className="tvo-call-card" key={c.key} onClick={() => rememberTerminalCall(c)} onPointerEnter={() => preloadTerminalCall(!outgoing)} onFocus={() => preloadTerminalCall(!outgoing)} to={`/dispatcher/terminal-operations/${outgoing ? 'loading' : 'discharge'}/${encodeURIComponent(c.key)}${query}`}>
+      return <Link className="tvo-call-card" key={c.key} onClick={() => rememberTerminalCall(c)} onPointerEnter={() => preloadTerminalCall(!outgoing, c)} onFocus={() => preloadTerminalCall(!outgoing)} to={`/dispatcher/terminal-operations/${outgoing ? 'loading' : 'discharge'}/${encodeURIComponent(c.key)}${query}`}>
         <div className="tvo-call-top"><div><h3>{c.vesselName || 'Chưa có tên tàu'}</h3><span className="tvo-mono">{c.voyageNumber}</span></div><span className={`tvo-pill tvo-${callState(c,outgoing).status.toLowerCase()}`}>{callState(c,outgoing).label}</span></div>
-        <div className="tvo-call-meta"><span><Icon name="anchor" />{c.berth || 'Chưa phân cầu bến'}</span><span><Icon name="schedule" />{outgoing ? 'ETD' : 'ETA'}: {timeVn(outgoing ? c.etd : c.eta)}</span></div>
+        <div className="tvo-call-meta"><span><Icon name="schedule" />{outgoing ? 'ETD' : 'ETA'}: {timeVn(outgoing ? c.etd : c.eta)}</span></div>
         <div className="tvo-actual">{(outgoing ? c.departedAt : c.arrivedAt) ? `Thực tế: ${timeVn(outgoing ? c.departedAt : c.arrivedAt)}` : '\u00a0'}</div>
         <div className="tvo-card-progress"><span>{outgoing ? 'Đã xếp tàu' : 'Đã hạ bãi'}</span><strong>{count(done)} <small>/ {count(total)} cont</small></strong></div>
         <Progress done={done} total={total} orange={outgoing} />
-        <div className="tvo-card-footer"><span>{outgoing ? `${count(c.counts.ready)} sẵn sàng · ${count(c.counts.excluded)} không xếp` : `${count(c.counts.allocated)} đã có vị trí bãi`}</span><strong>{outgoing ? 'Xem kế hoạch xếp' : 'Xem kế hoạch dỡ'} <Icon name="arrow_forward" /></strong></div>
+        <div className="tvo-card-footer"><span>{outgoing ? `${count(c.counts.exports-c.counts.loaded-c.counts.excluded)} chờ xếp · ${count(c.counts.excluded)} không xếp` : `${count(c.counts.allocated)} đã có vị trí bãi`}</span><strong>{outgoing ? 'Xem kế hoạch xếp' : 'Xem kế hoạch dỡ'} <Icon name="arrow_forward" /></strong></div>
       </Link>
     })}</div>
     <Pagination total={list.length} size={5} page={page} onChange={setPage} label={outgoing ? 'Danh sách tàu rời cảng' : 'Danh sách tàu cập cảng'} />
@@ -78,7 +78,7 @@ export default function TerminalOverview() {
         ['outbox','Container xuất',t.exports,`${count(t.loaded)} đã xếp tàu · ${count(t.exports-t.loaded-t.excluded)} còn lại · ${count(t.excluded)} không xếp`,'orange'],
       ].map(([icon,label,value,note,color]) => <article className="tvo-kpi" key={label}><div className="tvo-kpi-title"><span>{label}</span><div className={`tvo-icon ${color}`}><Icon name={icon} /></div></div><strong>{count(value)}</strong><p>{note}</p></article>)}</div>
       <FlowDrawing totals={t} />
-      <div className="tvo-toolbar"><div className="tvo-tabs" aria-label="Lọc tiến độ">{[['all','Tất cả'],['active','Cần xử lý'],['done','Hoàn tất']].map(([key,label]) => <button key={key} className={view===key ? 'active' : ''} aria-pressed={view===key} onClick={() => update('view',key)}>{label}</button>)}</div><label className="tvo-search"><Icon name="search" /><input aria-label="Tìm tàu hoặc số chuyến" placeholder="Tìm tên tàu, số chuyến, cầu bến…" value={search} onChange={e => update('q',e.target.value)} /></label></div>
+      <div className="tvo-toolbar"><div className="tvo-tabs" aria-label="Lọc tiến độ">{[['all','Tất cả'],['active','Cần xử lý'],['done','Hoàn tất']].map(([key,label]) => <button key={key} className={view===key ? 'active' : ''} aria-pressed={view===key} onClick={() => update('view',key)}>{label}</button>)}</div><label className="tvo-search"><Icon name="search" /><input aria-label="Tìm tàu hoặc số chuyến" placeholder="Tìm tên tàu, số chuyến…" value={search} onChange={e => update('q',e.target.value)} /></label></div>
       <div className="tvo-columns"><CallList calls={data.arrivals} outgoing={false} {...{ search, view, query }} /><CallList calls={data.departures} outgoing {...{ search, view, query }} /></div>
       {data.unscheduled.length > 0 && <section className="tvo-panel tvo-unscheduled"><h2><Icon name="event_busy" /> {data.unscheduled.length} chuyến chưa có lịch tại cảng</h2>{data.unscheduled.map(c => <Link key={c.key} to={`/dispatcher/terminal-operations/${c.exportVoyageId ? 'loading' : 'discharge'}/${encodeURIComponent(c.key)}${query}`}>{c.vesselName} · {c.voyageNumber}<Icon name="arrow_forward" /></Link>)}</section>}
 

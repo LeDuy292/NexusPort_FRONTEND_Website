@@ -831,7 +831,7 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
             <div className="p-4 min-w-0">
               <div className="text-xs font-medium text-slate-500">Chuyến tàu</div>
               <div className="mt-1 font-bold text-slate-900 truncate" title={activePlan.vesselName}>{activePlan.vesselName}</div>
-              <div className="mt-0.5 text-xs text-slate-500 truncate">{[activePlan.voyageNumber, activePlan.berthCode ? `Bến ${activePlan.berthCode}` : null].filter(Boolean).join(' · ') || '—'}</div>
+              <div className="mt-0.5 text-xs text-slate-500 truncate">{[activePlan.voyageNumber, null].filter(Boolean).join(' · ') || '—'}</div>
             </div>
             <div className="p-4">
               <div className="text-xs font-medium text-slate-500">Tổng container</div>
@@ -887,7 +887,7 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
                     </option>
                     {dischargePlans.map((p, idx) => (
                       <option key={`${p.manifestId}-${idx}`} value={p.manifestId}>
-                        {p.vesselName} ({p.voyageNumber}) · {p.totalContainers} cont · Bến {p.berthCode}
+                        {p.vesselName} ({p.voyageNumber}) · {p.totalContainers} cont
                       </option>
                     ))}
                   </>
