@@ -45,7 +45,16 @@ function collectOptions(children, out = []) {
 const LAYOUT_CLASS = /^(w-|min-w-|max-w-|flex-|grow|shrink|basis-|col-span-|row-span-|self-|justify-self|order-|sm:w-|md:w-|lg:w-|xl:w-|sm:flex-|md:flex-|lg:flex-|sm:col-span-|md:col-span-|lg:col-span-|sm:min-w-|md:min-w-|lg:min-w-|sm:max-w-|md:max-w-|lg:max-w-)/
 const COMPACT_CLASS = /(^|\s)(text-xs|text-\[1[01]px\]|h-8|h-9|py-1|py-1\.5)(\s|$)/
 
-export default function Select({
+export default function Select(props) {
+  if (props.multiple) {
+    const nativeProps = { ...props }
+    for (const key of ['options', 'wrapperClassName', 'align', 'panelMinWidth', 'placeholder', 'size']) delete nativeProps[key]
+    return <select {...nativeProps} multiple>{props.children}</select>
+  }
+  return <SingleSelect {...props} />
+}
+
+function SingleSelect({
   value,
   defaultValue,
   onChange,
@@ -66,16 +75,6 @@ export default function Select({
   panelMinWidth,
   ...rest
 }) {
-  // select nhiều lựa chọn: giữ nguyên bản gốc
-  if (multiple) {
-    const { ['aria-label']: ariaLabel, ...others } = rest
-    return (
-      <select value={value} defaultValue={defaultValue} onChange={onChange} onBlur={onBlur} className={className} disabled={disabled} required={required} name={name} id={id} title={title} multiple aria-label={ariaLabel} {...others}>
-        {children}
-      </select>
-    )
-  }
-
   const controlled = value !== undefined
   const [inner, setInner] = useState(defaultValue !== undefined ? String(defaultValue) : undefined)
   const options = useMemo(() => (optionsProp
