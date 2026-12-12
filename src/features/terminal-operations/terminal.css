@@ -11,3 +11,10 @@
 @media(max-width:760px){.tvo-page{padding:18px 14px 28px}}
 @media(max-width:1100px){.tvo-kpis{gap:10px}.tvo-kpi{padding:16px}.tvo-header{align-items:start}.tvo-flow{padding:16px}.tvo-call-top{flex-wrap:wrap}.tvo-card-footer{flex-wrap:wrap}.tvo-loading-controls{align-items:stretch}.tvo-milestones{gap:4px;padding:12px}.tvo-milestones>span{font-size:10px}}
 @media(max-width:760px){.tvo-header{flex-direction:column;gap:15px}.tvo-header h1{font-size:25px}.tvo-header-actions{width:100%}.tvo-header-actions input{flex:1}.tvo-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tvo-kpi>strong{font-size:28px}.tvo-kpi p{font-size:10px}.tvo-columns{grid-template-columns:1fr;gap:18px}.tvo-toolbar{align-items:stretch}.tvo-toolbar .tvo-search{width:100%;min-width:0}.tvo-flow-caption>span:last-child{display:none}.tvo-flow-labels strong{font-size:10px}.tvo-flow-labels span{font-size:9px}.tvo-flow-labels a{padding:5px 0}.tvo-milestones{grid-template-columns:1fr}.tvo-selection-bar{align-items:stretch;flex-direction:column}.tvo-selection-bar>div{justify-content:space-between}.tvo-loading-controls .tvo-search{min-width:100%;order:3}.tvo-loading-controls .tvo-tabs{width:100%}.tvo-loading-controls .tvo-tabs button{flex:1;font-size:11px}.tvo-loading-controls select{width:100%}.tvo-footnote{align-items:start}.tvo-dialog{padding:21px}}
+/* Explicit placement survives Tailwind Preflight's dialog margin reset. */
+.tvo-dialog{position:fixed;inset:0;margin:auto;max-width:calc(100vw - 32px);max-height:85dvh}
+.tvo-spinner{display:block;width:32px;height:32px;border:3px solid #dbe5ed;border-top-color:#df762e;border-radius:50%;animation:tvo-spin .8s linear infinite;flex-shrink:0}
+@keyframes tvo-spin{to{transform:rotate(360deg)}}
+.tvo-refreshing .material-symbols-outlined{animation:tvo-spin .8s linear infinite}
+
+.tvo-spin-icon{animation:tvo-spin .8s linear infinite}

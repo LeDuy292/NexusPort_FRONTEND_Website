@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import YardOperationsDashboard from '../../pages/Yard/YardOperationsDashboard'
+import Toast from '../../components/ui/Toast'
 import { terminalService, terminalError, timeVn, loadingLabels } from './terminalService'
 import { useTerminalData } from './useTerminalData'
 import { DataState, Icon, Status } from './TerminalOverview'
 import './terminal.css'
+const YardOperationsDashboard = lazy(() => import('../../pages/Yard/YardOperationsDashboard'))
 
 function ConfirmDialog({ confirmation, busy, error, onClose, onSubmit, call }) {
   const dialog = useRef(null)
@@ -12,7 +14,7 @@ function ConfirmDialog({ confirmation, busy, error, onClose, onSubmit, call }) {
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])
   const { action, ids } = confirmation
   const titles = { arrive: 'Xác nhận tàu cập cảng', load: 'Xác nhận container đã lên tàu', exclude: 'Không xếp container chuyến này', depart: 'Xác nhận tàu rời cảng' }
-  return <dialog ref={dialog} className="tvo-dialog" onCancel={e => { e.preventDefault(); if (!busy) onClose() }}>
+  return createPortal(<dialog ref={dialog} className="tvo-dialog" aria-label={titles[action]} onCancel={e => { e.preventDefault(); if (!busy) onClose() }}>
     <form onSubmit={e => { e.preventDefault(); onSubmit(reason) }}><div className="tvo-dialog-head"><div className="tvo-icon orange"><Icon name={action==='depart' ? 'sailing' : 'fact_check'} /></div><button type="button" aria-label="Đóng xác nhận" className="tvo-button" disabled={busy} onClick={onClose}><Icon name="close" /></button></div>
       <h2>{titles[action]}</h2><p>{call.vesselName} · Chuyến {call.voyageNumber}</p>
       {ids.length > 0 && <><strong>{ids.length} container đã chọn</strong><div className="tvo-selected-list">{call.exports.filter(c => ids.includes(c.id)).map(c => <span key={c.id} className="tvo-mono">{c.containerNumber}</span>)}</div></>}
@@ -23,7 +25,7 @@ function ConfirmDialog({ confirmation, busy, error, onClose, onSubmit, call }) {
       {error && <div className="tvo-alert" role="alert">{error}</div>}
       <div className="tvo-dialog-actions"><button type="button" className="tvo-button" disabled={busy} onClick={onClose}>Quay lại</button><button className="tvo-button primary" disabled={busy || (action==='exclude' && reason.trim().length<3)}>{busy ? 'Đang lưu…' : 'Xác nhận'}</button></div>
     </form>
-  </dialog>
+  </dialog>, document.body)
 }
 export default function TerminalCall({ discharge = false }) {
   const { callKey } = useParams()
@@ -69,14 +71,14 @@ export default function TerminalCall({ discharge = false }) {
   return <div className="tvo-page">
     <Link className="tvo-back" to={`/dispatcher/terminal-operations${location.search}`}><Icon name="arrow_back" /> Điều độ tàu & bãi</Link>
     {!call ? <DataState {...{ loading, error, reload }} /> : <>
-      <header className="tvo-header"><div><span className="tvo-eyebrow">{discharge ? 'KẾ HOẠCH DỠ TÀU' : 'KẾ HOẠCH XẾP TÀU'}</span><h1>{call.vesselName}</h1><p><span className="tvo-mono">{call.voyageNumber}</span> · {call.berth || 'Chưa phân cầu bến'} · {discharge ? 'ETA' : 'ETD'} {timeVn(discharge ? call.eta : call.etd)}</p></div><div className="tvo-header-actions"><Status status={call.status} /><button className="tvo-button" onClick={reload} disabled={busy || loading} aria-label="Tải lại chuyến"><Icon name="refresh" /></button>{!call.arrived && <button className="tvo-button primary" disabled={busy} onClick={() => open('arrive')}><Icon name="anchor" /> Xác nhận cập cảng</button>}{!discharge && call.arrived && !call.departed && <button className="tvo-button primary" disabled={busy || remaining>0 || call.imports.some(c => !['IN_YARD','GATED_OUT','DELIVERED'].includes(c.dischargeStatus))} onClick={() => open('depart')}><Icon name="sailing" /> Xác nhận tàu rời cảng</button>}</div></header>
-      {notice && <div className="tvo-success" role="status"><Icon name="check_circle" />{notice}</div>}
+      <header className="tvo-header"><div><span className="tvo-eyebrow">{discharge ? 'KẾ HOẠCH DỠ TÀU' : 'KẾ HOẠCH XẾP TÀU'}</span><h1>{call.vesselName}</h1><p><span className="tvo-mono">{call.voyageNumber}</span> · {call.berth || 'Chưa phân cầu bến'} · {discharge ? 'ETA' : 'ETD'} {timeVn(discharge ? call.eta : call.etd)}</p></div><div className="tvo-header-actions"><Status status={call.status} /><button className="tvo-button" onClick={reload} disabled={busy || loading} aria-label="Tải lại chuyến"><Icon name="refresh" spinning={loading} /></button>{!call.arrived && <button className="tvo-button primary" disabled={busy} onClick={() => open('arrive')}><Icon name="anchor" /> Xác nhận cập cảng</button>}{!discharge && call.arrived && !call.departed && <button className="tvo-button primary" disabled={busy || remaining>0 || call.imports.some(c => !['IN_YARD','GATED_OUT','DELIVERED'].includes(c.dischargeStatus))} onClick={() => open('depart')}><Icon name="sailing" /> Xác nhận tàu rời cảng</button>}</div></header>
+      <Toast message={notice} onClose={() => setNotice('')} />
       {actionError && !confirmation && <div className="tvo-alert" role="alert">{actionError}</div>}
       {error && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
       <div className="tvo-milestones"><span className={call.arrived ? 'done' : ''}><Icon name="anchor" />{call.arrived ? `Đã cập cảng${call.arrivedAt ? ' · '+timeVn(call.arrivedAt) : ''}` : 'Chờ tàu cập cảng'}</span><span className={call.counts.loaded>0 ? 'done' : ''}><Icon name="inventory_2" />{call.counts.loaded}/{call.counts.exports} container đã lên tàu</span><span className={call.departed ? 'done' : ''}><Icon name="sailing" />{call.departed ? `Đã rời cảng${call.departedAt ? ' · '+timeVn(call.departedAt) : ''}` : 'Chờ đối soát & rời cảng'}</span></div>
       {discharge ? <>
         {!call.manifestIds.length && <div className="tvo-empty"><Icon name="description" /><strong>Chuyến chưa có bản khai nhập gửi cảng</strong><span>Phần dỡ tàu sẽ có dữ liệu sau khi hãng tàu gửi bản khai.</span></div>}
-        {call.manifestIds.length>0 && <YardOperationsDashboard key={call.key} initialPlanId={call.imports[0]?.manifestId || call.manifestIds[0]} initialVesselName={call.vesselName} initialVoyageNumber={call.voyageNumber} />}
+        {call.manifestIds.length>0 && <Suspense fallback={<DataState />}><YardOperationsDashboard key={call.key} initialPlanId={call.imports[0]?.manifestId || call.manifestIds[0]} initialVesselName={call.vesselName} initialVoyageNumber={call.voyageNumber} /></Suspense>}
       </> : <>
         <div className="tvo-kpis compact">{[['Dự kiến xếp',call.counts.exports],['Sẵn sàng xếp',call.counts.ready],['Đã lên tàu',call.counts.loaded],['Không xếp chuyến này',call.counts.excluded]].map(([label,value]) => <article className="tvo-kpi" key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
         {!call.exportVoyageId && <div className="tvo-alert"><Icon name="info" />Chưa có chuyến xuất chính thức liên kết với booking. Danh sách bản khai chỉ dùng đối chiếu, chưa thể xác nhận lên tàu.</div>}

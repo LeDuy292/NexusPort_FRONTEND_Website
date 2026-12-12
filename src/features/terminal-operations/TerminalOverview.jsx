@@ -4,10 +4,10 @@ import { terminalService, timeVn, todayVn } from './terminalService'
 import { useTerminalData } from './useTerminalData'
 import './terminal.css'
 
-export const Icon = ({ name, ...props }) => <span aria-hidden="true" className="material-symbols-outlined" {...props}>{name}</span>
+export const Icon = ({ name, spinning = false, ...props }) => <span aria-hidden="true" className={`material-symbols-outlined${spinning ? ' tvo-spin-icon' : ''}`} {...props}>{name}</span>
 export const Status = ({ status }) => <span className={`tvo-pill tvo-${status.toLowerCase()}`}>{({ SCHEDULED: 'Chờ cập cảng', OPERATING: 'Đang khai thác', DEPARTED: 'Đã rời cảng', READY: 'Sẵn sàng xếp', BLOCKED: 'Chưa đủ điều kiện', LOADED: 'Đã lên tàu', EXCLUDED: 'Không xếp chuyến này' })[status] || status}</span>
 export function DataState({ error, reload }) {
-  return <div className="tvo-data-state" role={error ? 'alert' : 'status'}><Icon name={error ? 'cloud_off' : 'progress_activity'} /><strong>{error || 'Đang tải dữ liệu khai thác…'}</strong>{error && <button className="tvo-button" onClick={reload}>Thử lại</button>}</div>
+  return <div className="tvo-data-state" role={error ? 'alert' : 'status'}>{error ? <Icon name="cloud_off" /> : <span className="tvo-spinner" aria-hidden="true" />}<strong>{error || 'Đang tải dữ liệu khai thác…'}</strong>{error && <button className="tvo-button" onClick={reload}>Thử lại</button>}</div>
 }
 const count = n => Number(n || 0).toLocaleString('vi-VN')
 function Progress({ done, total, orange = false }) {
@@ -60,7 +60,7 @@ export default function TerminalOverview() {
   const query = `?${new URLSearchParams({ date, q: search, view })}`
   const t = data?.totals
   return <div className="tvo-page">
-    <header className="tvo-header"><div><span className="tvo-eyebrow">ĐIỀU PHỐI KHAI THÁC</span><h1>Điều độ tàu & bãi</h1><p>Theo dõi chuyến tàu và khối lượng container trong ngày.</p></div><div className="tvo-header-actions"><button className="tvo-button" disabled={loading} onClick={reload} aria-label="Tải lại dữ liệu"><Icon name="refresh" /></button><button className="tvo-button" onClick={() => update('date',todayVn())}>Hôm nay</button><input aria-label="Ngày khai thác" className="tvo-input" type="date" value={date} onChange={e => e.target.value && update('date',e.target.value)} /></div></header>
+    <header className="tvo-header"><div><span className="tvo-eyebrow">ĐIỀU PHỐI KHAI THÁC</span><h1>Điều độ tàu & bãi</h1><p>Theo dõi chuyến tàu và khối lượng container trong ngày.</p></div><div className="tvo-header-actions"><button className="tvo-button" disabled={loading} onClick={reload} aria-label="Tải lại dữ liệu"><Icon name="refresh" spinning={loading} /></button><button className="tvo-button" onClick={() => update('date',todayVn())}>Hôm nay</button><input aria-label="Ngày khai thác" className="tvo-input" type="date" value={date} onChange={e => e.target.value && update('date',e.target.value)} /></div></header>
     {error && data && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
     {(!data && (loading || error)) ? <DataState {...{ loading, error, reload }} /> : data && <>
       <div className="tvo-kpis">{[

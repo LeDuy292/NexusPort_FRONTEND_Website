@@ -1,28 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { terminalError } from './terminalService'
+import { getCurrentToken } from '../../services/sessionValidation'
+import { terminalCache } from './terminalCache'
 export function useTerminalData(loader, identity) {
-  const [data, setData] = useState(null)
+  const key = `${getCurrentToken() || 'anonymous'}:${identity}`
+  const [data, updateData] = useState(() => terminalCache.peek(key) || null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [refresh, setRefresh] = useState(0)
   const loaderRef = useRef(loader)
-  const previousIdentity = useRef(identity)
+  const previousIdentity = useRef(key)
+  const setData = useCallback(value => updateData(previous => {
+    const next = typeof value === 'function' ? value(previous) : value
+    terminalCache.put(key, next)
+    return next
+  }), [key])
   loaderRef.current = loader
   useEffect(() => {
-    const controller = new AbortController()
+    let active = true
     setLoading(true)
-    if (previousIdentity.current !== identity) { setData(null); previousIdentity.current = identity }
+    if (previousIdentity.current !== key) { updateData(terminalCache.peek(key) || null); previousIdentity.current = key }
     setError('')
-    loaderRef.current(controller.signal).then(value => {
-      if (!controller.signal.aborted) setData(value)
-    }).catch(e => { if (!controller.signal.aborted) setError(terminalError(e)) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [identity, refresh])
+    const load = loaderRef.current
+    terminalCache.load(key, () => load()).then(value => {
+      if (active) updateData(previous => previous?.version > value?.version ? previous : value)
+    }).catch(e => { if (active) setError(terminalError(e)) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [key, refresh])
   useEffect(() => {
     const tick = () => { if (document.visibilityState === 'visible') setRefresh(n => n + 1) }
+    const invalidate = () => { terminalCache.clear(); tick() }
     const timer = setInterval(tick, 60000)
-    return () => clearInterval(timer)
-  }, [identity])
-  return { data, setData, error, loading, reload: useCallback(() => setRefresh(n => n + 1), []) }
+    window.addEventListener('terminal-operations-updated', invalidate)
+    return () => { clearInterval(timer); window.removeEventListener('terminal-operations-updated', invalidate) }
+  }, [key])
+  return { data: previousIdentity.current === key ? data : terminalCache.peek(key) || null, setData, error, loading, reload: useCallback(() => setRefresh(n => n + 1), []) }
 }
