@@ -1,0 +1,5 @@
+.np-toast{position:fixed;top:80px;right:24px;z-index:1000;display:flex;align-items:center;gap:12px;max-width:min(440px,calc(100vw - 32px));padding:14px 16px;border:1px solid #475569;border-radius:12px;background:#172b3c;color:#fff;box-shadow:0 12px 35px #15283a26;font:500 12px/1.6 Inter,system-ui,sans-serif;animation:np-toast-enter .2s ease-out}
+.np-toast>.material-symbols-outlined{color:#86d3a4;font-size:21px}.np-toast>span:nth-child(2){flex:1;overflow-wrap:anywhere}.np-toast button{border:0;background:transparent;color:#b8c7d2;padding:3px;cursor:pointer;display:flex}.np-toast button .material-symbols-outlined{font-size:18px}.np-toast button:focus-visible{outline:2px solid #f8b884;outline-offset:3px}
+@keyframes np-toast-enter{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:600px){.np-toast{top:76px;right:16px}}
+@media(prefers-reduced-motion:reduce){.np-toast{animation:none}}

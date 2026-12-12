@@ -152,7 +152,7 @@ export default function DispatcherDashboard() {
             </div>
           )}
           <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-            <Link to="/dispatcher/yard-discharge" className="px-3 h-9 rounded-lg bg-carbon hover:bg-graphite text-white text-xs font-semibold inline-flex items-center">Kế hoạch dỡ tàu</Link>
+            <Link to="/dispatcher/terminal-operations" className="px-3 h-9 rounded-lg bg-carbon hover:bg-graphite text-white text-xs font-semibold inline-flex items-center">Điều độ tàu &amp; bãi</Link>
             <Link to="/dispatcher/gate-bookings" className="px-3 h-9 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center">Lịch hẹn cổng</Link>
           </div>
         </Card>

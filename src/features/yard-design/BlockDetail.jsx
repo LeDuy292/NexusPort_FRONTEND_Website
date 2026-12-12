@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {padPosition,slotAddress,renderedSlotCoveringModule,isSelectedYardSlot,slotHasContent} from './positions'
 import Select from '../../components/ui/Select'
 
-export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,onOpenHistory,onOpenContainerDetail,focusPosition}){
+export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,onOpenHistory,onOpenContainerDetail,focusPosition,initialView,onViewChange}){
  const gridViewport=useRef(null)
  const [cellWidth,setCellWidth]=useState(40)
  useLayoutEffect(()=>{
@@ -13,8 +13,9 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
   const observer=new ResizeObserver(resize);observer.observe(element)
   return ()=>observer.disconnect()
  },[maxModules])
- const [size,setSize]=useState(area.planning.bayModules>1?40:20)
+ const [size,setSize]=useState(initialView?.size || (area.planning.bayModules>1?40:20))
  const [selection,setSelection]=useState(()=>{
+  if(initialView)return {module:initialView.module,row:initialView.row,tier:initialView.tier}
   const match=/^[A-G]\d{2}[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,2})$/i.exec(String(focusPosition||''))
   if(!match)return {module:0,row:1,tier:1}
   const bay=Number(match[1]),row=Number(match[2]),tier=Number(match[3])
@@ -22,8 +23,19 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
    ? {module:Math.min(area.planning.bayModules-1,Math.floor((bay-1)/2)),row,tier}
    : {module:0,row:1,tier:1}
  })
+ useEffect(()=>{
+  if(initialView){
+   setSize(initialView.size)
+   setSelection({module:initialView.module,row:initialView.row,tier:initialView.tier})
+  }
+ },[initialView])
+ const selectPosition=update=>{
+  const next=typeof update==='function'?update(selection):update
+  setSelection(next)
+  onViewChange?.({...next,size})
+ }
  useEffect(() => {
-  if (!focusPosition) return
+  if (!focusPosition || initialView) return
   const match = /^[A-G]\d{2}[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,2})$/i.exec(String(focusPosition || ''))
   if (match) {
     const bay = Number(match[1]), row = Number(match[2]), tier = Number(match[3])
@@ -35,7 +47,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
       })
     }
   }
- }, [focusPosition, area.planning.rows, area.planning.tiers, area.planning.bayModules])
+ }, [focusPosition, area.planning.rows, area.planning.tiers, area.planning.bayModules, initialView])
  const {bayModules,rows,tiers,lengthBasis}=area.planning
  const live=Array.isArray(inventorySlots)
  const isItem40 = (item) => {
@@ -59,7 +71,10 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
  const activeSlot = renderedSlotCoveringModule(inventorySlots,selection.module,selection.row,selection.tier)
  const address=activeSlot?{bay:activeSlot.bay,code:`${area.code}.${padPosition(activeSlot.bay)}.${padPosition(activeSlot.row)}.${activeSlot.tier}`,modules:Array.from({length:activeSlot.moduleSpan},(_,i)=>(activeSlot.moduleStart+i)*2-1)}:slotAddress(area,selection.module,selection.row,selection.tier,size)
  const displayedSize=activeSlot?(isItem40(activeSlot)?40:20):size
- const chooseSize=value=>{setSize(value);setSelection(current=>({...current,module:Math.min(current.module,bayModules-(value===40?2:1))}))}
+ const chooseSize=value=>{
+  const next={...selection,module:Math.min(selection.module,bayModules-(value===40?2:1))}
+  setSize(value);setSelection(next);onViewChange?.({...next,size:value})
+ }
  return <section className="yard-block-detail" aria-label={`Chi tiết block ${area.code}`}>
   <header className="yard-detail-heading"><div><button type="button" onClick={onBack}>← Toàn cảng</button><h2>Block {area.code}</h2><span className={lengthBasis==='user-count'?'count-source':'count-estimate'}>{lengthBasis==='user-count'?'Chiều dài theo số bạn cung cấp':'Chiều dài ước tính theo tỷ lệ'}</span></div><strong>{bayModules} vị trí 20ft / row</strong></header>
   <div className="yard-detail-metrics"><span><strong>{bayModules}</strong> mô-đun dọc Bay</span><span><strong>{rows}</strong> row</span><span><strong>{tiers}</strong> tier tối đa</span><span><strong>{bayModules*rows*tiers}</strong> TEU hình học</span></div>
@@ -252,7 +267,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
                 if (!hasContainer && size === 40 && index >= bayModules - 1) {
                   targetModule = bayModules - 2;
                 }
-                setSelection(current => ({
+                selectPosition(current => ({
                   ...current,
                   module: targetModule,
                   row
@@ -410,7 +425,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
       )}
     </div>
     </div><div className="yard-position-controls">    {<div className="yard-size-switch" role="group" aria-label="Kích thước container">{[20,40].map(value=><button type="button" key={value} disabled={value===40&&bayModules<2} aria-pressed={size===value} onClick={()=>chooseSize(value)}>{value}ft</button>)}</div>}
-    <label className="yard-tier-select">Chọn tier<Select aria-label="Chọn tier" value={selection.tier} onChange={event=>setSelection(current=>({...current,tier:Number(event.target.value)}))}>{Array.from({length:tiers},(_,i)=><option key={i+1} value={i+1}>Tier {i+1}</option>)}</Select></label>
+    <label className="yard-tier-select">Chọn tier<Select aria-label="Chọn tier" value={selection.tier} onChange={event=>selectPosition(current=>({...current,tier:Number(event.target.value)}))}>{Array.from({length:tiers},(_,i)=><option key={i+1} value={i+1}>Tier {i+1}</option>)}</Select></label>
 </div><div>    <div className="yard-tier-profile" aria-label="Mặt cắt tầng">
       {Array.from({length:tiers},(_,i)=>tiers-i).map(tier => {
         const tierSlot = renderedSlotCoveringModule(inventorySlots,selection.module,selection.row,tier);
@@ -436,7 +451,7 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
             type="button" 
             key={tier} 
             aria-pressed={isSelected} 
-            onClick={()=>setSelection(current=>({...current,tier}))}
+            onClick={()=>selectPosition(current=>({...current,tier}))}
             style={{
               display: 'flex',
               alignItems: 'center',
