@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { terminalCache as cache } from '../src/features/terminal-operations/terminalCache.js'
+import { rememberTerminalCall } from '../src/features/terminal-operations/terminalNavigation.js'
 test('coalesces concurrent GETs and isolates sessions', async () => {
   cache.clear()
   let calls = 0
@@ -31,4 +32,19 @@ test('failed GETs are retryable and memory is bounded', async () => {
   for (let i = 0; i < 30; i++) cache.put(`call-${i}`, i)
   assert.equal(cache.peek('call-0'), undefined)
   assert.equal(cache.peek('call-29'), 29)
+})
+
+test('overview navigation renders the selected call without losing newer data or session isolation', () => {
+  cache.clear()
+  globalThis.localStorage = { getItem: () => JSON.stringify({ token: 'staff-a' }) }
+  const call={key:'export:ship-a',version:2,exports:[{containerNumber:'BOX1'}]}
+  rememberTerminalCall(call)
+  assert.equal(cache.peek('staff-a:export:ship-a').exports[0].containerNumber,'BOX1')
+  cache.put('staff-a:export:ship-a',{...call,version:3,history:[{action:'load'}]})
+  rememberTerminalCall(call)
+  assert.equal(cache.peek('staff-a:export:ship-a').version,3)
+  assert.equal(cache.peek('staff-a:export:ship-a').history[0].action,'load')
+  globalThis.localStorage = { getItem: () => JSON.stringify({ token: 'staff-b' }) }
+  assert.equal(cache.peek('staff-b:export:ship-a'),undefined)
+  delete globalThis.localStorage
 })

@@ -18,3 +18,5 @@
 .tvo-refreshing .material-symbols-outlined{animation:tvo-spin .8s linear infinite}
 
 .tvo-spin-icon{animation:tvo-spin .8s linear infinite}
+.tvo-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid #edf1f4;font:12px Inter,system-ui,sans-serif;color:#687d8b;background:#fcfdfe}
+.tvo-pagination>span>span{display:block;font-size:10px;color:#93a0ab;margin-top:3px}.tvo-pagination>div{display:flex;gap:10px;align-items:center}.tvo-pagination .tvo-button{min-height:32px;padding:6px 10px}

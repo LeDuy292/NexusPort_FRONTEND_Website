@@ -7,6 +7,7 @@ const FREED_SLOTS_KEY = 'yard_freed_slots';
 let memoryReservations = [];
 let hasSyncedOnce = false;
 let isSyncingFromApi = false;
+let reservationRead = null;
 
 async function apiRequest(url = '', method = 'GET', body = null) {
   const opts = {
@@ -103,24 +104,29 @@ export const yardReservationStore = {
   },
 
   // Async accessor đồng bộ trực tiếp từ Database PostgreSQL
-  getReservationsAsync: async () => {
-    isSyncingFromApi = true;
-    hasSyncedOnce = true;
-    try {
-      const data = await apiRequest('', 'GET');
-      const list = Array.isArray(data) ? data : [];
-      const validated = dedupAndValidate(filterAccepted(list));
-      memoryReservations = validated;
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('yard-reservation-updated', { detail: { syncFromApi: true } }));
+  getReservationsAsync: () => {
+    if (reservationRead) return reservationRead;
+    reservationRead = (async () => {
+      isSyncingFromApi = true;
+      hasSyncedOnce = true;
+      try {
+        const data = await apiRequest('', 'GET');
+        const list = Array.isArray(data) ? data : [];
+        const validated = dedupAndValidate(filterAccepted(list));
+        memoryReservations = validated;
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('yard-reservation-updated', { detail: { syncFromApi: true } }));
+        }
+        return validated;
+      } catch (err) {
+        console.warn('[yardReservationStore] getReservationsAsync warning:', err.message);
+        return dedupAndValidate(filterAccepted(memoryReservations));
+      } finally {
+        isSyncingFromApi = false;
+        reservationRead = null;
       }
-      return validated;
-    } catch (err) {
-      console.warn('[yardReservationStore] getReservationsAsync warning:', err.message);
-      return dedupAndValidate(filterAccepted(memoryReservations));
-    } finally {
-      isSyncingFromApi = false;
-    }
+    })();
+    return reservationRead;
   },
 
   // Lấy vị trí đặt chỗ của 1 container hoặc booking cụ thể
