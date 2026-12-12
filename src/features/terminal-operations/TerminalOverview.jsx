@@ -4,6 +4,7 @@ import { terminalService, timeVn, todayVn } from './terminalService'
 import { useTerminalData } from './useTerminalData'
 import './terminal.css'
 import Pagination from './Pagination'
+import { callState, compareCalls } from './callPriority'
 import { pageWindow } from './pageWindow'
 import { rememberTerminalCall, preloadTerminalCall } from './terminalNavigation'
 
@@ -40,7 +41,7 @@ function CallList({ calls, outgoing, search, view, query }) {
   useEffect(() => { setPage(1) }, [search, view, query])
   const list = calls.filter(c => outgoing || c.counts.imports > 0 || c.importManifestIds?.length > 0 || c.counts.exports === 0).filter(c => `${c.vesselName} ${c.voyageNumber} ${c.berth || ''}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
     .filter(c => view === 'all' || (view === 'done' ? outgoing ? c.departed : c.arrived && c.counts.inYard === c.counts.imports : outgoing ? !c.departed : !c.arrived || c.counts.inYard < c.counts.imports))
-    .sort((a,b) => String(outgoing ? a.etd || a.departedAt || '' : a.eta || a.arrivedAt || '').localeCompare(String(outgoing ? b.etd || b.departedAt || '' : b.eta || b.arrivedAt || '')))
+    .sort((a,b) => compareCalls(a,b,outgoing))
   const { start, end } = pageWindow(list.length, 5, page)
   return <section id={outgoing ? 'terminal-departures' : 'terminal-arrivals'} className="tvo-panel">
     <div className="tvo-panel-heading"><div className={`tvo-icon ${outgoing ? 'orange' : 'blue'}`}><Icon name={outgoing ? 'upload' : 'download'} /></div><div><h2>{outgoing ? 'Xếp hàng & rời cảng' : 'Dỡ hàng & cập cảng'}</h2></div><span className="tvo-count">{list.length}</span></div>
@@ -48,9 +49,9 @@ function CallList({ calls, outgoing, search, view, query }) {
     <div className="tvo-call-list">{list.slice(start, end).map(c => {
       const total = outgoing ? c.counts.exports : c.counts.imports, done = outgoing ? c.counts.loaded : c.counts.inYard
       return <Link className="tvo-call-card" key={c.key} onClick={() => rememberTerminalCall(c)} onPointerEnter={() => preloadTerminalCall(!outgoing)} onFocus={() => preloadTerminalCall(!outgoing)} to={`/dispatcher/terminal-operations/${outgoing ? 'loading' : 'discharge'}/${encodeURIComponent(c.key)}${query}`}>
-        <div className="tvo-call-top"><div><h3>{c.vesselName || 'Chưa có tên tàu'}</h3><span className="tvo-mono">{c.voyageNumber}</span></div><Status status={c.status} /></div>
+        <div className="tvo-call-top"><div><h3>{c.vesselName || 'Chưa có tên tàu'}</h3><span className="tvo-mono">{c.voyageNumber}</span></div><span className={`tvo-pill tvo-${callState(c,outgoing).status.toLowerCase()}`}>{callState(c,outgoing).label}</span></div>
         <div className="tvo-call-meta"><span><Icon name="anchor" />{c.berth || 'Chưa phân cầu bến'}</span><span><Icon name="schedule" />{outgoing ? 'ETD' : 'ETA'}: {timeVn(outgoing ? c.etd : c.eta)}</span></div>
-        {(outgoing ? c.departedAt : c.arrivedAt) && <div className="tvo-actual">Thực tế: {timeVn(outgoing ? c.departedAt : c.arrivedAt)}</div>}
+        <div className="tvo-actual">{(outgoing ? c.departedAt : c.arrivedAt) ? `Thực tế: ${timeVn(outgoing ? c.departedAt : c.arrivedAt)}` : '\u00a0'}</div>
         <div className="tvo-card-progress"><span>{outgoing ? 'Đã xếp tàu' : 'Đã hạ bãi'}</span><strong>{count(done)} <small>/ {count(total)} cont</small></strong></div>
         <Progress done={done} total={total} orange={outgoing} />
         <div className="tvo-card-footer"><span>{outgoing ? `${count(c.counts.ready)} sẵn sàng · ${count(c.counts.excluded)} không xếp` : `${count(c.counts.allocated)} đã có vị trí bãi`}</span><strong>{outgoing ? 'Xem kế hoạch xếp' : 'Xem kế hoạch dỡ'} <Icon name="arrow_forward" /></strong></div>

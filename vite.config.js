@@ -21,6 +21,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    warmup: { clientFiles: ['./src/features/terminal-operations/TerminalOverview.jsx'] },
     proxy: {
       '/socket.io': {
         target: 'http://localhost:3001',

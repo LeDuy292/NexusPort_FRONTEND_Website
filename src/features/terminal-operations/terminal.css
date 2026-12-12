@@ -18,5 +18,8 @@
 .tvo-refreshing .material-symbols-outlined{animation:tvo-spin .8s linear infinite}
 
 .tvo-spin-icon{animation:tvo-spin .8s linear infinite}
+.tvo-call-card{display:grid;grid-template-rows:44px 38px 18px 22px 5px 28px;align-content:start;min-width:0}
+.tvo-call-top{min-width:0;flex-wrap:nowrap}.tvo-call-top>div{min-width:0}.tvo-call-top h3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tvo-call-meta{margin-top:8px;gap:4px 12px;overflow:hidden;align-content:start}.tvo-call-meta>span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tvo-actual{margin-top:2px;min-height:16px}.tvo-card-progress{margin:0 0 6px}.tvo-card-footer{margin-top:8px;flex-wrap:nowrap}.tvo-card-footer>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tvo-card-footer strong{white-space:nowrap;flex-shrink:0}
+.tvo-pill.tvo-arrival_ready{background:#dcfce7;color:#166534}.tvo-pill.tvo-departure_ready{background:#ccfbf1;color:#115e59}.tvo-pill.tvo-scheduled{background:#fef3c7;color:#92400e}.tvo-pill.tvo-loading{background:#ffedd5;color:#9a3412}.tvo-pill.tvo-operating{background:#dbeafe;color:#1e40af}.tvo-pill.tvo-departed{background:#e2e8f0;color:#475569}
 .tvo-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid #edf1f4;font:12px Inter,system-ui,sans-serif;color:#687d8b;background:#fcfdfe}
 .tvo-pagination>span>span{display:block;font-size:10px;color:#93a0ab;margin-top:3px}.tvo-pagination>div{display:flex;gap:10px;align-items:center}.tvo-pagination .tvo-button{min-height:32px;padding:6px 10px}
