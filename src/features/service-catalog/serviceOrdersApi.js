@@ -16,6 +16,13 @@ export const serviceOrdersApi = {
   createPayment: async (id, body) => (await apiClient.post(`${root}/${id}/payments`, body)).data,
   syncPayment: async (id, paymentId, body) => (await apiClient.post(`${root}/${id}/payments/${paymentId}/sync`, body)).data,
   cancelPayment: async (id, paymentId, body) => (await apiClient.post(`${root}/${id}/payments/${paymentId}/cancel`, body)).data,
+  listRefunds: async params => (await apiClient.get(`${root}/refunds`, { params })).data,
+  approveRefundCancel: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/approve-cancel`, body)).data,
+  submitRefundBankInfo: async (orderId, body) => (await apiClient.post(`${root}/${orderId}/refund-bank-info`, body)).data,
+  processRefund: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/process`, body)).data,
+  createRefundPayOsQr: async refundId => (await apiClient.post(`${root}/refunds/${refundId}/payos-qr`)).data,
+  syncRefundPayOs: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/payos-sync`, body)).data,
+  executeRefundPayout: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/payout`, body || {})).data,
 }
 
 export const orderStatusLabels = {

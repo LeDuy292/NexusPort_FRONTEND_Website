@@ -66,6 +66,7 @@
 .epo-pagination > div { display: flex; gap: 7px; }
 .epo-loading-overlay { position: fixed; z-index: 80; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 15px; padding: 25px; background: #f7faffee; color: #637c97; font-size: 13px; }
 .epc-dialog.epo-detail-dialog { width: min(1220px, calc(100vw - 36px)); }
+.epc-dialog.epo-detail-dialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 36px); }
 .epo-detail-identity { display: flex; align-items: center; flex-shrink: 0; gap: 15px; border-bottom: 1px solid #e2e8f0; padding: 18px 28px; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); }
 .epo-detail-file { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; flex-shrink: 0; border: 1px solid #fed7aa; border-radius: 12px; background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); color: #ea580c; box-shadow: 0 2px 8px rgba(234, 88, 12, 0.08); }
 .epo-detail-identity > div { display: flex; flex-direction: column; flex: 1; gap: 3px; min-width: 0; }
@@ -80,7 +81,8 @@
 .epo-detail-tabs > .epo-detail-refresh { margin-left: auto; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: #64748b; }
 .epo-detail-tabs > .epo-detail-refresh:hover { background: #f1f5f9; color: #0f172a; }
 .epo-detail-tabs > button:focus-visible { outline: 2px solid #ea580c; outline-offset: -3px; border-radius: 6px; }
-.epd-body.epo-detail-body { padding: 24px 28px 28px; background: #f8fafc; }
+.epd-body.epo-detail-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: auto; padding: 24px 28px 28px; background: #f8fafc; }
+.epc-dialog.epc-inline .epd-body.epo-detail-body { overflow-y: visible; overscroll-behavior: auto; }
 .epo-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 22px; }
 .epo-detail-content { min-width: 0; outline-offset: 4px; }
 .epo-info-sections, .epo-payment-sections { display: flex; flex-direction: column; gap: 18px; }
