@@ -368,6 +368,17 @@ export default function ServiceCatalogPage({ management = false }) {
             className={`epc-section-tab ${activeSection === 'orders' ? 'active' : ''}`}
             onClick={() => {
               setActiveSection('orders')
+              chooseOrder(null)
+              setOrderEditing(null)
+              setOrderReviewing(null)
+              setDraftDialog(null)
+              setRegistrationReview(null)
+              setOrderSearch('')
+              setOrderTerm('')
+              setOrderStatus('')
+              setOrderPaymentStatus('')
+              setOrderFlow('')
+              setOrderPage(1)
               ordersQuery.refetch()
             }}
           >
@@ -380,7 +391,12 @@ export default function ServiceCatalogPage({ management = false }) {
             role="tab"
             aria-selected={activeSection === 'register'}
             className={`epc-section-tab ${activeSection === 'register' ? 'active' : ''}`}
-            onClick={() => setActiveSection('register')}
+            onClick={() => {
+              setActiveSection('register')
+              chooseOrder(null)
+              setOrderEditing(null)
+              setOrderReviewing(null)
+            }}
           >
             <Container size={16} aria-hidden="true" />
             Đăng ký dịch vụ
