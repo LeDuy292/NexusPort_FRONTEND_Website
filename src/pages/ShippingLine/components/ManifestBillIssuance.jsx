@@ -67,7 +67,7 @@ export default function ManifestBillIssuance({ manifest }) {
       const result = unwrap(await apiClient.post(`/bl-imports/manifests/${manifest.id}/bills/${encodeURIComponent(issuing.blNumber)}/issue`, form))
       if (!alive.current) return
       const bookingText = result.undeclaredContainers?.length
-        ? ` Container chưa đăng ký thiết bị hoặc thiếu trọng lượng nên chưa dùng được để khai báo ePort: ${result.undeclaredContainers.join(', ')}.`
+        ? ` Container chưa đăng ký thiết bị hoặc thiếu trọng lượng/seal thực tế nên chưa dùng được để khai báo ePort: ${result.undeclaredContainers.join(', ')}.`
         : ''
       setNotice(`Đã phát hành vận đơn ${result.blNumber}.${bookingText} ${result.notified ? 'Đã gửi thông báo cho công ty.' : 'Chưa khớp được công ty nên chưa gửi thông báo.'}`)
       setIssuing(null); await load()
