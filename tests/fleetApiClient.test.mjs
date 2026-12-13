@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-const source = (await readFile(new URL('../src/services/apiClient.js', import.meta.url), 'utf8')).replace('import.meta.env.VITE_API_URL', 'undefined').replace("'./sessionValidation'", JSON.stringify(new URL('../src/services/sessionValidation.js', import.meta.url).href))
+const source = (await readFile(new URL('../src/services/apiClient.js', import.meta.url), 'utf8'))
+  .replace('import.meta.env.VITE_API_URL', 'undefined')
+  .replace("'./sessionValidation'", JSON.stringify(new URL('../src/services/sessionValidation.js', import.meta.url).href))
+  .replace("'../utils/yardPosition'", JSON.stringify(new URL('../src/utils/yardPosition.js', import.meta.url).href))
 const api = (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))).default
 const storage = () => { const entries = new Map(); return { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: key => entries.delete(key) } }
 const login = token => { localStorage.setItem('user', JSON.stringify({token})); window.location.href = '' }
@@ -80,6 +83,7 @@ test('Node and Express clients also verify the login authority before redirectin
     const body=(await readFile(new URL('../src/services/' + name + '.js', import.meta.url),'utf8'))
       .replace('import.meta.env.VITE_NODE_API_URL','undefined')
       .replace("'./sessionValidation'",JSON.stringify(new URL('../src/services/sessionValidation.js',import.meta.url).href))
+      .replace("'../utils/yardPosition'",JSON.stringify(new URL('../src/utils/yardPosition.js',import.meta.url).href))
     const client=(await import('data:text/javascript;base64,'+Buffer.from(body).toString('base64'))).default
     login('active-session')
     globalThis.fetch=async url => new URL(url,window.location.origin).pathname === '/api/auth/me'
