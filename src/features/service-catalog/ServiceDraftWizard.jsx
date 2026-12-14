@@ -172,7 +172,7 @@ const KNOWN_IMPORT_DATABASE = []
 
 const KNOWN_EXPORT_DATABASE = []
 
-export default function ServiceDraftWizard({ services = [], initialServiceId, draftId, onClose, onSaved, onReview }) {
+export default function ServiceDraftWizard({ services = [], initialServiceId, draftId, inline = false, onClose, onSaved, onReview }) {
   const headingId = useId()
   const client = useQueryClient()
   const session = draftSession()
@@ -2860,7 +2860,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
   const ready = !draftId || loaded.current
 
   return (
-    <CatalogDialog className="epd-dialog" labelledBy={`${headingId}-title`} describedBy={`${headingId}-description`} onClose={requestClose}>
+    <CatalogDialog inline={inline} className="epd-dialog" labelledBy={`${headingId}-title`} describedBy={`${headingId}-description`} onClose={requestClose}>
       <header className="epd-header">
         <div>
           <span className="epc-eyebrow">NEXUSPORT E-PORT / {form.flow === 'IMPORT' ? 'GIAO HÀNG NHẬP' : 'HẠ HÀNG XUẤT'}</span>

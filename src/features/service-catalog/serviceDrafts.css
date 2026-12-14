@@ -8,14 +8,16 @@
 .epc-dialog.epd-dialog .epd-header p { color: #64748b; font-size: 12px; }
 .epd-header > .epc-icon-button { border: 1px solid #fed7aa; background: #ffffff; color: #64748b; box-shadow: 0 2px 5px rgba(0,0,0,0.04); }
 .epd-header > .epc-icon-button:hover { background: #ffedd5; color: #ea580c; border-color: #fdba74; }
-.epd-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex-shrink: 0; gap: 14px; border-bottom: 1px solid #e3e9f0; padding: 18px 29px; background: #fbfcfe; }
-.epd-steps > button { position: relative; display: flex; align-items: center; gap: 11px; min-width: 0; border: 0; border-radius: 9px; padding: 0; background: none; color: #8c9bad; text-align: left; }
-.epd-step-number { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border: 1px solid #e0e8f0; border-radius: 11px; background: #f1f5f9; color: #8295aa; transition: color .2s, background .2s; }
-.epd-steps > button > span:last-child { min-width: 0; font-size: 11px; font-weight: 650; line-height: 1.5; }
-.epd-steps small { display: block; margin-bottom: 3px; color: #9ca9b9; font-size: 8px; letter-spacing: 1px; font-weight: 500; }
-.epd-steps > button[aria-current='step'] { color: #b74c20; }
-.epd-steps > button[aria-current='step'] .epd-step-number { border-color: #f4cdb5; background: #fff0e4; color: #c26937; box-shadow: 0 3px 7px #cc71380b; }
-.epd-steps > button:disabled { opacity: .65; }
+.epd-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex-shrink: 0; gap: 12px; border-bottom: 1px solid #e2e8f0; padding: 14px 29px; background: #ffffff; }
+.epd-steps > button { position: relative; display: flex; align-items: center; gap: 11px; min-width: 0; border: 1px solid transparent; border-radius: 12px; padding: 7px 10px; background: none; color: #64748b; text-align: left; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.epd-steps > button:hover:not(:disabled) { background: #f8fafc; color: #0f172a; }
+.epd-steps > button:focus-visible { outline: 2px solid #ea580c; outline-offset: 2px; }
+.epd-step-number { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; color: #475569; font-weight: 700; font-size: 13px; transition: color .15s, background .15s, border-color .15s; }
+.epd-steps > button > span:last-child { min-width: 0; font-size: 12.5px; font-weight: 650; line-height: 1.4; }
+.epd-steps small { display: block; margin-bottom: 2px; color: #64748b; font-size: 10px; letter-spacing: 0.06em; font-weight: 600; text-transform: uppercase; }
+.epd-steps > button[aria-current='step'] { border-color: #fed7aa; background: #fff7ed; color: #c2410c; }
+.epd-steps > button[aria-current='step'] .epd-step-number { border-color: #ea580c; background: #ea580c; color: #ffffff; box-shadow: 0 3px 8px rgba(234, 88, 12, 0.25); }
+.epd-steps > button:disabled { opacity: .55; cursor: not-allowed; }
 .epd-body { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #cad4df transparent; background: #f6f8fb; }
 .epd-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; align-items: start; gap: 24px; padding: 26px 29px 30px; }
 .epd-content { min-width: 0; width: 100%; border: none; margin: 0; padding: 0; }
@@ -25,19 +27,20 @@
 .epd-stage-heading h3 { margin: 0 0 5px; color: #2e435c; font-size: 16px; font-weight: 750; letter-spacing: -.45px; }
 .epd-stage-heading p { color: #8394a8; font-size: 11px; line-height: 1.8; }
 .epd-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
-.epd-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.epd-field > span { color: #5b6f86; font-size: 11px; font-weight: 650; }
-.epd-field input, .epd-field textarea, .epd-field select, .epd-copy-actions select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid #dce4ed; border-radius: 10px; outline: none; padding: 11px 12px; background: white; color: #3e536d; font-size: 12px; transition: border-color .2s, box-shadow .2s; }
-.epd-field textarea { resize: vertical; line-height: 1.8; }
-.epd-field input:focus, .epd-field textarea:focus, .epd-field select:focus, .epd-copy-actions select:focus { border-color: #e9a17a; box-shadow: 0 0 0 3px #f4a3720d; }
-.epd-field small { color: #97a4b5; font-size: 10px; line-height: 1.8; }
+.epd-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.epd-field > span { color: #334155; font-size: 12.5px; font-weight: 600; }
+.epd-field input, .epd-field textarea, .epd-field select, .epd-copy-actions select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid #cbd5e1; border-radius: 10px; outline: none; padding: 10px 12px; background: white; color: #0f172a; font-size: 13.5px; transition: border-color .15s, box-shadow .15s; }
+.epd-field textarea { resize: vertical; line-height: 1.65; }
+.epd-field input:focus, .epd-field textarea:focus, .epd-field select:focus, .epd-copy-actions select:focus { border-color: #ea580c; box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14); }
+.epd-field small { color: #64748b; font-size: 11.5px; line-height: 1.55; }
 .epd-wide { grid-column: 1 / -1; }
-.epd-flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 13px; margin: 22px 0; }
-.epd-flow > button { display: flex; align-items: center; gap: 10px; min-width: 0; border: 1px solid #e0e7ef; border-radius: 13px; padding: 15px; background: white; color: #7e92a7; text-align: left; transition: border-color .2s, box-shadow .2s, background .2s; }
-.epd-flow > button > span { color: #496079; font-size: 12px; font-weight: 700; }
-.epd-flow small { display: block; margin-top: 4px; color: #8c9bae; font-size: 10px; font-weight: 450; }
-.epd-flow > button > svg:last-child { margin-left: auto; color: #d87840; opacity: 0; }
-.epd-flow > button[aria-pressed='true'] { border-color: #e8ae8b; background: #fff9f3; box-shadow: 0 0 0 2px #f4c8aa15; }
+.epd-flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 13px; margin: 20px 0; }
+.epd-flow > button { display: flex; align-items: center; gap: 12px; min-width: 0; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 16px; background: white; color: #475569; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
+.epd-flow > button:hover { border-color: #fdba74; background: #fffbf7; }
+.epd-flow > button > span { color: #0f172a; font-size: 13.5px; font-weight: 700; }
+.epd-flow small { display: block; margin-top: 3px; color: #64748b; font-size: 12px; font-weight: 450; }
+.epd-flow > button > svg:last-child { margin-left: auto; color: #ea580c; opacity: 0; }
+.epd-flow > button[aria-pressed='true'] { border-color: #ea580c; background: #fff7ed; box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.12); }
 .epd-flow > button[aria-pressed='true'] > svg:last-child { opacity: 1; }
 .epd-source-box, .epd-review-card { display: flex; flex-direction: column; gap: 18px; border: 1px solid #e1e8f0; border-radius: 15px; padding: 21px; background: white; box-shadow: 0 4px 12px #213c5003; }
 .epd-section-label { display: flex; align-items: center; gap: 8px; color: #8496aa; }

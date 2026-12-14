@@ -10,7 +10,7 @@ import ServiceRegistrationReview from './ServiceRegistrationReview'
 import ServiceOrderDetail from './ServiceOrderDetail'
 import OrderBadge from './ServiceOrderBadge'
 import { draftDateTime, draftError, draftSession, serviceDraftKey } from './serviceDraftsApi'
-import { orderStatusLabels, paymentStateLabel, paymentStatusLabels, serviceOrderKey, serviceOrdersApi, statusTone } from './serviceOrdersApi'
+import { effectiveOrderStatus, orderStatusLabels, paymentStateLabel, paymentStateTone, paymentStatusLabels, serviceOrderKey, serviceOrdersApi, statusTone } from './serviceOrdersApi'
 import './serviceCatalog.css'
 import './serviceDrafts.css'
 import './serviceRegistrations.css'
@@ -396,6 +396,7 @@ export default function ServiceCatalogPage({ management = false }) {
               chooseOrder(null)
               setOrderEditing(null)
               setOrderReviewing(null)
+              setDraftDialog(null)
             }}
           >
             <Container size={16} aria-hidden="true" />
@@ -430,7 +431,7 @@ export default function ServiceCatalogPage({ management = false }) {
       )}
 
       {/* PORTAL FOR TRANSPORT COMPANY: CHỈ HIỂN THỊ DUY NHẤT 2 DỊCH VỤ XUẤT VÀ NHẬP */}
-      {!management && query.isSuccess && activeSection === 'register' && (
+      {!management && query.isSuccess && activeSection === 'register' && !draftDialog && (
         <section className="epc-eport-portal" aria-label="Hai dịch vụ xuất nhập khẩu">
           {/* Card 1: Giao container hàng nhập */}
           <article className="epc-portal-card import-card">
@@ -603,8 +604,8 @@ export default function ServiceCatalogPage({ management = false }) {
                     <small><Container size={12} />{order.containerCount || 0} container<span>·</span>{order.flow === 'IMPORT' ? 'Hàng nhập' : 'Hàng xuất'}</small>
                   </span>
                   <span className="epo-order-status" role="cell">
-                    <OrderBadge status={order.status} />
-                    {order.paymentStatus && <small className={`epo-payment-label ${order.paymentReviewRequired ? 'orange' : statusTone(order.paymentStatus)}`}>{paymentStateLabel(order)}</small>}
+                    <OrderBadge status={effectiveOrderStatus(order)} />
+                    {order.paymentStatus && <small className={`epo-payment-label ${paymentStateTone(order)}`}>{paymentStateLabel(order)}</small>}
                   </span>
                   <span className="epo-order-amount" role="cell">
                     <strong>{order.pricingStatus === 'AWAITING' ? 'Chờ Dispatcher trả phí' : order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Đã nhận kết quả'}</strong>
@@ -634,7 +635,7 @@ export default function ServiceCatalogPage({ management = false }) {
           ? <div className="epo-loading-overlay" role="status"><Loader2 className="epc-spin" size={22} />Đang tải danh mục…<button type="button" onClick={() => setOrderEditing(null)}>Đóng</button></div>
           : catalogForOrders.isError
             ? <div className="epo-loading-overlay" role="alert"><p>{draftError(catalogForOrders.error)}</p><button type="button" className="epc-button secondary" onClick={() => catalogForOrders.refetch()}>Thử lại</button><button type="button" onClick={() => setOrderEditing(null)}>Đóng</button></div>
-            : <ServiceDraftWizard key={orderEditing} draftId={orderEditing} services={catalogForOrders.data?.services || []} onClose={() => setOrderEditing(null)} onSaved={async draft => { setOrderEditing(null); setNotice(`Đã lưu bản nháp ${draft.number || ''}.`); await refreshOrders() }} onReview={draft => orderReviewDraft(draft.id)} />
+            : <ServiceDraftWizard inline key={orderEditing} draftId={orderEditing} services={catalogForOrders.data?.services || []} onClose={() => setOrderEditing(null)} onSaved={async draft => { setOrderEditing(null); setNotice(`Đã lưu bản nháp ${draft.number || ''}.`); await refreshOrders() }} onReview={draft => orderReviewDraft(draft.id)} />
       )}
       {orderReviewing && <ServiceRegistrationReview key={orderReviewing} draftId={orderReviewing} onClose={() => setOrderReviewing(null)} onEdit={orderEditDraft} onRegistered={async reg => { setOrderReviewing(null); await refreshOrders(); chooseOrder(reg.draftId || reg.id) }} />}
 
@@ -813,6 +814,7 @@ export default function ServiceCatalogPage({ management = false }) {
 
       {canDraft && draftDialog && (
         <ServiceDraftWizard
+          inline
           key={draftDialog.draftId || 'new'}
           services={services}
           initialServiceId={draftDialog.initialServiceId}
