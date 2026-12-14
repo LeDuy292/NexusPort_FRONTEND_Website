@@ -237,6 +237,17 @@ export default function BillingChargesManagement() {
 
       {data && (
         <>
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 pb-1">
+            <div>
+              <span className="text-[11px] font-bold tracking-wider uppercase text-sky-700">Quản trị tài chính ePort</span>
+              <h1 className="text-xl font-bold text-slate-900 tracking-tight">Billing &amp; Thanh toán</h1>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Tự động đồng bộ mỗi 30 giây
+            </span>
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Stat label="Đã thu (dịch vụ ePort)" value={money(data.paymentTotals.succeeded.amount)} sub={`${num(data.paymentTotals.succeeded.count)} giao dịch`} tone="green" />
             <Stat label="Đang chờ thanh toán" value={money(data.paymentTotals.pending.amount)} sub={`${num(data.paymentTotals.pending.count)} giao dịch`} tone="orange" />
@@ -244,15 +255,23 @@ export default function BillingChargesManagement() {
             <Stat label="Phí đảo container chưa thu" value={money(data.shiftingTotals.unpaid.amount)} sub={`${num(data.shiftingTotals.unpaid.count)} khoản`} tone={data.shiftingTotals.unpaid.count ? 'red' : 'slate'} />
           </div>
 
-          <div className="inline-flex p-1 rounded-xl bg-slate-100" role="tablist">
+          <div className="inline-flex flex-wrap gap-1 p-1.5 rounded-2xl bg-slate-100/90 border border-slate-200/70" role="tablist">
             {[
-              ['payments', 'Thanh toán dịch vụ'],
-              ['refunds', `Yêu cầu hoàn tiền${actionableRefundCount ? ` (${actionableRefundCount})` : ''}`],
-              ['shifting', 'Phí đảo container'],
-              ['tariff', 'Biểu phí'],
-            ].map(([k, label]) => (
+              ['payments', 'Thanh toán dịch vụ', CreditCard],
+              ['refunds', 'Yêu cầu hoàn tiền', RefreshCw, actionableRefundCount],
+              ['shifting', 'Phí đảo container', Building2],
+              ['tariff', 'Biểu phí', ShieldCheck],
+            ].map(([k, label, Icon, badgeCount]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                className={`px-3.5 h-9 rounded-lg text-sm font-semibold cursor-pointer transition-colors ${tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{label}</button>
+                className={`inline-flex items-center gap-2 px-4 h-10 rounded-xl text-sm font-semibold cursor-pointer transition-all ${tab === k ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/80' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'}`}>
+                <Icon size={15} className={tab === k ? 'text-sky-600' : 'text-slate-400'} />
+                <span>{label}</span>
+                {badgeCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold leading-none tabular-nums">
+                    {badgeCount}
+                  </span>
+                )}
+              </button>
             ))}
           </div>
 
@@ -272,7 +291,7 @@ export default function BillingChargesManagement() {
                       {data.payments.map((p) => {
                         const st = PAY_STATUS[p.status] || { label: p.status, tone: 'slate' }
                         return (
-                          <tr key={p.id} className="border-b border-slate-50 last:border-0">
+                          <tr key={p.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors">
                             <td className="py-2.5 pr-4 font-semibold text-slate-900 tabular-nums whitespace-nowrap">{p.number}</td>
                             <td className="py-2.5 pr-4 tabular-nums text-slate-700">{p.orderNumber || '—'}</td>
                             <td className="py-2.5 pr-4 text-slate-700">{p.company || '—'}</td>
@@ -341,7 +360,7 @@ export default function BillingChargesManagement() {
                       {refundData.items.map((rf) => {
                         const st = REFUND_STATUS[rf.status] || { label: rf.status, tone: 'slate' }
                         return (
-                          <tr key={rf.id} className="border-b border-slate-50 last:border-0 align-top">
+                          <tr key={rf.id} className="border-b border-slate-100 last:border-0 align-top hover:bg-slate-50/80 transition-colors">
                             <td className="py-3 pr-4">
                               <div className="font-semibold text-slate-900 tabular-nums max-w-[200px] truncate" title={rf.orderNumber}>{rf.orderNumber}</div>
                               <div className="text-xs text-slate-400 tabular-nums">{fmtDateTime(rf.requestedAt)}</div>
@@ -480,33 +499,47 @@ export default function BillingChargesManagement() {
 
                     <div className="rounded-2xl border border-emerald-200/90 bg-gradient-to-b from-emerald-50/70 to-white p-4 text-center space-y-3">
                       <div className="text-xs font-semibold text-emerald-800">
-                        Quét mã VietQR hoàn tiền: <span className="tabular-nums">{money(activeRefund.amount)}</span>
+                        Quét mã VietQR PayOS hoàn tiền: <span className="tabular-nums">{money(activeRefund.amount)}</span>
                       </div>
-                      <div className="w-60 mx-auto rounded-xl bg-white p-3 border border-slate-200 shadow-sm space-y-2">
-                        <img
-                          src={buildTransportVietQrUrl(activeRefund, 2000)}
-                          alt={`Mã VietQR hoàn tiền cho ${activeRefund.bankAccountHolder}`}
-                          className="w-52 h-auto mx-auto rounded-lg"
-                        />
+                      <div className="w-60 mx-auto rounded-xl bg-white p-3.5 border border-slate-200 shadow-sm space-y-2">
+                        <div className="flex items-center justify-center gap-0.5 text-sm font-extrabold tracking-tight">
+                          <span className="text-rose-600">VIET</span><span className="text-blue-900">QR</span>
+                        </div>
+                        {payOsLoading ? (
+                          <div className="w-44 h-44 mx-auto flex items-center justify-center text-xs text-slate-400">
+                            Đang tạo mã QR PayOS…
+                          </div>
+                        ) : payOsQr?.qrCode ? (
+                          <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(payOsQr.qrCode)}`}
+                            alt={`Mã VietQR PayOS hoàn tiền cho ${activeRefund.bankAccountHolder}`}
+                            className="w-44 h-44 mx-auto rounded-lg border border-slate-100"
+                          />
+                        ) : (
+                          <img
+                            src={buildTransportVietQrUrl(activeRefund, 2000)}
+                            alt={`Mã VietQR hoàn tiền cho ${activeRefund.bankAccountHolder}`}
+                            className="w-44 h-44 mx-auto rounded-lg"
+                          />
+                        )}
                         <div className="pt-1.5 border-t border-slate-100 space-y-0.5">
                           <div className="text-[11px] font-bold text-slate-900 uppercase">{activeRefund.bankAccountHolder}</div>
                           <div className="text-[11px] font-mono text-slate-600">{activeRefund.bankAccountNumber}</div>
                           <div className="text-[10px] text-slate-500">{activeRefund.bankName}</div>
                         </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 leading-relaxed">
-                        Mã QR trỏ trực tiếp tới STK <strong>{activeRefund.bankAccountNumber}</strong> ({activeRefund.bankName}) của doanh nghiệp. Sau khi quét chuyển khoản xong, bấm nút bên dưới để hoàn tất &amp; gửi hóa đơn.
+                      <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-700 font-medium">
+                        <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>Đang tự động kiểm tra giao dịch PayOS…</span>
                       </div>
-                      <div className="space-y-2">
-                        <button type="button" disabled={submitting} onClick={handlePayOsPayout}
-                          className="w-full py-2.5 rounded-xl bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 cursor-pointer transition-colors shadow-sm disabled:opacity-50">
-                          {submitting ? 'Đang chi hộ qua PayOS…' : 'Chi hộ tự động qua PayOS Payout'}
-                        </button>
-                        <button type="submit" disabled={submitting}
-                          className="w-full py-2 rounded-xl border border-emerald-300 bg-white text-emerald-700 text-xs font-semibold hover:bg-emerald-50 cursor-pointer transition-colors disabled:opacity-50">
-                          {submitting ? 'Đang cập nhật…' : 'Hoàn tất sau khi quét VietQR'}
+                      <div className="flex items-center justify-center gap-2">
+                        <button type="button" disabled={payOsChecking || !payOsQr?.orderCode} onClick={() => checkPayOsOnce(false)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-white text-emerald-700 text-xs font-semibold hover:bg-emerald-50 cursor-pointer transition-colors disabled:opacity-50">
+                          <RefreshCw size={13} className={payOsChecking ? 'animate-spin' : ''} />
+                          {payOsChecking ? 'Đang kiểm tra…' : 'Kiểm tra ngay'}
                         </button>
                       </div>
+                      {payOsMessage && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">{payOsMessage}</div>}
                     </div>
                   </div>
                 ) : (
