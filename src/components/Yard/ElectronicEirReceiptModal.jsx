@@ -1,5 +1,6 @@
 import React, { useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import { receiptWeight, formatReceiptWeight, receiptTime } from './eirReceiptValues'
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -17,39 +18,39 @@ export default function ElectronicEirReceiptModal({ isOpen, onClose, data }) {
   if (!isOpen || !data) return null
 
   // Chuẩn hóa dữ liệu hiển thị từ data thực tế hoặc sample
-  const eirNo = data.referenceNo || data.eirReferenceNo || data.eirNo || `260228SP${Math.floor(100000 + Math.random() * 900000)}`
-  const activity = data.activity === 'in' ? 'HƯỚNG VÀO (GATE-IN)' : 'HƯỚNG RA (GATE-OUT)'
+  const eirNo = data.referenceNo || data.eirReferenceNo || data.eirNo || 'Chưa phát hành'
+  const activity = data.passageConfirmed === false ? 'KIỂM TRA TẠI BÃI · CHỜ RA CỔNG' : data.activity === 'in' ? 'HƯỚNG VÀO (GATE-IN)' : 'HƯỚNG RA (GATE-OUT)'
   const activityColor = data.activity === 'in' ? 'text-blue-700 bg-blue-50 border-blue-200' : 'text-orange-700 bg-orange-50 border-orange-200'
   const isGateIn = data.activity === 'in'
 
-  const containerId = data.containerId || data.container_no || 'HAMU2515680'
-  const isoCode = data.isoCode || data.iso_code || (data.containerType?.includes('40') ? '45G0' : '22G1')
-  const containerType = data.containerType || data.container_type || '40FT HC DRY (General Purpose)'
+  const containerId = data.containerId || data.container_no || '—'
+  const isoCode = data.isoCode || data.iso_code || '—'
+  const containerType = data.containerType || data.container_type || '—'
   const loadStatus = (data.loadStatus || data.load_status || 'full').toUpperCase() === 'EMPTY' ? 'VỎ RỖNG (EMPTY)' : 'HÀNG NGUYÊN (FULL - FCL)'
   const isFull = !loadStatus.includes('EMPTY')
 
-  const grossWeight = data.grossWeight || data.gross_weight_kg || 28100
-  const tareWeight = data.tareWeight || (isoCode === '45G0' ? 3980 : 2200)
-  const netWeight = isFull ? Math.max(grossWeight - tareWeight, 0) : 0
-  const vgmWeight = data.vgmWeight || `${grossWeight.toLocaleString('vi-VN')} kg`
+  const grossWeight = receiptWeight(data.grossWeightKg ?? data.grossWeight ?? data.gross_weight_kg)
+  const tareWeight = receiptWeight(data.tareWeight)
+  const netWeight = isFull && grossWeight !== null && tareWeight !== null ? Math.max(grossWeight - tareWeight, 0) : null
+  const vgmWeight = data.vgmWeight || formatReceiptWeight(grossWeight)
 
-  const sealNumber = data.sealNumber || data.seal_number || 'UL6824219'
-  const customsSeal = data.customsSeal || 'HQ-DNG-88912'
-  const sealCondition = data.sealCondition || 'Nguyên vẹn, khớp hồ sơ hải quan'
+  const sealNumber = data.sealNumber || data.seal_number || '—'
+  const customsSeal = data.customsSeal || '—'
+  const sealCondition = data.sealCondition || '—'
 
-  const vesselName = data.vessel || data.vesselName || data.vessel_name || 'AEGEAN EXPRESS'
-  const voyage = data.voyage || data.voyage_out || data.voyage_in || '366S'
-  const shippingLine = data.carrier || data.operator_code || data.shippingLine || 'HAPAG-LLOYD (HAG)'
-  const blBookingNo = data.blBookingNo || data.bl_booking_no || data.booking || 'HLCUMTR251047484'
+  const vesselName = data.vessel || data.vesselName || data.vessel_name || '—'
+  const voyage = data.voyage || data.voyage_out || data.voyage_in || '—'
+  const shippingLine = data.carrier || data.operator_code || data.shippingLine || '—'
+  const blBookingNo = data.blBookingNo || data.bl_booking_no || data.booking || '—'
   const pod = data.pod || 'TIEN SA - VN'
 
-  const customerName = data.customerName || data.customer_name || 'CHI NHÁNH CÔNG TY CỔ PHẦN ITL LOGISTICS TẠI MIỀN TRUNG'
-  const transportComp = data.transportCompany || data.transport_company_name || 'CÔNG TY CP TIÊN SA LOGISTICS'
-  const truckPlate = data.truckPlate || data.truck || data.plate_number || '50H-630.74'
-  const chassisNo = data.chassisNo || 'CHASSIS-40-08'
-  const driverName = data.driverName || data.driver || 'Trần Văn Hùng'
-  const driverPhone = data.driverPhone || '0905.112.334'
-  const driverLicense = data.driverLicense || 'GPLX: 480129841829'
+  const customerName = data.customerName || data.customer_name || '—'
+  const transportComp = data.transportCompany || data.transport_company_name || '—'
+  const truckPlate = data.truckPlate || data.truck || data.plate_number || '—'
+  const chassisNo = data.chassisNo || '—'
+  const driverName = data.driverName || data.driver || '—'
+  const driverPhone = data.driverPhone || '—'
+  const driverLicense = data.driverLicense || '—'
   const driverIdNo = data.driverIdNo || data.driverCccd || '—'
 
   // Nghiệp vụ & pháp lý
@@ -69,22 +70,22 @@ export default function ElectronicEirReceiptModal({ isOpen, onClose, data }) {
   const setTemp = data.setTemp ?? data.set_temp
   const ventilation = data.ventilation
 
-  const yardSlot = data.yardSlot || data.position || data.location_code || 'C-02-06-1'
-  const gateName = data.gateName || data.gate || data.gate_label || 'OUT GATE 1 / LÀN 02'
-  const emptyReturnDepot = data.emptyReturnDepot || data.empty_return_place || 'Depot ITL Hòa Cầm (Đà Nẵng)'
-  const detentionFreeDays = data.detentionFreeDays || 3
+  const yardSlot = data.yardSlot || data.position || data.location_code || '—'
+  const gateName = data.gateName || data.gate || data.gate_label || '—'
+  const emptyReturnDepot = data.emptyReturnDepot || data.empty_return_place || '—'
+  const detentionFreeDays = data.detentionFreeDays ?? '—'
 
   const fmtTime = (v) => (v ? new Date(v).toLocaleString('vi-VN') : '—')
   // Mốc xe vào/ra cổng chỉ chênh nhau vài chục phút; ngày container nhập bãi là mốc riêng (có thể cách nhiều ngày)
   const yardInTime = fmtTime(data.yardInAt || data.gateInAt || data.dischargedAt)
   const checkInTime = fmtTime(data.checkInAt)
-  const checkOutTime = data.checkOutAt ? fmtTime(data.checkOutAt) : new Date().toLocaleString('vi-VN')
-  const issuedTime = data.issuedAt ? new Date(data.issuedAt).toLocaleString('vi-VN') : new Date().toLocaleString('vi-VN')
+  const checkOutTime = receiptTime(data.checkOutAt)
+  const issuedTime = receiptTime(data.issuedAt)
 
   const hasDamage = Boolean(data.hasDamage)
   const conditionDesc = data.condition || (hasDamage ? 'Có hư hại vỏ container ghi nhận tại hiện trường' : 'Vỏ container sạch sẽ, nguyên vẹn, kết cấu chịu lực tốt (Sound Condition)')
   const damageSeverity = data.damageSeverity || 'Trung bình'
-  const damageDetails = data.damageDetails || (hasDamage ? ['Móp trần tôn sóng 50cm x 50cm, sâu 3cm', 'Xước sơn vách bên phải'] : [])
+  const damageDetails = data.damageDetails || []
   const rawPhotos = Array.isArray(data.damagePhotos) && data.damagePhotos.length > 0
     ? data.damagePhotos
     : Array.isArray(data.photos) && data.photos.length > 0
@@ -94,7 +95,7 @@ export default function ElectronicEirReceiptModal({ isOpen, onClose, data }) {
         : []
   const damagePhotos = (rawPhotos || []).map(p => (typeof p === 'string' ? p : p?.url || p?.preview || '')).filter(Boolean)
 
-  const terminalSignatory = data.terminalSignatory || 'Trần Văn Hùng · Điều Độ Viên Cảng Tiên Sa'
+  const terminalSignatory = data.terminalSignatory || '—'
   const transportationSignatory = data.transportationSignatory || `${driverName} · Tài Xế Vận Tải`
   // QR chứa đường dẫn tra cứu để quét tại barie / hải quan kiểm tra tính hợp lệ
   const qrValue = `https://nexusport.vn/eir?code=${encodeURIComponent(eirNo)}&cont=${encodeURIComponent(containerId)}`
@@ -318,7 +319,7 @@ export default function ElectronicEirReceiptModal({ isOpen, onClose, data }) {
                         {loadStatus}
                       </span>
                     </td>
-                    <td className="p-2.5 font-mono font-semibold">{grossWeight.toLocaleString('vi-VN')} kg</td>
+                    <td className="p-2.5 font-mono font-semibold">{formatReceiptWeight(grossWeight)}</td>
                     <td className="p-2.5 font-mono font-bold text-emerald-800">{vgmWeight}</td>
                     <td className="p-2.5 font-mono font-bold text-purple-900">{sealNumber}</td>
                     <td className="p-2.5 font-mono text-slate-700">{customsSeal}</td>
@@ -353,11 +354,11 @@ export default function ElectronicEirReceiptModal({ isOpen, onClose, data }) {
               </div>
               <div>
                 <span className="text-slate-500">Trọng lượng vỏ (Tare): </span>
-                <span className="font-mono font-semibold">{tareWeight.toLocaleString('vi-VN')} kg</span>
+                <span className="font-mono font-semibold">{formatReceiptWeight(tareWeight)}</span>
               </div>
               <div>
                 <span className="text-slate-500">Khối lượng hàng (Payload): </span>
-                <span className="font-mono font-semibold">{netWeight.toLocaleString('vi-VN')} kg</span>
+                <span className="font-mono font-semibold">{formatReceiptWeight(netWeight)}</span>
               </div>
             </div>
           </div>
