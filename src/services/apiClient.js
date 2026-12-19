@@ -60,6 +60,7 @@ const resolveRequestUrl = (path) => {
       const base = nodeUrl.endsWith('/api/v1') ? nodeUrl : `${nodeUrl}/api/v1`
       return `${base}${stripped}`
     }
+    return cleanPath
   }
 
   return `${API_URL}${cleanPath}`
