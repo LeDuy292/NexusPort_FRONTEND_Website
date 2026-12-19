@@ -1,5 +1,5 @@
 import { formatYardPosition, parseYardPosition } from '../../utils/yardPosition'
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import yardTaskService from '../../services/yardTaskService'
 import yardDischargeService from '../../services/yardDischargeService'
 import AssignEquipmentModal from '../../components/Yard/AssignEquipmentModal'
@@ -11,10 +11,6 @@ import sourceLayout from '../../features/yard-design/tienSaLayout.json'
 import { manifestPortSyncService } from '../../services/manifestPortSyncService'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import Select from '../../components/ui/Select'
-import { belongsToCall, isImportPlan } from '../../features/terminal-operations/scopedDischarge'
-import Pagination from '../../features/terminal-operations/Pagination'
-import { pageWindow } from '../../features/terminal-operations/pageWindow'
-import '../../features/terminal-operations/terminal.css'
 
 // Nhân viên bãi không được tự đổi vị trí bãi: chỉ thực hiện khi có lệnh của Dispatcher
 const currentUserRole = () => {
@@ -26,8 +22,7 @@ const currentUserRole = () => {
   }
 }
 
-export default function YardOperationsDashboard({ initialPlanId = 'ALL', initialVesselName = '', initialVoyageNumber = '', initialPlans = null }) {
-  const scoped = initialPlans !== null
+export default function YardOperationsDashboard() {
   const canChangeSlot = ['Dispatcher', 'Administrator'].includes(currentUserRole())
   const [toastMessage, setToastMessage] = useState('')
   const [todayDate] = useState(
@@ -63,14 +58,9 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
   const [operatingTaskId, setOperatingTaskId] = useState(null)
 
   // Inbound Vessel Discharge & Smart Yard Allocation State
-  const [dischargePlans, setDischargePlans] = useState(initialPlans || [])
-  const [selectedPlanId, setSelectedPlanId] = useState(initialPlanId)
+  const [dischargePlans, setDischargePlans] = useState([])
+  const [selectedPlanId, setSelectedPlanId] = useState('ALL')
   const [loadingPlans, setLoadingPlans] = useState(false)
-  const [plansError, setPlansError] = useState('')
-  const scopedRead = useRef(null)
-  const scopedSeeds = useRef(initialPlans)
-  scopedSeeds.current = initialPlans
-  useEffect(() => { if (initialPlans !== null) setDischargePlans(initialPlans) }, [initialPlans])
   const [isPreAllocating, setIsPreAllocating] = useState(false)
 
   // Tally Quayside Scan Modal State
@@ -120,10 +110,9 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
 
   // Load live tasks from API & Sync with Database
   const loadLiveTasks = async (plansList = null) => {
-    if (scoped) return
     try {
       setLoadingTasks(true)
-      let data = await yardTaskService.getTasks()
+      const data = await yardTaskService.getTasks()
       if (Array.isArray(data)) {
         setYardTasks(data)
 
@@ -159,36 +148,12 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
   }
 
   // Load Inbound Vessel Discharge Plans from Backend (.NET) & Manifests
-  const loadDischargePlans = async (keepSelection = true, fresh = true) => {
-    let currentRead = null
+  const loadDischargePlans = async (keepSelection = true, { silent = false } = {}) => {
     try {
-      setLoadingPlans(true)
-      setPlansError('')
-      if (scoped) {
-        const seeds = scopedSeeds.current
-        if (fresh || !scopedRead.current?.pending) {
-          const read = { pending: true, promise: Promise.all(seeds.map(p => yardDischargeService.getPlanById(p.manifestId))) }
-          scopedRead.current = read
-          void read.promise.then(() => { read.pending = false }, () => { read.pending = false })
-        }
-        const read = scopedRead.current
-        currentRead = read
-        const plans = await read.promise
-        if (scopedRead.current !== read) return
-        const data = plans.filter(p => p && seeds.some(seed => seed.manifestId === p.manifestId) &&
-          belongsToCall(p, { vesselName: initialVesselName, voyageNumber: initialVoyageNumber }))
-        setDischargePlans(data)
-        setSelectedPlanId(previous => keepSelection && (previous === 'ALL' || data.some(p => p.manifestId === previous))
-          ? previous : data[0]?.manifestId || initialPlanId)
-        return
-      }
+      if (!silent) setLoadingPlans(true)
       let data = []
-      const [plansResult, manifestsResult] = await Promise.allSettled([
-        yardDischargeService.getPlans(), manifestPortSyncService.fetchRemoteSyncedManifests(),
-      ])
       try {
-        if (plansResult.status === 'rejected') throw plansResult.reason
-        const res = plansResult.value
+        const res = await yardDischargeService.getPlans()
         if (Array.isArray(res)) data = [...res]
       } catch (err) {
         console.warn('Lỗi gọi API getPlans:', err)
@@ -196,15 +161,16 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
 
       // Kéo trực tiếp dữ liệu từ DB Deploy (PostgreSQL thông qua Node Core & C# Core)
       try {
-        if (manifestsResult.status === 'rejected') throw manifestsResult.reason
-        const syncedManifests = manifestsResult.value
-        const approvedManifests = (syncedManifests || []).filter(m =>
-          m.portApprovalStatus === 'PORT_APPROVED' || m.status === 'PORT_APPROVED' || m.status === 'DISCHARGING' || m.status === 'SENT_TO_PORT'
-        )
+        const syncedManifests = await manifestPortSyncService.fetchRemoteSyncedManifests()
+        const approvedManifests = (syncedManifests || []).filter(m => {
+          const st = String(m.status || '').toUpperCase()
+          const portSt = String(m.portApprovalStatus || '').toUpperCase()
+          return portSt === 'PORT_APPROVED' || st === 'PORT_APPROVED' || st === 'DISCHARGING' || st === 'RECONCILED'
+        })
 
         approvedManifests.forEach(m => {
           const mId = m.manifestId || m.id || m.manifestNumber
-          if (!data.some(p => p.manifestId === mId || p.manifestNumber === m.manifestNumber || p.voyageNumber === m.voyageNumber)) {
+          if (!data.some(p => p.manifestId === mId || (m.manifestNumber && p.manifestNumber === m.manifestNumber))) {
             const conts = Array.isArray(m.containers) ? m.containers : []
             data.push({
               manifestId: mId,
@@ -214,6 +180,9 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
               berthCode: m.berth ? String(m.berth).replace(/[^0-9]/g, '') || '01' : '01',
               direction: m.direction || 'IMPORT',
               status: m.status || 'PORT_APPROVED',
+              portApprovalStatus: m.portApprovalStatus || 'PORT_APPROVED',
+              portApprovedAt: m.portApprovedAt || null,
+              portApprovedBy: m.portApprovedBy || null,
               totalContainers: conts.length,
               reeferCount: conts.filter(c => c.isReefer || /RF|RH|R[01]/.test(c.isoType || '')).length,
               totalWeightKg: conts.reduce((sum, c) => sum + (Number(c.grossWeightKg) || 20000), 0),
@@ -249,12 +218,14 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
 
       // Khử trùng lặp chuyến tàu tuyệt đối từ DB Deploy (mỗi cặp Tàu - Chuyến hiển thị 1 lần)
       const uniqueMap = new Map()
-      for (const p of data.filter(isImportPlan)) {
+      for (const p of data) {
         const key = `${(p.vesselName || '').trim().toUpperCase()}_${(p.voyageNumber || '').trim().toUpperCase()}`
         if (!uniqueMap.has(key)) {
           uniqueMap.set(key, { ...p, containers: [...(p.containers || [])] })
         } else {
           const existing = uniqueMap.get(key)
+          if (!existing.portApprovedAt && p.portApprovedAt) existing.portApprovedAt = p.portApprovedAt
+          if (!existing.portApprovedBy && p.portApprovedBy) existing.portApprovedBy = p.portApprovedBy
           const existingConts = new Set(existing.containers.map(c => (c.containerNumber || '').trim().toUpperCase()))
           for (const c of (p.containers || [])) {
             const ck = (c.containerNumber || '').trim().toUpperCase()
@@ -271,27 +242,24 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
 
       // Điều độ viên yêu cầu: Dỡ tàu & Phân bổ bãi thì CHỈ LẤY CHUYẾN TÀU NHẬP KHẨU (IMPORT)
       const isImportVoyage = (item) => {
-        const dir = String(item.direction || '').toUpperCase()
+        const dir = String(item.direction || '').trim().toUpperCase()
         const voy = String(item.voyageNumber || '').trim().toUpperCase()
-        if (dir === 'EXPORT' || dir === 'XUẤT KHẨU' || voy.endsWith('E')) return false
-        return true
+        if (dir === 'IMPORT' || dir === 'NHẬP KHẨU') return true
+        if (dir === 'EXPORT' || dir === 'XUẤT KHẨU') return false
+        return !voy.endsWith('E')
       }
       data = Array.from(uniqueMap.values()).filter(isImportVoyage)
 
       setDischargePlans(data)
       if (data.length > 0) {
-        setSelectedPlanId(prev => (keepSelection && prev && (prev === 'ALL' || data.some(p => p.manifestId === prev))
-          ? prev
-          : data.find(p => initialPlanId !== 'ALL' && p.voyageNumber === initialVoyageNumber && p.vesselName === initialVesselName)?.manifestId || 'ALL'))
+        setSelectedPlanId(prev => (keepSelection && prev && (prev === 'ALL' || data.some(p => p.manifestId === prev)) ? prev : 'ALL'))
       } else {
         setSelectedPlanId('ALL')
       }
     } catch (err) {
-      if (currentRead && scopedRead.current !== currentRead) return
       console.warn('Error loading discharge plans:', err)
-      setPlansError('Không thể cập nhật kế hoạch dỡ tàu. Dữ liệu đang hiển thị là lần tải gần nhất.')
     } finally {
-      if (!currentRead || scopedRead.current === currentRead) setLoadingPlans(false)
+      if (!silent) setLoadingPlans(false)
     }
   }
 
@@ -500,27 +468,44 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
     }
   }
 
-  // Initial load & real-time sync across all 3 sides
+  // Initial load & real-time sync across all 3 sides (including cross-browser auto-refresh)
   useEffect(() => {
     yardReservationStore.getReservationsAsync()
       .then(() => setYardResVersion(v => v + 1))
       .catch(() => { })
     loadLiveTasks()
-    loadDischargePlans(true, false)
+    loadDischargePlans()
 
-    const handleSync = event => {
-      setYardResVersion(v => v + 1)
-      if (scoped && event?.type === 'yard-reservation-updated' && event.detail?.syncFromApi) return
+    const handleSync = () => {
+      yardReservationStore.getReservationsAsync()
+        .then(() => setYardResVersion(v => v + 1))
+        .catch(() => { })
       loadLiveTasks()
-      loadDischargePlans(true, false)
+      loadDischargePlans(true, { silent: true })
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') handleSync()
     }
     window.addEventListener('yard-reservation-updated', handleSync)
     window.addEventListener('nexusport:manifest_synced', handleSync)
     window.addEventListener('storage', handleSync)
+    window.addEventListener('focus', handleSync)
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    // Tự động đồng bộ mỗi 8 giây khi tab đang mở để tàu mới được Dispatcher phê duyệt hiện ngay
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadDischargePlans(true, { silent: true })
+      }
+    }, 8000)
+
     return () => {
+      clearInterval(interval)
       window.removeEventListener('yard-reservation-updated', handleSync)
       window.removeEventListener('nexusport:manifest_synced', handleSync)
       window.removeEventListener('storage', handleSync)
+      window.removeEventListener('focus', handleSync)
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [])
 
@@ -699,8 +684,8 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
       return {
         manifestId: 'ALL',
         manifestNumber: 'ALL-VOYAGES',
-        vesselName: scoped ? initialVesselName : 'Tất cả chuyến tàu nhập',
-        voyageNumber: scoped ? initialVoyageNumber : `${dischargePlans.length} chuyến đã duyệt`,
+        vesselName: 'Tất cả chuyến tàu nhập',
+        voyageNumber: `${dischargePlans.length} chuyến đã duyệt`,
         berthCode: '',
         direction: 'HÀNG NHẬP KHẨU (IMPORT)',
         totalContainers: allContainersAcrossAllPlans.length,
@@ -714,7 +699,7 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
       }
     }
     return dischargePlans.find(p => p.manifestId === selectedPlanId) || dischargePlans[0] || null
-  }, [selectedPlanId, dischargePlans, allContainersAcrossAllPlans, scoped, initialVesselName, initialVoyageNumber])
+  }, [selectedPlanId, dischargePlans, allContainersAcrossAllPlans])
 
   // Lấy toàn bộ containers cần hiển thị trên bảng lớn (TẤT CẢ CÁC CHUYẾN TÀU)
   const allPlanContainers = useMemo(() => {
@@ -792,10 +777,6 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
     return result
   }, [allPlanContainers, statusFilter, reeferOnly, containerSearch])
 
-  const [containerPage, setContainerPage] = useState(1)
-  useEffect(() => { setContainerPage(1) }, [selectedPlanId, statusFilter, reeferOnly, containerSearch])
-  const containerWindow = pageWindow(filteredPlanContainers.length, 10, containerPage)
-
   // Số lượng cho các bộ lọc
   const aiFilterCounts = useMemo(() => ({
     ALL: allPlanContainers.length,
@@ -831,7 +812,7 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
             <div className="p-4 min-w-0">
               <div className="text-xs font-medium text-slate-500">Chuyến tàu</div>
               <div className="mt-1 font-bold text-slate-900 truncate" title={activePlan.vesselName}>{activePlan.vesselName}</div>
-              <div className="mt-0.5 text-xs text-slate-500 truncate">{[activePlan.voyageNumber, null].filter(Boolean).join(' · ') || '—'}</div>
+              <div className="mt-0.5 text-xs text-slate-500 truncate">{[activePlan.voyageNumber, activePlan.berthCode ? `Bến ${activePlan.berthCode}` : null].filter(Boolean).join(' · ') || '—'}</div>
             </div>
             <div className="p-4">
               <div className="text-xs font-medium text-slate-500">Tổng container</div>
@@ -866,6 +847,9 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
             <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <span>Điều Phối Dỡ Tàu &amp; Hạ Bãi</span>
             </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Theo dõi vị trí bãi đã xếp theo Manifest, quét Tally cầu cảng và xác nhận hạ bãi.
+            </p>
           </div>
 
           {/* Toolbar: Vessel Select & Main Actions */}
@@ -879,15 +863,15 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
                 className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1 flex-1 min-w-0 truncate"
               >
                 {dischargePlans.length === 0 ? (
-                  <option value={scoped ? initialPlanId : 'ALL'}>{loadingPlans ? 'Đang tải kế hoạch…' : 'Không có kế hoạch nhập'}</option>
+                  <option value="ALL">Tất cả chuyến tàu (đang tải…)</option>
                 ) : (
                   <>
                     <option value="ALL">
-                      {scoped ? 'Tất cả bản khai chuyến này' : 'Tất cả chuyến tàu'} ({allContainersAcrossAllPlans.length} cont)
+                      Tất cả chuyến tàu ({allContainersAcrossAllPlans.length} cont)
                     </option>
                     {dischargePlans.map((p, idx) => (
                       <option key={`${p.manifestId}-${idx}`} value={p.manifestId}>
-                        {p.vesselName} ({p.voyageNumber}) · {p.totalContainers} cont
+                        {p.vesselName} ({p.voyageNumber}) · {p.totalContainers} cont · Bến {p.berthCode}
                       </option>
                     ))}
                   </>
@@ -912,9 +896,6 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
             </button>
           </div>
         </div>
-
-        {loadingPlans && <div className="flex items-center gap-2 text-xs text-slate-500" role="status"><span className="tvo-spinner" style={{ width: 16, height: 16 }} />Đang cập nhật kế hoạch chuyến tàu…</div>}
-        {plansError && <div role="alert" className="text-sm text-red-600">{plansError} <button onClick={() => loadDischargePlans()}>Thử lại</button></div>}
 
         {/* Containers in Manifest Table: Modern, Spaced, No Cut-off Text */}
         {activePlan && (
@@ -1001,7 +982,7 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
                       </td>
                     </tr>
                   ) : (
-                    filteredPlanContainers.slice(containerWindow.start, containerWindow.end).map((c, idx) => {
+                    filteredPlanContainers.map((c, idx) => {
                       const resolvedSlot = c.resolvedSlot
                       const isAllocated = !!resolvedSlot
                       const isDischarged = c.dischargeStatus === 'DISCHARGED'
@@ -1160,7 +1141,6 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredPlanContainers.length} size={10} page={containerPage} onChange={setContainerPage} label="Danh sách container nhập" />
           </div>
         )}
       </section>

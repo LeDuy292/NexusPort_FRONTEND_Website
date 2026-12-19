@@ -1980,7 +1980,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             ))}
           </div>
 
-          {/* Cảnh báo Phí hư hỏng container chiều xuất chưa thanh toán */}
+          {/* Cảnh báo Phí hư hỏng container chiều nhập chưa thanh toán */}
           {eligibility.checks?.damageFeeValid?.pass === false && (
             <div className="mt-4 pt-3 border-t border-rose-200/80 flex items-center justify-between flex-wrap gap-3 bg-rose-100/60 -mx-2 px-4 py-3 rounded-xl">
               <div className="space-y-0.5 text-xs text-rose-900">

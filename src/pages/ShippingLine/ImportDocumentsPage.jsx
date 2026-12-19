@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { io } from 'socket.io-client'
 import importDocumentService from '../../services/importDocumentService'
 import ImportDocumentTimeline from '../../components/Containers/ImportDocumentTimeline'
 import EdoDocument from '../../components/Containers/EdoDocument'
@@ -28,6 +29,13 @@ const NEXT_ACTION = {
 const PAGE_SIZE = 8
 const errorText = err => err?.response?.data?.message || err?.message || 'Không thể xử lý yêu cầu.'
 const emptyFee = { name: '', amountVnd: '' }
+const getRealtimeUrl = () => {
+  if (import.meta.env.VITE_REALTIME_URL) return import.meta.env.VITE_REALTIME_URL
+  if (import.meta.env.VITE_API_URL && import.meta.env.VITE_API_URL.startsWith('http')) {
+    return import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '')
+  }
+  return 'http://localhost:3001'
+}
 
 /** Hồ sơ hàng nhập của Hãng tàu (đại lý đầu nhập). */
 export default function ImportDocumentsPage() {
@@ -69,9 +77,31 @@ export default function ImportDocumentsPage() {
     try { const d = await importDocumentService.get(id); if (alive.current) { setDetail(d); setCompanyId(d.consigneeCompanyId || '') } } catch (err) { if (alive.current) setError(errorText(err)) }
   }, [])
 
+  const selectedIdRef = useRef('')
+  selectedIdRef.current = selectedId
+
   useEffect(() => { loadAll(); importDocumentService.listCompanies().then(c => alive.current && setCompanies(c || [])).catch(() => {}) }, [loadAll])
   useEffect(() => { loadDetail(selectedId); setNeedManifest(false); setManifestJson(''); setReplyNote(''); setDecisionNote(''); setShipperConfirmed(false) }, [selectedId, loadDetail])
   useEffect(() => { setTab('') }, [selectedId])
+  // Đồng bộ realtime qua Socket.IO + tự động làm mới khi quay lại tab hoặc mỗi 12s
+  useEffect(() => {
+    const refresh = () => {
+      if (!alive.current || document.visibilityState === 'hidden') return
+      void loadAll()
+      if (selectedIdRef.current) void loadDetail(selectedIdRef.current)
+    }
+    const socket = io(getRealtimeUrl(), { transports: ['websocket', 'polling'], reconnection: true })
+    socket.on('import_document:updated', refresh)
+    const onFocus = () => refresh()
+    window.addEventListener('focus', onFocus)
+    const timer = setInterval(refresh, 12000)
+    return () => {
+      socket.off('import_document:updated', refresh)
+      socket.disconnect()
+      window.removeEventListener('focus', onFocus)
+      clearInterval(timer)
+    }
+  }, [loadAll, loadDetail])
   useEffect(() => {
     if (detail?.status === 'MISMATCH') setCorrected({ shipper: detail.shipper || '', consignee: detail.consignee || '', cargoDescription: detail.cargoDescription || '', containers: JSON.stringify(detail.containers || [], null, 2) })
   }, [detail?.id, detail?.status, detail?.version]) // eslint-disable-line react-hooks/exhaustive-deps
