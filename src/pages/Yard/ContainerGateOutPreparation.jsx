@@ -23,6 +23,7 @@ import ElectronicEirReceiptModal from '../../components/Yard/ElectronicEirReceip
 import { yardReservationStore } from '../../services/yardReservationStore'
 import Select from '../../components/ui/Select'
 import { aiVisionService } from '../../services/aiVisionService'
+import { yardIncidentService } from '../../services/yardIncidentService'
 
 // Quy đổi mức độ AI trả về (light / medium / severe) sang các mức của biên bản e-EIR
 const AI_SEVERITY_TO_EIR = { light: 'Nhẹ', medium: 'Vừa', severe: 'Nặng' }
@@ -1180,6 +1181,8 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   const [aiBusy, setAiBusy] = useState(false)
   const [aiReport, setAiReport] = useState(null)
   const [aiError, setAiError] = useState('')
+  const [reportingDamage, setReportingDamage] = useState(false)
+  const [reportedDamageCharge, setReportedDamageCharge] = useState(null)
   const lastAiFileRef = useRef(null)
 
   const damageDetails = useMemo(() => {
@@ -1450,7 +1453,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
         const labels = [...new Set((result.detections || []).map(d => d.labelVi).filter(Boolean))]
         const summary = labels.length > 0 ? labels.join(', ') : (result.damageType || 'Hư hỏng vỏ')
         setDamageDescription(prev => prev.trim() ? prev : `AI phát hiện: ${summary}`)
-        showToast('AI phát hiện hư hỏng trên vỏ container. Vui lòng chọn mặt vỏ bị hư hại và kiểm tra lại.')
+        showToast('AI phát hiện hư hỏng trên vỏ container. Bạn có thể bấm "Báo cáo hư hỏng & gửi phí ngay" hoặc tiếp tục lập e-EIR.')
       } else if (result?.condition === 'NOT_A_CONTAINER') {
         showToast('Ảnh không giống ảnh vỏ container. Vui lòng tải lại ảnh chụp trực tiếp vỏ container.')
       } else {
@@ -1461,6 +1464,41 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
       setAiError(getFriendlyErrorMessage(err, 'AI giám định tạm thời không khả dụng. Vui lòng kiểm tra vỏ container thủ công.'))
     } finally {
       setAiBusy(false)
+    }
+  }
+
+  const handleReportDamageAndCharge = async () => {
+    if (reportingDamage || !currentReq?.containerId) return
+    setReportingDamage(true)
+    try {
+      const sevMap = { 'Nhẹ': 'LOW', 'Vừa': 'MEDIUM', 'Trung bình': 'MEDIUM', 'Nặng': 'HIGH', 'Nghiêm trọng': 'CRITICAL' }
+      const sevApi = sevMap[damageSeverity] || (aiReport?.severity === 'severe' ? 'HIGH' : aiReport?.severity === 'light' ? 'LOW' : 'MEDIUM')
+      const dmgType = aiReport?.damageType || 'Hư hỏng vỏ'
+      const desc = (damageDescription || '').trim() || `AI phát hiện hư hỏng vỏ container (${dmgType})`
+      const report = await yardIncidentService.create({
+        type: `Hư hỏng container: ${dmgType}`,
+        severity: sevApi,
+        location: currentReq.yardSlot ? `Ô bãi ${currentReq.yardSlot}` : 'Khu vực chuẩn bị xuất cổng',
+        containerNo: currentReq.containerId,
+        description: desc.length >= 5 ? desc : `Hư hỏng vỏ container ${currentReq.containerId}`,
+        photos: damagePhotos.slice(0, 6),
+        details: {
+          kind: 'CONTAINER_DAMAGE',
+          damageType: dmgType,
+          marks: selectedFaces.map((f) => ({ face: f, x: 50, y: 50 })),
+        },
+      })
+      if (report?.damageCharge) {
+        setReportedDamageCharge(report.damageCharge)
+        showToast(`Đã gửi báo cáo hư hỏng & tính phí ${Number(report.damageCharge.amount).toLocaleString('vi-VN')} đ về Công ty vận tải.`)
+      } else {
+        showToast(`Đã gửi báo cáo hư hỏng ${report?.code || ''} tới Dispatcher.`)
+      }
+      await runEligibilityCheck()
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err, 'Không gửi được báo cáo hư hỏng. Vui lòng thử lại.'))
+    } finally {
+      setReportingDamage(false)
     }
   }
 
@@ -1657,7 +1695,13 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
         if (onUpdateSuccess) onUpdateSuccess(updated)
       }
       setFlowStep(4)
-      showToast(`Đã phát hành phiếu e-EIR ${res?.eir?.referenceNo || ''}. Vị trí bãi đã được giải phóng.`)
+      if (res?.damageCharge) {
+        setReportedDamageCharge(res.damageCharge)
+        showToast(`Đã phát hành e-EIR ${res?.eir?.referenceNo || ''} và tự động tính phí hư hỏng (${Number(res.damageCharge.amount).toLocaleString('vi-VN')} đ) gửi Công ty vận tải thanh toán.`)
+      } else {
+        showToast(`Đã phát hành phiếu e-EIR ${res?.eir?.referenceNo || ''}. Vị trí bãi đã được giải phóng.`)
+      }
+      if (hasDamage) void runEligibilityCheck()
     } catch (err) {
       showToast(getFriendlyErrorMessage(err, 'Không thể phát hành phiếu e-EIR. Vui lòng kiểm tra lại thông tin.'))
     } finally {
@@ -2425,6 +2469,24 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                             ))}
                             {aiReport.condition === 'DAMAGED' && selectedFaces.length === 0 && (
                               <p className="font-semibold">Hãy chọn mặt vỏ bị hư hại ở sơ đồ 6 mặt phía trên.</p>
+                            )}
+                            {aiReport.condition === 'DAMAGED' && (
+                              <div className="pt-1 flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={handleReportDamageAndCharge}
+                                  disabled={reportingDamage}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                                >
+                                  <span className="material-symbols-outlined text-sm">payments</span>
+                                  <span>{reportingDamage ? 'Đang gửi báo cáo & tính phí...' : 'Báo cáo hư hỏng & gửi phí ngay'}</span>
+                                </button>
+                                {reportedDamageCharge && (
+                                  <span className="text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-1 rounded-lg">
+                                    Đã gửi phí {Number(reportedDamageCharge.amount).toLocaleString('vi-VN')} đ ({reportedDamageCharge.code})
+                                  </span>
+                                )}
+                              </div>
                             )}
                             <p className="text-[11px] opacity-80">
                               AI chỉ hỗ trợ giám định (độ tin cậy {Math.round((aiReport.confidence || 0) * 100)}%). Nhân viên bãi kiểm tra và chịu trách nhiệm kết luận trên e-EIR.
