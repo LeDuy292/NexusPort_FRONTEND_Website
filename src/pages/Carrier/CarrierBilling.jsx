@@ -18,7 +18,7 @@ function Status({ value }) {
   return <span className={`carrier-billing-status ${tone}`}><i aria-hidden="true" />{labels[value] || value}</span>
 }
 function Empty({ extra }) {
-  return <div className="carrier-billing-empty"><Icon name={extra ? 'receipt_long' : 'account_balance_wallet'} /><h3>{extra ? 'Chưa có chi phí phát sinh' : 'Chưa có giao dịch thanh toán'}</h3><p>{extra ? 'Các khoản quá giờ lưu trú và phí đảo container sẽ hiển thị tại đây.' : 'Các giao dịch của lịch cổng và đơn dịch vụ sẽ hiển thị tại đây.'}</p></div>
+  return <div className="carrier-billing-empty"><Icon name={extra ? 'receipt_long' : 'account_balance_wallet'} /><h3>{extra ? 'Chưa có chi phí phát sinh' : 'Chưa có giao dịch thanh toán'}</h3><p>{extra ? 'Các khoản quá giờ lưu trú, phí đảo container và phí hư hỏng container sẽ hiển thị tại đây.' : 'Các giao dịch của lịch cổng và đơn dịch vụ sẽ hiển thị tại đây.'}</p></div>
 }
 
 export default function CarrierBilling() {
@@ -37,7 +37,14 @@ export default function CarrierBilling() {
   const { data, isPending, isFetching, error, refetch } = useQuery({ queryKey: ['carrier-billing', user?.id, page], queryFn: () => api.get(`/carrier-billing?page=${page}`), refetchInterval: 30000 })
   const hasNext = tab === 'gate' ? data?.paymentHasNext : data?.extraHasNext
   const extra = tab === 'extra'
-  const charges = [...(data?.dwell || []).map(x => ({ ...x, kind: 'dwell', title: 'Quá giờ lưu trú' })), ...(data?.shifting || []).map(x => ({ ...x, kind: 'shifting', title: 'Đảo container' }))]
+  const charges = [
+    ...(data?.dwell || []).map(x => ({ ...x, kind: 'dwell', title: 'Quá giờ lưu trú' })),
+    ...(data?.shifting || []).map(x => ({
+      ...x,
+      kind: 'shifting',
+      title: (x.chargeKind === 'damage' || String(x.code || '').startsWith('HH-')) ? 'Phí hư hỏng container' : 'Đảo container',
+    })),
+  ]
   useEffect(() => {
     if (!user?.id) return
     const key = 'carrier-payment:' + user.id

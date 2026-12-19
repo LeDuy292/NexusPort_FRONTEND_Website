@@ -1936,6 +1936,36 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             ))}
           </div>
 
+          {/* Cảnh báo Phí hư hỏng container chiều xuất chưa thanh toán */}
+          {eligibility.checks?.damageFeeValid?.pass === false && (
+            <div className="mt-4 pt-3 border-t border-rose-200/80 flex items-center justify-between flex-wrap gap-3 bg-rose-100/60 -mx-2 px-4 py-3 rounded-xl">
+              <div className="space-y-0.5 text-xs text-rose-900">
+                <div className="font-bold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base text-rose-700">report_problem</span>
+                  <span>
+                    Tạm khóa xuất cổng — Chưa thanh toán phí hư hỏng container (
+                    {Number(eligibility.checks.damageFeeValid.amount || 0).toLocaleString('vi-VN')} đ)
+                  </span>
+                </div>
+                <p className="text-[11px] text-rose-800">
+                  {eligibility.checks.damageFeeValid.reasons?.join(' · ') || eligibility.checks.damageFeeValid.reason}
+                </p>
+                <p className="text-[11px] text-rose-700">
+                  Yêu cầu thanh toán đã gửi về mục <strong>Hóa đơn / Phí phát sinh</strong> của Công ty vận tải. Chỉ được xác nhận xuất cổng sau khi thanh toán đủ.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={runEligibilityCheck}
+                disabled={checkingEligibility}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-800 border border-rose-300 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-sm">refresh</span>
+                <span>{checkingEligibility ? 'Đang kiểm tra...' : 'Kiểm tra lại thanh toán'}</span>
+              </button>
+            </div>
+          )}
+
           {/* Nút Đảo Chuyển Ô Đè Nhanh (Unstack) nếu điều kiện 5 Vị trí bãi chưa đạt */}
           {!eligibility.eligible && eligibility.checks?.containerReady?.pass === false && (
             <div className="mt-4 pt-3 border-t border-rose-200/60 flex items-center justify-between flex-wrap gap-2">
@@ -2530,13 +2560,18 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                   <button
                     type="button"
                     onClick={handleConfirmGateOut}
-                    disabled={submitting || isGateOutDone}
-                    className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow-xs flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
+                    disabled={submitting || isGateOutDone || eligibility?.checks?.damageFeeValid?.pass === false}
+                    title={eligibility?.checks?.damageFeeValid?.pass === false ? eligibility.checks.damageFeeValid.reason : undefined}
+                    className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow-xs flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     <span className="material-symbols-outlined text-base">
-                      {isGateOutDone ? 'check_circle' : 'logout'}
+                      {isGateOutDone ? 'check_circle' : eligibility?.checks?.damageFeeValid?.pass === false ? 'lock' : 'logout'}
                     </span>
-                    {isGateOutDone ? 'Đã hoàn tất xuất cổng' : 'Xác nhận xe xuất cổng'}
+                    {isGateOutDone
+                      ? 'Đã hoàn tất xuất cổng'
+                      : eligibility?.checks?.damageFeeValid?.pass === false
+                        ? 'Chờ thanh toán phí hư hỏng'
+                        : 'Xác nhận xe xuất cổng'}
                   </button>
                 </div>
               )}
