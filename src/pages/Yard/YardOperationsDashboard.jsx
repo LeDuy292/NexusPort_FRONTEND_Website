@@ -870,7 +870,8 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
 
           {/* Toolbar: Vessel Select & Main Actions */}
           <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
-            {/* Manifest Select */}
+            {/* Manifest Select (chỉ hiển thị khi xem tất cả chuyến, ẩn khi đã bấm vào 1 tàu cụ thể) */}
+            {!scoped && (
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 px-3 h-9 rounded-lg text-xs font-semibold text-slate-800 min-w-[260px] flex-1 xl:flex-none">
               <span className="text-slate-400 text-xs">Chuyến:</span>
               <Select
@@ -879,11 +880,11 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
                 className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1 flex-1 min-w-0 truncate"
               >
                 {dischargePlans.length === 0 ? (
-                  <option value={scoped ? initialPlanId : 'ALL'}>{loadingPlans ? 'Đang tải kế hoạch…' : 'Không có kế hoạch nhập'}</option>
+                  <option value="ALL">{loadingPlans ? 'Đang tải kế hoạch…' : 'Không có kế hoạch nhập'}</option>
                 ) : (
                   <>
                     <option value="ALL">
-                      {scoped ? 'Tất cả bản khai chuyến này' : 'Tất cả chuyến tàu'} ({allContainersAcrossAllPlans.length} cont)
+                      Tất cả chuyến tàu ({allContainersAcrossAllPlans.length} cont)
                     </option>
                     {dischargePlans.map((p, idx) => (
                       <option key={`${p.manifestId}-${idx}`} value={p.manifestId}>
@@ -894,6 +895,7 @@ export default function YardOperationsDashboard({ initialPlanId = 'ALL', initial
                 )}
               </Select>
             </div>
+            )}
 
             {/* Tally Scan Button */}
             <button
