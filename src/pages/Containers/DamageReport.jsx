@@ -167,7 +167,7 @@ export default function DamageReport() {
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-1.5 text-sm text-amber-950">
             <div className="flex items-center gap-2 font-bold text-amber-900">
               <span className="material-symbols-outlined text-lg text-amber-700">payments</span>
-              <span>Đã tính phí hư hỏng container chiều xuất &amp; gửi Công ty vận tải thanh toán</span>
+              <span>Đã tính phí hư hỏng container chiều nhập &amp; gửi Công ty vận tải thanh toán</span>
             </div>
             <p className="text-xs text-amber-900">
               Mã khoản phí: <strong className="font-mono">{sent.damageCharge.code}</strong> · Số tiền:{' '}

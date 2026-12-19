@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import ManifestContainerNumber from './ManifestContainerNumber'
 
 const fieldClass = 'w-full rounded-lg border border-chalk bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-200'
-export default function ManifestContainerEditor({ initialValue, editing, onSave, onClose, onRegister }) {
+export default function ManifestContainerEditor({ initialValue, editing, usedContainerNumbers = [], onSave, onClose, onRegister }) {
   const [container, setContainer] = useState(() => ({ ...initialValue }))
   const [error, setError] = useState('')
   const dialog = useRef(null)
@@ -19,7 +19,7 @@ export default function ManifestContainerEditor({ initialValue, editing, onSave,
   const submit = event => {
     event.preventDefault()
     if (container.lookupStatus !== 'found' || !container.containerId) {
-      setError('Vui lòng chọn container đã tồn tại trong hệ thống và chờ tra cứu hoàn tất.'); return
+      setError(container.lookupError || 'Vui lòng chọn container đã tồn tại trong hệ thống và chờ tra cứu hoàn tất.'); return
     }
     if (!container.commodity.trim() || !container.sealNumber.trim()) { setError('Nhập số niêm chì và mô tả hàng hóa.'); return }
     try { onSave({ ...container, sealNumber: container.sealNumber.trim(), commodity: container.commodity.trim() }) }
@@ -43,7 +43,19 @@ export default function ManifestContainerEditor({ initialValue, editing, onSave,
         <div className="space-y-4 overflow-y-auto p-5">
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
-            <ManifestContainerNumber container={container} index={0} fieldClass={fieldClass} onResult={resolveContainer}
+            <ManifestContainerNumber container={container} index={0} fieldClass={fieldClass} usedContainerNumbers={usedContainerNumbers} onResult={resolveContainer}
+              onSelect={item => {
+                setError('')
+                update({
+                  containerNumber: item.containerNumber,
+                  isoType: item.isoType || '',
+                  isoSizeType: item.isoSizeType || '',
+                  containerId: item.containerId,
+                  isReefer: Boolean(item.isReefer),
+                  lookupStatus: 'found',
+                  lookupError: '',
+                })
+              }}
               onRegister={number => { try { onRegister(number, container) } catch (e) { setError(e.message) } }} onChange={number => update({ containerNumber: number, isoType: '', isoSizeType: '', isReefer: false, containerId: undefined, lookupStatus: 'idle', lookupError: '' })} />
             <label className="text-sm">Loại ISO<input readOnly className={`${fieldClass} bg-fog`} value={[container.isoSizeType, container.isoType].filter(Boolean).join(' · ')} placeholder="Tự lấy từ container đã khai báo" /></label>
             <label className="text-sm">Số niêm chì *<input required maxLength={50} className={fieldClass} value={container.sealNumber} onChange={e => update({ sealNumber: e.target.value })} /></label>
