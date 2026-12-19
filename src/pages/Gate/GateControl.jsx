@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import ManualGateOpenModal from '../../components/Gate/ManualGateOpenModal'
 import { Link } from 'react-router-dom'
 import { io } from 'socket.io-client'
 import apiClient from '../../services/apiClient'
@@ -60,6 +61,7 @@ export default function GateControl() {
   const [barrierState, setBarrierState] = useState('closed') // 'closed' | 'opening' | 'opened'
   const [barrierBusy,setBarrierBusy]=useState(false)
   const [manualReason,setManualReason]=useState('')
+  const [manualOpenSearch, setManualOpenSearch] = useState(null) // null: đóng hộp thoại mở cổng thủ công
   const [selectedEntry,setSelectedEntry]=useState(null)
   const [passageEvidence,setPassageEvidence]=useState(null)
   const [passageBusy, setPassageBusy] = useState(false)
@@ -259,27 +261,20 @@ export default function GateControl() {
   }
 
   const manualBarrier = async (action) => {
-    if (action === 'open' && mode === 'checkin') {
-      try {
-        await commandBarrier('open', 'manual', null, 'Kiểm tra mở barie thủ công', selectedGate, true)
-        showToast('Đã gửi lệnh mở barie cổng vào tới ESP32.')
-      } catch (error) {
-        showToast(error.message)
-      }
+    // Mở barie thủ công luôn phải gắn với một xe cụ thể để cập nhật đúng trạng thái.
+    if (action === 'open') {
+      setManualOpenSearch('')
+      void loadInitialData()
       return
     }
     // 1. Luôn ưu tiên cập nhật trạng thái Barie ngay lập tức trên UI (không bị chặn)
-    const nextState = action === 'open' ? 'opened' : 'closed'
+    const nextState = 'closed'
     setBarrierState(nextState)
     simulationLockRef.current = false
 
     // Gửi tín hiệu điều khiển phần cứng ESP32 (Servo SG90 / Buzzer) theo làn Vào/Ra
     const targetLane = mode === 'checkout' ? 'OUT' : 'IN'
-    if (action === 'open') {
-      void gateService.manualBarrierOpen(targetLane).catch(() => {})
-    } else {
-      void gateService.manualBarrierClose(targetLane).catch(() => {})
-    }
+    void gateService.manualBarrierClose(targetLane).catch(() => {})
 
     // Xóa bỏ bất kỳ chu trình mô phỏng treo nào trong bộ nhớ
     try {
@@ -289,7 +284,7 @@ export default function GateControl() {
       sessionStorage.removeItem('nexusport.gate-passage-simulation.v1')
     } catch (_) {}
 
-    showToast(`Đã ${action === 'open' ? 'mở' : 'hạ'} barie cổng (${selectedGate?.name || 'Cổng kiểm soát'}).`)
+    showToast(`Đã hạ barie cổng (${selectedGate?.name || 'Cổng kiểm soát'}).`)
 
     // 2. Gửi tín hiệu điều khiển tới Backend / IoT controller trong nền
     try {
@@ -342,7 +337,8 @@ export default function GateControl() {
     if (barrierState === 'opened' || barrierState === 'opening') return // Cổng đang mở: giữ nguyên, không quét lại làm giật servo
     if (verificationInFlightRef.current || simulationLockRef.current || verificationBusy || gateOutBusy ||
       barrierInFlightRef.current || physicalPassagePending) return
-    if(manual&&!manualReason.trim()){showToast('Nhập lý do xác minh thủ công (ví dụ: mưa, camera không đọc được biển số).');return}
+    const manualNote = String(scan.reason ?? manualReason).trim()
+    if(manual&&!manualNote){showToast('Nhập lý do xác minh thủ công (ví dụ: mưa, camera không đọc được biển số).');return}
     verificationInFlightRef.current = true
     setPassageEvidence(null)
     setVerificationBusy(true)
@@ -360,8 +356,8 @@ export default function GateControl() {
     showToast(`Đang đối soát thông tin xe "${trimmedPlate}"...`)
 
     try {
-      const selectedBooking = manual && selectedEntry && normalizePlate(selectedEntry.vehiclePlate) === normalizePlate(trimmedPlate)
-        ? selectedEntry.bookingCode : undefined
+      const selectedBooking = manual ? scan.bookingCode || (selectedEntry && normalizePlate(selectedEntry.vehiclePlate) === normalizePlate(trimmedPlate)
+        ? selectedEntry.bookingCode : undefined) : undefined
       const admission = inbound ? await gateService.authorizeEntry({
         gateCode, vehiclePlate: trimmedPlate, bookingCode: selectedBooking,
       }) : null
@@ -370,9 +366,9 @@ export default function GateControl() {
         laneCode: 'LANE_01',
         detectedVehiclePlate: trimmedPlate,
         vehicleDetected: true,
-        plateConfidence: currentConfidence / 100,
+        plateConfidence: manual ? null : currentConfidence / 100,
         verificationType: `${manual?'MANUAL':'AI'}_GATE_${inbound?'IN':'OUT'}`,
-        manualReason:manual?manualReason.trim():undefined,
+        manualReason:manual?manualNote:undefined,
         bookingNumber: admission?.bookingCode || selectedBooking,
         overviewImageUrl: finalOverviewImg,
         vehiclePlateImageUrl: finalPlateImg,
@@ -423,13 +419,13 @@ export default function GateControl() {
             bookingNumber: bookingData.bookingCode,
             containerNumber: bookingData.containerId,
             physical,
-            notes: manual ? manualReason.trim() : undefined,
+            notes: manual ? manualNote : undefined,
           }
           const simulator = getGatePassageSimulation()
           if (simulator.pending()) {
             simulator.clear?.()
           }
-          await commandBarrier('open', manual ? 'manual' : 'automatic', result.recordId, undefined, activeGate, physical)
+          await commandBarrier('open', manual ? 'manual' : 'automatic', result.recordId, manual ? manualNote : undefined, activeGate, physical)
           setPassageEvidence(evidence)
           setActiveBooking(bookingData)
           setProcessingStatus('passed')
@@ -450,7 +446,13 @@ export default function GateControl() {
           setRejectionReason(reason)
           setRejectionCode(code)
           setIncidentNote(reason)
-          showToast(code === 'VEHICLE_ALREADY_IN_GATE' ? `⚠️ ${reason}` : `⛔ TỰ ĐỘNG TỪ CHỐI VÀO CỔNG — ${reason}`)
+          if (code === 'LOW_PLATE_CONFIDENCE') {
+            // Camera không đủ chắc chắn: mở sẵn hộp thoại để nhân viên chọn đúng xe.
+            setManualOpenSearch(trimmedPlate)
+            showToast(`⚠️ ${reason}`)
+          } else {
+            showToast(code === 'VEHICLE_ALREADY_IN_GATE' ? `⚠️ ${reason}` : `⛔ TỰ ĐỘNG TỪ CHỐI VÀO CỔNG — ${reason}`)
+          }
         }
       } else {
         // Backend API trả về lỗi hoặc không tìm thấy
@@ -519,7 +521,7 @@ export default function GateControl() {
       setSelectedGateId(matchingGate.id)
     }
 
-    const conf = eventData.plateConfidence ? eventData.plateConfidence * 100 : 98
+    const conf = eventData.plateConfidence ? eventData.plateConfidence * 100 : 0
     const overview = eventData.overviewImageUrl || null
     const crop = eventData.vehiclePlateImageUrl || null
 
@@ -921,7 +923,7 @@ export default function GateControl() {
                 Kết Quả Nhận Diện Biển Số
               </span>
               <div className="flex items-center gap-2">
-                {detectedPlate ? (
+                {detectedPlate && confidence > 0 ? (
                   <span
                     className={`text-[11px] font-bold px-3 py-1 rounded-full border ${
                       confidence > 85
@@ -1274,7 +1276,7 @@ export default function GateControl() {
                   onClick={() => void manualBarrier('open')}
                   disabled={barrierState !== 'closed' || barrierBusy || verificationBusy || gateOutBusy || physicalPassagePending}
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
-                  title="Mở barie cho xe qua"
+                  title="Chọn xe rồi mở barie"
                 >
                   <span className="material-symbols-outlined text-sm">lock_open</span>
                   Mở barie
@@ -1538,6 +1540,14 @@ export default function GateControl() {
                     </div>
                   </div>
                 </div>
+              ) : rejectionCode === 'LOW_PLATE_CONFIDENCE' ? (
+                <div className="p-3 bg-amber-50 border-2 border-amber-400 rounded-xl text-amber-950 text-xs font-bold flex items-center justify-between gap-2">
+                  <span>Cần kiểm tra thủ công: độ tin cậy đọc biển số thấp.</span>
+                  <button type="button" onClick={() => setManualOpenSearch(detectedPlate)}
+                    className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">
+                    Chọn xe và mở cổng
+                  </button>
+                </div>
               ) : (
                 <div className="p-3 bg-rose-50 border-2 border-rose-300 rounded-xl text-rose-900 text-xs font-bold flex items-center gap-2">
                   <span className="material-symbols-outlined text-xl text-rose-600">block</span>
@@ -1589,6 +1599,24 @@ export default function GateControl() {
       </div>
 
       {/* Modal xác nhận mở cổng đã bị xóa — cổng tự động mở khi xác minh thành công */}
+
+      {manualOpenSearch !== null && (
+        <ManualGateOpenModal
+          direction={mode}
+          bookings={cachedBookings}
+          initialSearch={manualOpenSearch}
+          onClose={() => setManualOpenSearch(null)}
+          onConfirm={(booking, reason) => {
+            setManualOpenSearch(null)
+            setProcessingStatus('idle')
+            setRejectionReason('')
+            setRejectionCode('')
+            void evaluateVerificationRef.current?.(booking.vehiclePlate, 0, null, null, true, {
+              mode, reason, bookingCode: booking.bookingCode,
+            })
+          }}
+        />
+      )}
 
       {/* ══ MODAL TỪ CHỐI THỦ CÔNG ══ */}
       {showRejectModal && (

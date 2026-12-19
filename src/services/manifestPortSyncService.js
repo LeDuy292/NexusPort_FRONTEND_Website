@@ -1487,10 +1487,10 @@ export const manifestPortSyncService = {
             const isDg = item.isDG || (item.dgClass && !item.dgClass.includes('Non-DG'))
             const is20 = isContainer20(item)
 
-            // Đồng bộ chuẩn theo quy tắc quy hoạch bãi Cảng Tiên Sa (Hàng nhập ưu tiên C10 lùi dần, hàng xuất A/B/C)
+            // Chỉ fallback về block mặc định khi chưa có blockCode; đã gán rồi thì giữ nguyên
             const targetBlock = resolveTargetBlock(item, isImport ? 'IMPORT' : 'EXPORT')
             let blockCode = slot.blockCode
-            if (!blockCode || blockCode.startsWith('E') || blockCode.startsWith('F') || (isImport && (blockCode === 'A01' || blockCode === 'B01'))) {
+            if (!blockCode) {
               blockCode = targetBlock
             }
 
@@ -2053,18 +2053,68 @@ export const manifestPortSyncService = {
         const contSuffix = (c.containerNumber || `00${idx + 1}`).slice(-4)
         const bookingCode = `BK-${dirTag}-${shortVoyage}-${contSuffix}`
 
-        // NẾU TÀU ĐÃ CÓ KẾ HOẠCH DỠ BÃI SMART YARD PRE-ALLOCATION (ĐÃ CÓ SẴN VỊ TRÍ PHÂN BỔ):
-        // CHỈ lấy vị trí nếu đã được bấm Phân Bổ Bãi Tự Động (isPreAllocated === true)
+        // Ưu tiên 1: Vị trí đã chốt / override trực tiếp từ popup Xem Bãi & Duyệt
+        const cKeyUpper = String(c.containerNumber || '').trim().toUpperCase()
+        const popupOverride = options?.overrides?.[cKeyUpper]
+        const popupCont = Array.isArray(options?.containerList)
+          ? options.containerList.find(p => String(p.containerNumber || p.containerId || p.containerNo || '').trim().toUpperCase() === cKeyUpper)
+          : null
+        const popupSlotObj = popupOverride || popupCont?.autoYardSlot || null
+
+        let autoYardSlot = null
+        if (popupSlotObj && (popupSlotObj.blockCode || popupSlotObj.block || popupSlotObj.coordinate)) {
+          const parsedPopup = popupSlotObj.coordinate
+            ? parseSlotCoordinate(popupSlotObj.coordinate)
+            : {
+                blockCode: String(popupSlotObj.blockCode || popupSlotObj.block).toUpperCase(),
+                bay: Number(popupSlotObj.bay) || 1,
+                row: Number(popupSlotObj.row) || 1,
+                tier: Number(popupSlotObj.tier) || 1,
+                coordinate: `${String(popupSlotObj.blockCode || popupSlotObj.block).toUpperCase()}.${String(popupSlotObj.bay || 1).padStart(2, '0')}.${String(popupSlotObj.row || 1).padStart(2, '0')}.${popupSlotObj.tier || 1}`,
+              }
+          if (parsedPopup) {
+            const is20 = String(c.isoType || '40HC').startsWith('20') || parsedPopup.bay % 2 !== 0
+            const isReefer = Boolean(c.isReefer) || /RF|RH|R[01]/.test(String(c.isoType || ''))
+            const isDG = String(c.dgClass || '').includes('IMO') || String(c.dgClass || '').includes('Class')
+            const coord = `${parsedPopup.blockCode}.${String(parsedPopup.bay).padStart(2, '0')}.${String(parsedPopup.row).padStart(2, '0')}.${parsedPopup.tier}`
+            autoYardSlot = {
+              ...popupSlotObj,
+              slotId: coord,
+              posId: coord,
+              coordinate: coord,
+              zoneCode: parsedPopup.blockCode.slice(0, 1),
+              zoneName: popupSlotObj.zoneName || `Khu ${parsedPopup.blockCode.slice(0, 1)}`,
+              blockCode: parsedPopup.blockCode,
+              block: parsedPopup.blockCode,
+              bay: parsedPopup.bay,
+              bayCode: String(parsedPopup.bay).padStart(2, '0'),
+              bayDisplay: `Bay ${String(parsedPopup.bay).padStart(2, '0')}`,
+              row: parsedPopup.row,
+              rowCode: String(parsedPopup.row).padStart(2, '0'),
+              tier: parsedPopup.tier,
+              tierCode: String(parsedPopup.tier),
+              slotName: coord,
+              fullLocation: coord,
+              size: is20 ? 20 : 40,
+              isoType: c.isoType || '40HC',
+              isReefer,
+              isDG,
+              autoAssigned: true,
+              assignedAt: new Date().toLocaleString('vi-VN'),
+            }
+          }
+        }
+
+        // Ưu tiên 2: Kế hoạch Smart Yard Pre-Allocation đã có sẵn
         const preAllocatedCont = preAllocatedPlan?.containers?.find(
-          p => (p.containerNumber || '').trim().toUpperCase() === (c.containerNumber || '').trim().toUpperCase()
+          p => (p.containerNumber || '').trim().toUpperCase() === cKeyUpper
         )
         const isOfficiallyAllocated = Boolean(
           (preAllocatedCont && preAllocatedCont.isPreAllocated) ||
           c.isPreAllocated ||
           (preAllocatedPlan && preAllocatedPlan.isPreAllocated)
         )
-        const existingSlotStr = isOfficiallyAllocated ? (preAllocatedCont?.reservedSlot || c.reservedSlot || c.yardSlot || c.allocatedSlot) : null
-        let autoYardSlot = null
+        const existingSlotStr = !autoYardSlot && isOfficiallyAllocated ? (preAllocatedCont?.reservedSlot || c.reservedSlot || c.yardSlot || c.allocatedSlot) : null
         if (existingSlotStr) {
           const parsed = parseSlotCoordinate(existingSlotStr)
           if (parsed) {
@@ -2100,9 +2150,9 @@ export const manifestPortSyncService = {
           }
         }
 
-        // Tự động phân bổ bãi trực tiếp theo chuẩn quy tắc Cảng Tiên Sa (Ưu tiên giữ vị trí đã được điều độ xếp/đổi bãi)
+        // Tự động phân bổ bãi trực tiếp theo chuẩn quy tắc Cảng Tiên Sa (Ưu tiên 1: popup đã chốt; sau đó mới đến reservation đã lưu)
         const existingStoredRes = yardReservationStore.getReservation(c.containerNumber)
-        if (existingStoredRes && existingStoredRes.blockCode) {
+        if (!autoYardSlot && existingStoredRes && existingStoredRes.blockCode) {
           autoYardSlot = {
             ...existingStoredRes,
             slotName: existingStoredRes.slotName || `Khu ${existingStoredRes.blockCode} · Bay ${String(existingStoredRes.bay).padStart(2, '0')} (R${String(existingStoredRes.row).padStart(2, '0')}-T${existingStoredRes.tier})`,

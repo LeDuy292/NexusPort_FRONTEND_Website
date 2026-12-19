@@ -290,7 +290,7 @@ export default function GateBookingRequests() {
   }, [])
 
   // Cảng phê duyệt / chấp nhận Bản khai Tàu -> Tự động tách ra bảng mới chia theo từng Công ty vận tải để xét duyệt
-  const handleApproveVesselManifest = async (manifestId, { skipAutoPreAllocate = false } = {}) => {
+  const handleApproveVesselManifest = async (manifestId, { skipAutoPreAllocate = false, overrides = {}, containerList = [] } = {}) => {
     // 1. Kiểm tra xem tàu này đã có Kế hoạch Phân Bổ Bãi Tự Động (Smart Yard Pre-Allocation) từ Backend chưa
     let matchedPlan = null
     try {
@@ -306,8 +306,8 @@ export default function GateBookingRequests() {
       console.warn('Lấy kế hoạch phân bổ bãi tự động có sẵn:', e)
     }
 
-    // 2. Phê duyệt bản khai tàu, chờ ghi xong PORT_APPROVED + generatedBookings xuống PostgreSQL trước khi ghi tiếp slot
-    const res = manifestPortSyncService.approveManifestByPort(manifestId, matchedPlan)
+    // 2. Phê duyệt bản khai tàu, giữ đúng vị trí từ popup (nếu có) và chờ ghi xong PORT_APPROVED + generatedBookings xuống PostgreSQL
+    const res = manifestPortSyncService.approveManifestByPort(manifestId, matchedPlan, { overrides, containerList })
     if (res?.dbSyncPromise) {
       await res.dbSyncPromise
     }
@@ -362,11 +362,11 @@ export default function GateBookingRequests() {
     if (!manifest) return
     const mId = manifest.manifestId || manifest.manifestNumber || manifest.id
 
-    // 1. Phê duyệt bản khai tàu (giữ nguyên vị trí đã xếp ở popup, không chạy preAllocate ghi đè)
-    await handleApproveVesselManifest(mId, { skipAutoPreAllocate: true })
+    // 1. Phê duyệt bản khai tàu & truyền đúng vị trí đã xếp ở popup để approveManifestByPort không tự xếp lại sang B01
+    const effectiveList = Array.isArray(containerList) && containerList.length > 0 ? containerList : popupContainerList
+    await handleApproveVesselManifest(mId, { skipAutoPreAllocate: true, overrides, containerList: effectiveList })
 
     // 2. Ghi tuần tự 100% vị trí bãi đặt chỗ vào PostgreSQL (persistent_yard_reservations + yard_slots + manifest + C# Core)
-    const effectiveList = Array.isArray(containerList) && containerList.length > 0 ? containerList : popupContainerList
     if (Array.isArray(effectiveList) && effectiveList.length > 0) {
       for (const c of effectiveList) {
         const key = String(c.containerNumber || c.containerId || c.containerNo || c.id || '').trim().toUpperCase()
@@ -2586,10 +2586,42 @@ export default function GateBookingRequests() {
           dgClass: c.dgClass || (c.isDG ? 'IMO Class 3' : null)
         }))
 
+    const isPopupApproved =
+      vesselContainersPopup.portApprovalStatus === 'PORT_APPROVED' ||
+      vesselContainersPopup.status === 'PORT_APPROVED' ||
+      vesselContainersPopup.status === 'DISCHARGING'
+
+    // Nếu tàu đã duyệt và đã có generatedBookings có sẵn vị trí bãi -> đọc thẳng vị trí đã chốt, KHÔNG chạy lại thuật toán xếp bãi
+    if (isPopupApproved && matched.length > 0 && matched.every(b => b.autoYardSlot?.blockCode || b.yardSlot)) {
+      return matched.map(b => {
+        const storedRes = yardReservationStore.getReservation(b.containerId)
+        if (storedRes && storedRes.blockCode && storedRes.bay && storedRes.row) {
+          const coord = `${storedRes.blockCode}.${String(storedRes.bay).padStart(2, '0')}.${String(storedRes.row).padStart(2, '0')}.${storedRes.tier || 1}`
+          return {
+            ...b,
+            yardSlot: coord,
+            autoYardSlot: {
+              ...(b.autoYardSlot || {}),
+              ...storedRes,
+              blockCode: storedRes.blockCode,
+              block: storedRes.blockCode,
+              bay: Number(storedRes.bay),
+              row: Number(storedRes.row),
+              tier: Number(storedRes.tier) || 1,
+              slotName: coord,
+              fullLocation: coord,
+              coordinate: coord,
+            },
+          }
+        }
+        return b
+      })
+    }
+
     const otherBookings = manifestGeneratedBookings.filter(b => !matched.includes(b))
     const { plannedContainers } = planAllManifestContainers(sourceConts, popupDir, otherBookings, yardInventory)
     return plannedContainers
-  }, [vesselContainersPopup, manifestGeneratedBookings, yardInventory])
+  }, [vesselContainersPopup, manifestGeneratedBookings, yardInventory, yardResVersion])
 
   // Phân trang danh sách Container trong Popup
   const pagedPopupContainers = useMemo(() => {
