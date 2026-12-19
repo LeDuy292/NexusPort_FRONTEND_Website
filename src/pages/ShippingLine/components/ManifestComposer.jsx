@@ -255,6 +255,7 @@ export default function ManifestComposer({ voyages, initialManifest, importedMan
         </footer>
       </section>
       {containerEditor && <ManifestContainerEditor initialValue={containerEditor.value} editing={containerEditor.index !== null}
+        direction={form.direction}
         usedContainerNumbers={[
           ...form.bills.flatMap((b, i) => i === billIndex ? [] : b.containers.map(c => c.containerNumber)),
           ...(editingBill?.containers || []).filter((_, i) => i !== containerEditor.index).map(c => c.containerNumber),

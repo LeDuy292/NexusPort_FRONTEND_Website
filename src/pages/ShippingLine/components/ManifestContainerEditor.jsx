@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import ManifestContainerNumber from './ManifestContainerNumber'
 
 const fieldClass = 'w-full rounded-lg border border-chalk bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-200'
-export default function ManifestContainerEditor({ initialValue, editing, usedContainerNumbers = [], onSave, onClose, onRegister }) {
+export default function ManifestContainerEditor({ initialValue, editing, direction = 'EXPORT', usedContainerNumbers = [], onSave, onClose, onRegister }) {
   const [container, setContainer] = useState(() => ({ ...initialValue }))
   const [error, setError] = useState('')
   const dialog = useRef(null)
@@ -43,7 +43,7 @@ export default function ManifestContainerEditor({ initialValue, editing, usedCon
         <div className="space-y-4 overflow-y-auto p-5">
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
-            <ManifestContainerNumber container={container} index={0} fieldClass={fieldClass} usedContainerNumbers={usedContainerNumbers} onResult={resolveContainer}
+            <ManifestContainerNumber container={container} index={0} direction={direction} fieldClass={fieldClass} usedContainerNumbers={usedContainerNumbers} onResult={resolveContainer}
               onSelect={item => {
                 setError('')
                 update({
