@@ -194,11 +194,20 @@ const data = {
   stops,
   svg,
 };
+const routeNodes = [...data.nodes], routeEdges = [...edges];
+for (const [location, roadId] of [["A-S1", "tsa:772,1181.25"], ["A-S2", "tsa:772,1151.25"]]) {
+  const road = nodes.get(roadId);
+  if (!road) throw new Error(`Missing handover road: ${roadId}`);
+  const id = `tsa:handover:${location}`;
+  routeNodes.push({ id, location, label: `Điểm giao nhận ${location}`, x: road.x, y: road.y });
+  routeEdges.push({ id: `access:${id}`, from: roadId, to: id, bidirectional: true, distanceMeters: 1, travelSeconds: 1 });
+}
 for (const [target, payload] of [
   ["src/features/yard-design/operationalPlan.json", { version }],
+  ["src/features/yard-design/routeGraph.json", { version, nodes: routeNodes, edges: routeEdges, stops, areas: plan.areas }],
   [
     "../NexusPort-App/src/features/driver/data/tienSaPlan.json",
-    { version, svg },
+    { version, svg, nodes: routeNodes, edges: routeEdges, stops, areas: plan.areas },
   ],
   [
     "../NexusPort-Backend-Website/node-core/src/shared/yard/tien-sa-plan.json",
@@ -209,6 +218,11 @@ for (const [target, payload] of [
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(payload) + "\n");
 }
+fs.writeFileSync(
+  path.resolve(root, "../NexusPort-App/src/features/driver/data/resolveYardRoute.js"),
+  fs.readFileSync(path.resolve(root, "src/features/yard-design/resolveYardRoute.js"), "utf8")
+    .replace('"./routeGraph.json"', '"./tienSaPlan.json"'),
+);
 console.log({
   version,
   nodes: nodes.size,

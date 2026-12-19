@@ -5,6 +5,11 @@
  */
 
 import { yardReservationStore } from './yardReservationStore.js'
+import { renderableYardSlots } from '../features/yard-design/positions.js'
+
+export function compatibleYardInventory(inventory, planVersion) {
+  return Array.isArray(inventory?.slots) && inventory?.terminalPlan?.version === planVersion ? inventory : null
+}
 
 export const padPos = (val) => String(val || 1).padStart(2, '0')
 
@@ -171,11 +176,21 @@ export function createSlotRecord(blockCode, bayNum, rowNum, tierNum, size = 40) 
  */
 export function getMergedYardSlotsForBlock(blockCode, inventory, localReservations = [], inYardMap = new Map()) {
   if (!blockCode) return []
+  const containerKey = slot => String(slot.containerNumber || slot.containerNo || slot.containerId || '').trim().toUpperCase()
+  const isPhysical = slot => Boolean(containerKey(slot)) && ['occupied', 'in_yard'].includes(String(slot.status || '').toLowerCase())
+  const physicalSlots = (inventory?.slots || []).filter(isPhysical)
+  const sameFootprint = (a, b) => {
+    if ((a.blockCode || a.block) !== (b.blockCode || b.block) || Number(a.row) !== Number(b.row) || Number(a.tier) !== Number(b.tier)) return false
+    const start = slot => Math.floor((Number(slot.bay) - 1) / 2)
+    const span = slot => Number(slot.moduleSpan) || (Number(slot.bay) % 2 === 0 ? 2 : 1)
+    return start(a) < start(b) + span(b) && start(b) < start(a) + span(a)
+  }
   // Chỉ lấy những slot thực sự có container (không lấy ô trống empty)
   const backendSlots = (inventory?.slots || []).filter(slot => {
-    if (slot.block !== blockCode) return false
-    if (slot.status === 'empty') return false
+    if ((slot.blockCode || slot.block) !== blockCode) return false
+    if (String(slot.status || '').toLowerCase() === 'empty') return false
     const hasCont = Boolean(slot.containerNumber || slot.containerId || slot.reservedContainerNumber)
+    if (!hasCont) return false
     const isOccupied = slot.status === 'occupied' || slot.status === 'in_yard' || slot.status === 'reserved'
     return hasCont || isOccupied
   })
@@ -227,7 +242,7 @@ export function getMergedYardSlotsForBlock(blockCode, inventory, localReservatio
     const slotCode1 = `${r.blockCode || blockCode}-${String(bayNum).padStart(2, '0')}-${String(r.row).padStart(2, '0')}-${r.tier}`.toUpperCase()
     const slotCode2 = `${r.blockCode || blockCode}.${padPos(bayNum)}.${padPos(r.row)}.${r.tier}`.toUpperCase()
 
-    const isInYard = inYardMap.has(contNo) || inYardMap.has(slotCode1) || inYardMap.has(slotCode2) ||
+    const isInYard = (contNo ? inYardMap.has(contNo) : (inYardMap.has(slotCode1) || inYardMap.has(slotCode2))) ||
                      String(r.status || '').toLowerCase() === 'in_yard' ||
                      String(r.dischargeStatus || '').toUpperCase() === 'IN_YARD'
 
@@ -257,20 +272,29 @@ export function getMergedYardSlotsForBlock(blockCode, inventory, localReservatio
     }
   })
 
+  // Giữ vị trí thực tế từ backend, bỏ giữ chỗ cũ trùng container hoặc chiếm cùng ô.
+  const resolvedSyntheticSlots = syntheticSlots.filter(slot => !physicalSlots.some(actual =>
+    (containerKey(slot) && containerKey(slot) === containerKey(actual)) || sameFootprint(slot, actual)
+  ))
+
   const filteredBackend = backendSlots.filter(bs => {
+    if (isPhysical(bs)) return true
+    if (physicalSlots.some(actual =>
+      (containerKey(bs) && containerKey(bs) === containerKey(actual)) || sameFootprint(bs, actual)
+    )) return false
     const bsBlock = bs.block || blockCode
     const bsSlotKey = `${bsBlock}-${Number(bs.bay)}-${Number(bs.row)}-${Number(bs.tier)}`
     if (freedSlots.has(bsSlotKey)) return false
 
     const bsCont = (bs.containerNumber || bs.containerId || '').trim().toUpperCase()
-    if (bsCont && bsCont !== 'CONT' && bsCont !== 'CONT-40' && syntheticSlots.some(ss => {
+    if (bsCont && bsCont !== 'CONT' && bsCont !== 'CONT-40' && resolvedSyntheticSlots.some(ss => {
       const ssCont = (ss.containerNumber || ss.containerId || '').trim().toUpperCase()
-      return ssCont && ssCont !== 'CONT' && ssCont !== 'CONT-40' && (ssCont === bsCont || ssCont.includes(bsCont) || bsCont.includes(ssCont))
+      return ssCont && ssCont !== 'CONT' && ssCont !== 'CONT-40' && ssCont === bsCont
     })) {
       return false
     }
 
-    return !syntheticSlots.some(ss => {
+    return !resolvedSyntheticSlots.some(ss => {
       if (Number(ss.row) !== Number(bs.row) || Number(ss.tier) !== Number(bs.tier)) {
         return false
       }
@@ -288,16 +312,16 @@ export function getMergedYardSlotsForBlock(blockCode, inventory, localReservatio
     const bsCont = (bs.containerNumber || bs.containerId || '').trim().toUpperCase()
     const bsSlot1 = `${bs.block}-${String(bs.bay).padStart(2, '0')}-${String(bs.row).padStart(2, '0')}-${bs.tier}`.toUpperCase()
     const bsSlot2 = `${bs.block}.${padPos(bs.bay)}.${padPos(bs.row)}.${bs.tier}`.toUpperCase()
-    const isInYard = inYardMap.has(bsCont) || inYardMap.has(bsSlot1) || inYardMap.has(bsSlot2)
+    const isInYard = bsCont ? inYardMap.has(bsCont) : (inYardMap.has(bsSlot1) || inYardMap.has(bsSlot2))
     return {
       ...bs,
-      status: isInYard ? 'in_yard' : (bs.status || 'occupied'),
+      status: isInYard ? 'in_yard' : String(bs.status || 'occupied').toLowerCase(),
       containerNumber: bs.containerNumber || bs.containerId || 'CONT',
       reservedContainerNumber: bs.reservedContainerNumber || bs.containerNumber || 'CONT',
     }
   })
 
-  return [...syntheticSlots, ...filteredBackend]
+  return [...resolvedSyntheticSlots, ...filteredBackend]
 }
 
 /**
@@ -727,8 +751,19 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
   const pad2 = (n) => String(n).padStart(2, '0')
   const result = {}
   for (const area of areas) {
-    const merged = getMergedYardSlotsForBlock(area.code, inventory, localReservations, inYardMap)
-    const occupied = merged.filter((s) => s.status === 'occupied' || s.status === 'in_yard')
+    const merged = renderableYardSlots(area, getMergedYardSlotsForBlock(area.code, inventory, localReservations, inYardMap))
+    const seenContainers = new Set()
+    const seenPositions = new Set()
+    const occupied = merged.filter((s) => {
+      if (s.status !== 'occupied' && s.status !== 'in_yard') return false
+      if (!s.containerNumber && !s.containerId) return false
+      const container = getContainerKey(s)
+      const position = `${s.bay}:${s.row}:${s.tier}`
+      if ((container && seenContainers.has(container)) || seenPositions.has(position)) return false
+      if (container) seenContainers.add(container)
+      seenPositions.add(position)
+      return true
+    })
     const reserved = merged.filter((s) => s.status === 'reserved')
     const activeSlots = [...occupied, ...reserved]
     const bayModules = Number(area.planning?.bayModules || 0)
@@ -736,7 +771,7 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
     const tiers = Number(area.planning?.tiers || 1)
     const capacityTeu = bayModules * rows * tiers
     const occupiedTeu = occupied.reduce((sum, s) => {
-      const span = Number(s.moduleSpan || (Number(s.containerLengthFt) >= 40 ? 2 : 1))
+      const span = Number(s.moduleSpan || (isContainer20(s) ? 1 : 2))
       return sum + (span > 0 ? span : 1)
     }, 0)
     const percent = capacityTeu > 0 ? Math.min(100, (occupiedTeu / capacityTeu) * 100) : 0
@@ -749,10 +784,9 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
       const startMod = is40
         ? Math.floor(bayNum / 2) - 1
         : Math.floor((bayNum - 1) / 2)
-      const clampedStart = Math.max(0, Math.min(bayModules - 1, startMod))
-      const clampedEnd = Math.max(clampedStart + 1, Math.min(bayModules, clampedStart + span))
-      const rowIdx = Math.max(0, Math.min(rows - 1, Number(s.row || 1) - 1))
-      const key = `${clampedStart}:${clampedEnd}:${rowIdx}`
+      const endMod = startMod + span
+      const rowIdx = Number(s.row) - 1
+      const key = `${startMod}:${endMod}:${rowIdx}`
       const isRes = s.status === 'reserved'
       const existing = cellMap.get(key)
       if (existing) {
@@ -766,8 +800,8 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
         }
       } else {
         cellMap.set(key, {
-          startMod: clampedStart,
-          endMod: clampedEnd,
+          startMod,
+          endMod,
           rowIdx,
           tiers: 1,
           occupiedTiers: isRes ? 0 : 1,

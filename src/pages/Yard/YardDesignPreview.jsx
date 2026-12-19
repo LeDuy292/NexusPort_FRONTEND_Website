@@ -10,14 +10,15 @@ import YardSlotHistoryModal from '../../components/Yard/YardSlotHistoryModal'
 import ContainerYardDetailModal from '../../components/Yard/ContainerYardDetailModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import yardDischargeService from '../../services/yardDischargeService'
-import { padPosition } from '../../features/yard-design/positions'
+import { renderableYardSlots } from '../../features/yard-design/positions'
+import { readYardView, writeYardView } from '../../features/yard-design/yardViewState'
 import { computeBlockDensity, getMergedYardSlotsForBlock } from '../../services/yardPlanningRules'
 import '../../features/yard-design/YardDesignPreview.css'
 
 const blockFromPosition = value => /^([A-G]\d{2})(?:[.\-]|$)/i.exec(String(value || '').replace(/^Block\s*/i, '').trim())?.[1]?.toUpperCase() || ''
 
 export default function YardDesignPreview({ previewOnly = false, movement: movementProp = null, embedded = false }) {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const movement = useMemo(() => {
     if (movementProp) return movementProp
     const from = searchParams.get('from')
@@ -27,8 +28,11 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
   }, [movementProp, searchParams])
   const pageRoot = useRef(null)
   const layout = useMemo(() => cleanDesign(sourceLayout), [])
-  const [detail, setDetail] = useState(false)
-  const [code, setCode] = useState(() => blockFromPosition(movement?.from))
+  const [localDetail, setDetail] = useState(false)
+  const [localCode, setCode] = useState(() => blockFromPosition(movement?.from))
+  const urlView = useMemo(() => readYardView(searchParams, layout.areas), [searchParams, layout.areas])
+  const detail = embedded ? localDetail : Boolean(urlView)
+  const code = embedded ? localCode : urlView?.block || blockFromPosition(movement?.from)
   const [query, setQuery] = useState('')
   const [message, setMessage] = useState('')
   const [inventory, setInventory] = useState(null)
@@ -103,7 +107,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
         const snapshotRes = await expressApiClient.get('/yard/layout')
         const snapshot = snapshotRes?.data || snapshotRes
         if (snapshot?.terminalPlan?.version !== operationalPlan.version)
-          throw Error('Tồn kho chưa khớp phiên bản mặt bằng này.')
+          throw Error('Tồn kho chưa khớp phiên bản mặt bằng hiện tại. Chưa thể xác nhận container và mật độ bãi; cần đồng bộ dữ liệu mặt bằng.')
         if (active) {
           setInventory(snapshot)
           setInventoryError('')
@@ -138,12 +142,20 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
   // Gộp dữ liệu tồn kho API Backend với danh sách đã Giữ chỗ (Dùng chung hàm chuẩn với Modal Điều Độ)
   const mergedInventorySlots = useMemo(() => {
     if (!selected) return []
-    return getMergedYardSlotsForBlock(selected.code, inventory, localReservations, inYardMap)
+    return renderableYardSlots(selected, getMergedYardSlotsForBlock(selected.code, inventory, localReservations, inYardMap))
   }, [selected, inventory, localReservations, inYardMap])
   const choose = (area) => {
     setCode(area.code)
     setDetail(true)
+    if (!embedded) setSearchParams(previous => writeYardView(previous, area.code))
     setMessage('')
+  }
+  const showPort = () => {
+    setDetail(false)
+    if (!embedded) setSearchParams(previous => writeYardView(previous, null))
+  }
+  const rememberPosition = view => {
+    if (!embedded) setSearchParams(previous => writeYardView(previous, code, view), { replace: true })
   }
 
   function search(event) {
@@ -269,14 +281,25 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 selectedCode={code}
                 onSelectArea={choose}
                 blockDensity={blockDensity}
+                autoLoadInventory={false}
                 movement={activeMovement ? { fromBlock: blockFromPosition(activeMovement.from), toBlock: blockFromPosition(activeMovement.to) } : undefined}
               />
             </div>
 
-            {detail && selected && (
+            {detail && selected && inventoryError && !inventory && (
+              <section className="yard-block-detail" aria-label={`Chi tiết block ${selected.code}`}>
+                <header className="yard-detail-heading">
+                  <div><button type="button" onClick={showPort}>← Toàn cảng</button><h2>Block {selected.code}</h2></div>
+                </header>
+                <p role="status">Chưa xác định được tồn kho của block này vì dữ liệu chưa khớp mặt bằng. Không thể kết luận các ô đang trống.</p>
+              </section>
+            )}
+            {detail && selected && !(inventoryError && !inventory) && (
               <BlockDetail
                 key={selected.code}
                 area={selected}
+                initialView={embedded ? undefined : urlView?.selection}
+                onViewChange={rememberPosition}
                 inventorySlots={mergedInventorySlots}
                 focusPosition={
                   blockFromPosition(activeMovement?.from) === selected.code
@@ -286,7 +309,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                     : undefined
                 }
                 maxModules={Math.max(...layout.areas.map((area) => area.planning.bayModules))}
-                onBack={() => setDetail(false)}
+                onBack={showPort}
                 onOpenHistory={handleOpenHistory}
                 onOpenContainerDetail={(contData) => {
                   setContainerModal({ isOpen: true, data: contData })
@@ -305,7 +328,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                     type="button"
                     onClick={() => {
                       setCode('')
-                      setDetail(false)
+                      showPort()
                     }}
                   >
                     Bỏ chọn

@@ -40,6 +40,8 @@ const IncidentManagement = lazy(() => import('./pages/Incident/IncidentManagemen
 const DriverManagement = lazy(() => import('./pages/Carrier/DriverManagement'))
 const YardOperations = lazy(() => import('./pages/Yard/YardOperations'))
 const YardOperationsDashboard = lazy(() => import('./pages/Yard/YardOperationsDashboard'))
+const TerminalOverview = lazy(() => import('./features/terminal-operations/TerminalOverview'))
+const TerminalCall = lazy(() => import('./features/terminal-operations/TerminalCall'))
 const YardMovementOperations = lazy(() => import('./pages/Yard/YardMovementOperations'))
 const ContainerGateOutPreparation = lazy(() => import('./pages/Yard/ContainerGateOutPreparation'))
 const ContainerDetail = lazy(() => import('./pages/Yard/ContainerDetail'))
@@ -170,6 +172,9 @@ function App() {
           </Route>
           <Route element={<RoleRoute allowedRoles={[ROLES.DISPATCHER, ROLES.ADMINISTRATOR]} />}>
             <Route path="/dispatcher/yard-discharge" element={<YardOperationsDashboard />} />
+            <Route path="/dispatcher/terminal-operations" element={<TerminalOverview />} />
+            <Route path="/dispatcher/terminal-operations/loading/:callKey" element={<TerminalCall />} />
+            <Route path="/dispatcher/terminal-operations/discharge/:callKey" element={<TerminalCall discharge />} />
             <Route path="/dispatcher/gate-bookings" element={<GateBookingRequests />} />
             <Route path="/dispatch/gate-bookings" element={<Navigate to="/dispatcher/gate-bookings" replace />} />
             <Route path="/fleet" element={<VehicleManagement />} />

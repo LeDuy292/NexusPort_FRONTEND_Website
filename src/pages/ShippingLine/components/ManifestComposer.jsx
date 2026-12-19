@@ -112,6 +112,10 @@ export default function ManifestComposer({ voyages, initialManifest, importedMan
     event.preventDefault()
     const blProblem = validateBlNumber(editingBill.blNumber) || blError
     if (blProblem) { setBlError(blProblem); return }
+    if (editingBill.shipper?.trim() && editingBill.consignee?.trim() && editingBill.shipper.trim().toLowerCase() === editingBill.consignee.trim().toLowerCase()) {
+      setError('Người gửi hàng và Người nhận hàng không được trùng cùng một công ty.')
+      return
+    }
     if (!editingBill.containers.length) { setError('Thêm ít nhất một container vào vận đơn.'); return }
     const invalidIndex = editingBill.containers.findIndex(c => !c.containerId || !c.sealNumber?.trim() || !c.commodity?.trim() || !(Number(c.grossWeightKg) > 0 && Number(c.grossWeightKg) <= 36000))
     if (invalidIndex >= 0) {
@@ -176,8 +180,12 @@ export default function ManifestComposer({ voyages, initialManifest, importedMan
               <div className="grid md:grid-cols-3 gap-4">
                 <label className="text-sm font-semibold space-y-1 block">Số vận đơn (B/L) *<input required maxLength={100} aria-invalid={Boolean(blError)} aria-describedby={blError ? 'bl-number-error' : undefined} className={`${fieldClass} ${blError ? 'border-red-400' : ''}`} value={editingBill.blNumber} onChange={e => { const v = e.target.value; setEditingBill(b => ({ ...b, blNumber: v })); if (blError) setBlError(validateBlNumber(v)) }} onBlur={e => checkBlNumber(e.target.value)} />{blError && <span id="bl-number-error" role="alert" className="block text-xs font-medium text-red-600">{blError}</span>}</label>
                 {[['shipper', 'Người gửi hàng'], ['consignee', 'Người nhận hàng']].map(([key, label]) => {
+                  const otherKey = key === 'shipper' ? 'consignee' : 'shipper'
                   const current = editingBill[key]
-                  const known = companies.some(c => c.companyName === current)
+                  const otherValue = (editingBill[otherKey] || '').trim()
+                  const availableCompanies = companies.filter(c => !otherValue || c.companyName !== otherValue)
+                  const isRegistered = companies.some(c => c.companyName === current)
+                  const isSameAsOther = Boolean(current && otherValue && current.trim().toLowerCase() === otherValue.toLowerCase())
                   const isMatchKey = form.direction === 'EXPORT' ? key === 'shipper' : key === 'consignee'
                   return (
                     <label key={key} className="text-sm font-semibold space-y-1 block">
@@ -191,8 +199,9 @@ export default function ManifestComposer({ voyages, initialManifest, importedMan
                       </div>
                       <Select required className={`${fieldClass} ${isMatchKey ? 'border-blue-400 bg-blue-50/20' : ''}`} value={current} onChange={e => setEditingBill(b => ({ ...b, [key]: e.target.value }))}>
                         <option value="">Chọn công ty vận tải</option>
-                        {current && !known && <option value={current}>{current} (chưa đăng ký, chọn lại)</option>}
-                        {companies.map(c => <option key={c.id} value={c.companyName}>{c.companyName}{c.taxCode ? ` · MST ${c.taxCode}` : ''}</option>)}
+                        {current && !isRegistered && <option value={current}>{current} (chưa đăng ký, chọn lại)</option>}
+                        {current && isRegistered && isSameAsOther && <option value={current}>{current} (trùng bên kia, vui lòng chọn lại)</option>}
+                        {availableCompanies.map(c => <option key={c.id} value={c.companyName}>{c.companyName}{c.taxCode ? ` · MST ${c.taxCode}` : ''}</option>)}
                       </Select>
                     </label>
                   )

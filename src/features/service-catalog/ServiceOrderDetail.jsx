@@ -9,13 +9,13 @@ import OrderBadge from './ServiceOrderBadge'
 import { calculatePortServiceTariff } from '../../utils/portStorageFee'
 import { labels, money } from './catalogApi'
 import { draftDateTime, draftError, draftSession, serviceDraftKey } from './serviceDraftsApi'
-import { orderStatusLabels, paymentStateLabel, paymentStatusLabels, serviceOrderKey, serviceOrdersApi } from './serviceOrdersApi'
+import { effectiveOrderStatus, orderStatusLabels, paymentStateLabel, paymentStatusLabels, serviceOrderKey, serviceOrdersApi } from './serviceOrdersApi'
 import { manifestPortSyncService } from '../../services/manifestPortSyncService'
 import { remoteStateStore } from '../../services/remoteStateStore'
 
 const actionNames = { CANCEL: 'Hủy đơn dịch vụ', RECEIVE: 'Tiếp nhận hồ sơ', APPROVE: 'Duyệt đăng ký', REJECT: 'Từ chối đăng ký', CREATE_PAYMENT: 'Tạo mã thanh toán VietQR', SYNC_PAYMENT: 'Kiểm tra giao dịch VietQR', CANCEL_PAYMENT: 'Hủy yêu cầu thanh toán' }
 const displayCompanyName = name => name === 'Bien Dong Logistics - Nexus Logistics' ? 'Tien Sa Logistics - Nexus Logistics' : name
-const eventNames = { DRAFT_CREATED: 'Tạo bản nháp', DRAFT_UPDATED: 'Cập nhật bản nháp', BASELINE_RECORDED: 'Ghi nhận hồ sơ hiện có', REGISTERED: 'Xác nhận đăng ký', REGISTRATION_CONFIRMED: 'Xác nhận đăng ký', CONFIRMED: 'Xác nhận đăng ký', CANCEL: 'Hủy đơn dịch vụ', CANCELLED: 'Hủy đơn dịch vụ', RECEIVE: 'Cảng tiếp nhận hồ sơ', RECEIVED: 'Cảng tiếp nhận hồ sơ', APPROVE: 'Cảng duyệt đăng ký', APPROVED: 'Cảng duyệt đăng ký', REJECT: 'Cảng từ chối đăng ký', REJECTED: 'Cảng từ chối đăng ký', PAYMENT_CREATED: 'Tạo mã thanh toán VietQR', PAYMENT_SYNCED: 'Kiểm tra kết quả thanh toán', PAYMENT_SUCCEEDED: 'Xác nhận thanh toán thành công', PAYMENT_FAILED: 'Thanh toán không thành công', PAYMENT_CANCELLED: 'Hủy yêu cầu thanh toán', PAYMENT_REVIEW_REQUIRED: 'Giao dịch cần đối soát', PAYMENT_REFERENCE_OBSERVED: 'Bổ sung tham chiếu giao dịch', MIGRATED: 'Ghi nhận hồ sơ hiện có' }
+const eventNames = { DRAFT_CREATED: 'Tạo bản nháp', DRAFT_UPDATED: 'Cập nhật bản nháp', BASELINE_RECORDED: 'Ghi nhận hồ sơ hiện có', REGISTERED: 'Xác nhận đăng ký', REGISTRATION_CONFIRMED: 'Xác nhận đăng ký', CONFIRMED: 'Xác nhận đăng ký', CANCEL: 'Hủy đơn dịch vụ', CANCELLED: 'Hủy đơn dịch vụ', CANCEL_REQUESTED: 'Gửi yêu cầu hủy đơn (chờ Admin duyệt)', CANCEL_APPROVED: 'Admin duyệt hủy · Yêu cầu cung cấp STK', CANCEL_REJECTED: 'Admin từ chối yêu cầu hủy', REFUND_BANK_SUBMITTED: 'Khách hàng đã gửi STK nhận hoàn tiền', RECEIVE: 'Cảng tiếp nhận hồ sơ', RECEIVED: 'Cảng tiếp nhận hồ sơ', APPROVE: 'Cảng duyệt đăng ký', APPROVED: 'Cảng duyệt đăng ký', REJECT: 'Cảng từ chối đăng ký', REJECTED: 'Cảng từ chối đăng ký', PAYMENT_CREATED: 'Tạo mã thanh toán VietQR', PAYMENT_SYNCED: 'Kiểm tra kết quả thanh toán', PAYMENT_SUCCEEDED: 'Xác nhận thanh toán thành công', PAYMENT_FAILED: 'Thanh toán không thành công', PAYMENT_CANCELLED: 'Hủy yêu cầu thanh toán', PAYMENT_REVIEW_REQUIRED: 'Giao dịch cần đối soát', PAYMENT_REFERENCE_OBSERVED: 'Bổ sung tham chiếu giao dịch', REFUND_COMPLETED: 'Cảng xác nhận đã hoàn tiền & gửi hóa đơn', REFUND_REJECTED: 'Cảng từ chối hoàn tiền', MIGRATED: 'Ghi nhận hồ sơ hiện có' }
 const actionIcons = { CANCEL: Ban, RECEIVE: ArrowDownToLine, APPROVE: CheckCircle2, REJECT: XCircle }
 const amountFormat = value => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value)
 
@@ -32,7 +32,175 @@ function Facts({ order }) {
   return <section className="epo-panel"><div className="epo-panel-title"><FileText size={17} /><h3>Thông tin đăng ký</h3></div><dl className="epo-facts"><div><dt>Hồ sơ nguồn</dt><dd>{order.sourceLabel || source.bookingNumber || content.source?.referenceNumber || 'Chưa chọn'}</dd></div><div><dt>Số Booking</dt><dd>{bookingNo || 'Chưa nhập'}</dd></div><div><dt>Số Vận đơn (B/L)</dt><dd>{blNo || 'Chưa nhập'}</dd></div><div><dt>Luồng hàng</dt><dd>{labels.direction[order.flow || content.flow] || 'Chưa chọn'}</dd></div><div><dt>Doanh nghiệp</dt><dd>{displayCompanyName(order.companyName) || 'Doanh nghiệp đăng ký'}</dd></div><div><dt>Dự kiến sử dụng</dt><dd>{draftDateTime(content.plannedAt)}</dd></div><div><dt>Người liên hệ</dt><dd>{content.contactName || 'Chưa khai báo'}</dd></div><div><dt>Điện thoại</dt><dd>{content.contactPhone || 'Chưa khai báo'}</dd></div>{order.confirmedAt && <div><dt>Xác nhận đăng ký</dt><dd>{draftDateTime(order.confirmedAt)}</dd></div>}<div><dt>Cập nhật gần nhất</dt><dd>{draftDateTime(order.updatedAt)}</dd></div></dl>{content.note && <div className="epo-note"><strong>Ghi chú của khách hàng</strong><p>{content.note}</p></div>}</section>
 }
 
-function OrderInformation({ order }) {
+const POPULAR_BANKS = [
+  'Vietcombank',
+  'BIDV',
+  'VietinBank',
+  'Techcombank',
+  'MB Bank',
+  'Viettel Money',
+  'ACB',
+  'VPBank',
+  'TPBank',
+  'Sacombank',
+  'Agribank',
+  'HDBank',
+  'SHB',
+  'VIB',
+  'OCB',
+  'MSB',
+  'Eximbank',
+  'SeABank',
+  'LPBank',
+]
+
+function RefundStatusPanel({ order, onSubmitted }) {
+  const rf = order?.refund
+  const [bankSelect, setBankSelect] = useState('')
+  const [customBankName, setCustomBankName] = useState('')
+  const [bankAccountNumber, setBankAccountNumber] = useState('')
+  const [bankAccountHolder, setBankAccountHolder] = useState('')
+  const [recipientEmail, setRecipientEmail] = useState(rf?.recipientEmail || '')
+  const [submitting, setSubmitting] = useState(false)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (rf?.recipientEmail && !recipientEmail) setRecipientEmail(rf.recipientEmail)
+  }, [rf?.recipientEmail])
+
+  if (!rf) return null
+  const badgeMap = {
+    CANCEL_REQUESTED: { label: 'Chờ Admin duyệt hủy', bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
+    AWAITING_BANK_INFO: { label: 'Đã duyệt hủy · Cần nhập STK', bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+    PENDING_TRANSFER: { label: 'Chờ Admin chuyển khoản', bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
+    COMPLETED: { label: 'Đã hoàn tiền', bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+    REJECTED: { label: 'Từ chối', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
+  }
+  const badge = badgeMap[rf.status] || badgeMap.CANCEL_REQUESTED
+
+  const handleSubmitBank = async (e) => {
+    e.preventDefault()
+    if (submitting) return
+    const resolvedBankName = (bankSelect === '__OTHER__' ? customBankName : bankSelect).trim()
+    if (resolvedBankName.length < 2) {
+      setErr('Vui lòng chọn ngân hàng hoặc nhập tên ngân hàng nhận tiền hoàn.')
+      return
+    }
+    setSubmitting(true)
+    setErr('')
+    try {
+      await serviceOrdersApi.submitRefundBankInfo(order.id, {
+        bankName: resolvedBankName,
+        bankAccountNumber: bankAccountNumber.trim(),
+        bankAccountHolder: bankAccountHolder.trim(),
+        recipientEmail: recipientEmail.trim(),
+      })
+      onSubmitted?.()
+    } catch (error) {
+      setErr(draftError(error))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const stepIndexMap = { CANCEL_REQUESTED: 1, AWAITING_BANK_INFO: 2, PENDING_TRANSFER: 3, COMPLETED: 4, REJECTED: 0 }
+  const currentStep = stepIndexMap[rf.status] ?? 1
+  const refundSteps = [
+    { n: 1, label: 'Gửi yêu cầu hủy' },
+    { n: 2, label: 'Admin duyệt hủy' },
+    { n: 3, label: 'Cung cấp STK' },
+    { n: 4, label: 'Hoàn tiền & HĐ' },
+  ]
+
+  return (
+    <section className="epo-panel">
+      <div className="epo-panel-title">
+        <CreditCard size={17} />
+        <h3>Thủ tục hủy &amp; Hoàn tiền chuyển khoản</h3>
+        <span style={{ fontSize: '12px', fontWeight: 700, padding: '3px 10px', borderRadius: '9999px', background: badge.bg, color: badge.color, border: `1px solid ${badge.border}` }}>
+          {badge.label}
+        </span>
+      </div>
+      {rf.status !== 'REJECTED' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', margin: '10px 0 14px', padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+          {refundSteps.map((s) => {
+            const done = currentStep > s.n || currentStep === 4
+            const active = currentStep === s.n && currentStep !== 4
+            return (
+              <div key={s.n} style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                <span style={{
+                  width: '22px', height: '22px', borderRadius: '9999px', fontSize: '11px', fontWeight: 700,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                  background: done ? '#059669' : active ? '#0284c7' : '#e2e8f0',
+                  color: done || active ? '#ffffff' : '#64748b',
+                }}>
+                  {done ? <Check size={12} /> : s.n}
+                </span>
+                <span style={{ fontSize: '12px', fontWeight: active || done ? 600 : 500, color: done ? '#047857' : active ? '#0369a1' : '#64748b' }}>
+                  {s.label}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <dl className="epo-facts">
+        <div><dt>Số tiền hoàn</dt><dd><strong>{money(rf.amount)}</strong></dd></div>
+        <div><dt>Lý do hủy</dt><dd>{rf.reason}</dd></div>
+        <div><dt>Gửi yêu cầu lúc</dt><dd>{draftDateTime(rf.requestedAt)}</dd></div>
+        {rf.cancelApprovedAt && <div><dt>Admin duyệt hủy lúc</dt><dd>{draftDateTime(rf.cancelApprovedAt)}</dd></div>}
+        {rf.bankName && <div><dt>Ngân hàng nhận</dt><dd>{rf.bankName}</dd></div>}
+        {rf.bankAccountNumber && <div><dt>Số tài khoản</dt><dd style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 600 }}>{rf.bankAccountNumber}</dd></div>}
+        {rf.bankAccountHolder && <div><dt>Chủ tài khoản</dt><dd>{rf.bankAccountHolder}</dd></div>}
+        {rf.recipientEmail && <div><dt>Email nhận chứng từ/hóa đơn</dt><dd>{rf.recipientEmail}</dd></div>}
+        {rf.processedAt && <div><dt>Xử lý hoàn tiền lúc</dt><dd>{draftDateTime(rf.processedAt)}</dd></div>}
+        {rf.bankTransferRef && <div><dt>Mã GD chuyển khoản</dt><dd style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 700 }}>{rf.bankTransferRef}</dd></div>}
+        {rf.adminNote && <div><dt>Ghi chú từ Admin</dt><dd>{rf.adminNote}</dd></div>}
+      </dl>
+
+      {rf.status === 'AWAITING_BANK_INFO' && !order.staff && (
+        <form onSubmit={handleSubmitBank} style={{ marginTop: '14px', padding: '16px', borderRadius: '12px', background: 'linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%)', border: '1px solid #bae6fd', display: 'grid', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Building2 size={17} style={{ color: '#0284c7', flexShrink: 0 }} />
+            <div>
+              <strong style={{ fontSize: '13px', color: '#0c4a6e', display: 'block' }}>Admin đã duyệt hủy đơn — Cung cấp tài khoản nhận tiền hoàn</strong>
+              <span style={{ fontSize: '12px', color: '#475569' }}>Nhập chính xác thông tin ngân hàng để Cảng chuyển khoản hoàn trả <strong>{money(rf.amount)}</strong> và gửi hóa đơn qua email.</span>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+            <label className="epo-field">
+              <span>Ngân hàng nhận tiền hoàn *</span>
+              <select required value={bankSelect} onChange={e => setBankSelect(e.target.value)}
+                style={{ height: '38px', borderRadius: '8px', border: '1px solid #cbd5e1', padding: '0 10px', background: '#fff', fontSize: '13px', color: '#0f172a' }}>
+                <option value="">-- Chọn ngân hàng --</option>
+                {POPULAR_BANKS.map(b => <option key={b} value={b}>{b}</option>)}
+                <option value="__OTHER__">Ngân hàng khác (tự nhập)…</option>
+              </select>
+            </label>
+            {bankSelect === '__OTHER__' && (
+              <label className="epo-field">
+                <span>Nhập tên ngân hàng khác *</span>
+                <input required minLength={2} maxLength={120} value={customBankName} onChange={e => setCustomBankName(e.target.value)} placeholder="Nhập tên ngân hàng nhận tiền hoàn…" />
+              </label>
+            )}
+            <label className="epo-field"><span>Số tài khoản ngân hàng *</span><input required minLength={4} maxLength={60} value={bankAccountNumber} onChange={e => setBankAccountNumber(e.target.value)} placeholder="Nhập số tài khoản nhận tiền hoàn…" /></label>
+            <label className="epo-field"><span>Tên chủ tài khoản *</span><input required minLength={2} maxLength={160} value={bankAccountHolder} onChange={e => setBankAccountHolder(e.target.value)} placeholder="Họ tên / tên doanh nghiệp (không dấu)…" /></label>
+            <label className="epo-field"><span>Email nhận xác nhận &amp; hóa đơn *</span><input type="email" required maxLength={200} value={recipientEmail} onChange={e => setRecipientEmail(e.target.value)} placeholder="ketoan@doanhnghiep.vn" /></label>
+          </div>
+          {err && <div className="epo-form-error" role="alert"><AlertCircle size={15} /><p>{err}</p></div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="submit" className="epc-button primary" disabled={submitting}>
+              {submitting ? <Loader2 size={15} className="epc-spin" /> : <Check size={15} />}
+              {submitting ? 'Đang gửi thông tin…' : 'Gửi thông tin tài khoản nhận hoàn tiền'}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}
+
+function OrderInformation({ order, onRefundUpdated }) {
   const fees = order.fees?.length ? order.fees : []
   const containers = order.containers || []
   const content = order.content || {}
@@ -81,6 +249,7 @@ function OrderInformation({ order }) {
   return (
     <div className="epo-info-sections">
       <Facts order={order} />
+      <RefundStatusPanel order={order} onSubmitted={onRefundUpdated} />
       <EmailDeliveryStatus order={order} />
       {!order.staff && (
         <div className="epo-guidance">
@@ -455,7 +624,13 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
       }
       const body = { requestId: value.requestId, expectedVersion: value.expectedVersion }
       if (value.kind === 'CANCEL_PAYMENT') return serviceOrdersApi.cancelPayment(orderId, value.payment.id, { ...body, reason: value.reason.trim() })
-      return serviceOrdersApi.action(orderId, { ...body, action: value.kind, reason: value.reason.trim(), sourceDocumentsChecked: !!value.sourceDocumentsChecked, sourceEvidenceReference: value.sourceEvidenceReference || '' })
+      return serviceOrdersApi.action(orderId, {
+        ...body,
+        action: value.kind,
+        reason: value.reason.trim(),
+        sourceDocumentsChecked: !!value.sourceDocumentsChecked,
+        sourceEvidenceReference: value.sourceEvidenceReference || '',
+      })
     },
     retry: false,
     onSuccess: async (result, value) => {
@@ -474,8 +649,15 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
         // Chỉ tạo và hiển thị mã QR VietQR để người dùng quét chuyển khoản; không tự động báo thành công ngay.
         setNotice(result.payment?.checkoutUrl ? 'Đã tạo mã thanh toán VietQR. Quét mã QR hoặc mở cổng thanh toán để chuyển tiền.' : 'Yêu cầu thanh toán đã được lưu. Quét mã QR để chuyển khoản.')
       } else {
-        setNotice(`${actionNames[value.kind]} thành công.`)
-        if (value.kind === 'REJECT' || value.kind === 'CANCEL') {
+        const isPaidCancelRequest = value.kind === 'CANCEL' && result?.status !== 'CANCELLED'
+        setNotice(
+          isPaidCancelRequest
+            ? 'Đã gửi yêu cầu hủy đơn tới Admin. Đơn sẽ được hủy và giải phóng lịch/xe/tài xế sau khi Admin duyệt.'
+            : value.kind === 'CANCEL'
+            ? 'Hủy đơn dịch vụ thành công. Lịch hẹn, phương tiện và tài xế liên quan đã được giải phóng.'
+            : `${actionNames[value.kind]} thành công.`
+        )
+        if (value.kind === 'REJECT' || (value.kind === 'CANCEL' && result?.status === 'CANCELLED')) {
           try {
             const listRes = await serviceOrdersApi.list({ pageSize: 50 }).catch(() => ({ items: [] }))
             const remainingCandidates = (listRes?.items || [])
@@ -614,7 +796,7 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
     }
   }
 
-  const openAction = (kind, payment = null) => { mutation.reset(); setConflict(false); setNotice(''); const value = { kind, payment, requestId: crypto.randomUUID(), expectedVersion: order.version, reason: '', acknowledged: false }; setForm(value); if (kind === 'SYNC_PAYMENT') mutation.mutate(value) }
+  const openAction = (kind, payment = null) => { mutation.reset(); setConflict(false); setNotice(''); const value = { kind, payment, requestId: crypto.randomUUID(), expectedVersion: order.version, reason: '', acknowledged: false, bankName: '', bankAccountNumber: '', bankAccountHolder: '' }; setForm(value); if (kind === 'SYNC_PAYMENT') mutation.mutate(value) }
   const update = (name, value) => { if (!pending) { setForm(previous => ({ ...previous, [name]: value, requestId: crypto.randomUUID() })); mutation.reset() } }
   const refresh = async () => { setForm(null); setConflict(false); mutation.reset(); await Promise.all([orderQuery.refetch(), tab === 'payments' ? paymentQuery.refetch() : Promise.resolve(), tab === 'history' ? historyQuery.refetch() : Promise.resolve()]) }
 
@@ -718,6 +900,7 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
   }
   const destructive = form && ['CANCEL', 'REJECT', 'CANCEL_PAYMENT'].includes(form.kind)
   const needsReason = form && ['CANCEL', 'REJECT', 'CANCEL_PAYMENT'].includes(form.kind)
+  const needsBankRefund = form?.kind === 'CANCEL' && order?.paymentStatus === 'PAID'
   const needsAck = form?.kind === 'CREATE_PAYMENT'
   const needsSourceReview = form?.kind === 'APPROVE' && order?.flow === 'IMPORT' && order.content?.workflowVersion === 2
 
@@ -734,13 +917,14 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
   return <><CatalogDialog inline={inline} className="epd-dialog epo-detail-dialog" labelledBy={`${id}-title`} describedBy={`${id}-description`} onClose={requestClose}>
     <header className="epd-header"><div><span className="epc-eyebrow">NEXUSPORT / HỒ SƠ DỊCH VỤ</span><h2 id={`${id}-title`} tabIndex={-1} data-dialog-initial-focus>Chi tiết đơn dịch vụ</h2><p id={`${id}-description`}>Thông tin đăng ký, thanh toán và lịch sử xử lý của hồ sơ.</p></div><button type="button" className="epc-icon-button" aria-label="Đóng chi tiết đơn dịch vụ" disabled={pending} onClick={requestClose}><X size={21} /></button></header>
     {orderQuery.isPending ? <div className="epo-tab-loading" role="status"><Loader2 size={26} className="epc-spin" />Đang tải hồ sơ…</div> : orderQuery.isError ? <div className="epo-empty"><AlertCircle size={33} /><h3>Chưa mở được hồ sơ</h3><p role="alert">{draftError(orderQuery.error)}</p><button type="button" className="epc-button secondary" onClick={refresh}><RefreshCw size={16} />Thử lại</button></div> : <>
-      <div className="epo-detail-identity"><span className="epo-detail-file"><FileText size={23} /></span><div><span>{order.mainServiceName || 'Đăng ký dịch vụ cảng'}</span><strong>{order.number}</strong><small>{order.sourceLabel || 'Chưa chọn hồ sơ nguồn'}{order.companyName ? ` · ${displayCompanyName(order.companyName)}` : ''}</small></div><OrderBadge status={order.status} /></div>
+      <div className="epo-detail-identity"><span className="epo-detail-file"><FileText size={23} /></span><div><span>{order.mainServiceName || 'Đăng ký dịch vụ cảng'}</span><strong>{order.number}</strong><small>{order.sourceLabel || 'Chưa chọn hồ sơ nguồn'}{order.companyName ? ` · ${displayCompanyName(order.companyName)}` : ''}</small></div><OrderBadge status={effectiveOrderStatus(order)} /></div>
       <div className="epo-detail-tabs" role="tablist" aria-label="Nội dung hồ sơ">{tabs.map(([value, label, Icon], index) => <button key={value} type="button" id={`${id}-tab-${value}`} role="tab" aria-controls={`${id}-panel`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} disabled={pending} onClick={() => changeTab(value)} onKeyDown={event => handleTabKey(event, index)}><Icon size={16} />{label}{value === 'payments' && order.paymentStatus === 'PAID' && <Check size={12} />}</button>)}<button type="button" className="epo-detail-refresh" aria-label="Tải lại hồ sơ" disabled={pending || orderQuery.isFetching} onClick={refresh}><RefreshCw size={16} className={orderQuery.isFetching ? 'epc-spin' : ''} /></button></div>
       <div className="epd-body epo-detail-body" aria-busy={pending || orderQuery.isFetching}>
         {notice && <div className={`epo-detail-notice ${noticeWarning ? 'warning' : ''}`} role="status">{noticeWarning ? <Info size={17} /> : <CheckCircle2 size={17} />}<p>{notice}</p></div>}
-        {form && <form className={`epo-action-form ${destructive ? 'destructive' : ''}`} ref={formRef} onSubmit={event => { event.preventDefault(); if (!pending && !conflict) mutation.mutate(form) }} aria-label={actionNames[form.kind]}><div className="epo-action-form-title"><span><ShieldCheck size={19} /></span><div><h3>{actionNames[form.kind]}</h3><p>{form.kind === 'CREATE_PAYMENT' ? 'Tạo mã thanh toán trực tuyến (VietQR) theo số tiền đã phê duyệt.' : form.kind === 'SYNC_PAYMENT' ? 'Hệ thống đối chiếu trạng thái giao dịch trực tiếp với ngân hàng.' : form.kind === 'CANCEL' ? 'Hồ sơ và lịch sử vẫn được giữ lại sau khi hủy.' : form.kind === 'REJECT' ? 'Lý do từ chối sẽ được hiển thị cho doanh nghiệp đăng ký.' : 'Kiểm tra nội dung trước khi ghi nhận vào lịch sử xử lý.'}</p></div><button type="button" className="epc-icon-button" disabled={pending} aria-label="Đóng thao tác" onClick={() => { setForm(null); mutation.reset() }}><X size={17} /></button></div>
+        {form && <form className={`epo-action-form ${destructive ? 'destructive' : ''}`} ref={formRef} onSubmit={event => { event.preventDefault(); if (!pending && !conflict) mutation.mutate(form) }} aria-label={actionNames[form.kind]}><div className="epo-action-form-title"><span><ShieldCheck size={19} /></span><div><h3>{needsBankRefund ? 'Gửi yêu cầu hủy đơn (chờ Admin duyệt)' : actionNames[form.kind]}</h3><p>{form.kind === 'CREATE_PAYMENT' ? 'Tạo mã thanh toán trực tuyến (VietQR) theo số tiền đã phê duyệt.' : form.kind === 'SYNC_PAYMENT' ? 'Hệ thống đối chiếu trạng thái giao dịch trực tiếp với ngân hàng.' : needsBankRefund ? 'Đơn đã thanh toán và chưa Gate-In. Yêu cầu hủy sẽ được gửi tới Admin kiểm tra. Sau khi Admin duyệt, hệ thống sẽ gửi thông báo & email để bạn cung cấp tài khoản ngân hàng nhận tiền hoàn.' : form.kind === 'CANCEL' ? 'Hồ sơ và lịch sử vẫn được giữ lại sau khi hủy.' : form.kind === 'REJECT' ? 'Lý do từ chối sẽ được hiển thị cho doanh nghiệp đăng ký.' : 'Kiểm tra nội dung trước khi ghi nhận vào lịch sử xử lý.'}</p></div><button type="button" className="epc-icon-button" disabled={pending} aria-label="Đóng thao tác" onClick={() => { setForm(null); mutation.reset() }}><X size={17} /></button></div>
           {form.payment && <div className="epo-action-context"><span>{form.payment.number}</span><strong>{money(form.payment.amount)}</strong></div>}
           {form.kind === 'CREATE_PAYMENT' && <div className="epo-action-context"><span>Số tiền phải thanh toán do Dispatcher gửi</span><strong>{displayAmount}</strong></div>}
+          {needsBankRefund && <div className="epo-action-context"><span>Số tiền dự kiến hoàn trả sau khi Admin duyệt</span><strong>{displayAmount}</strong></div>}
           <fieldset disabled={pending || conflict}>
             {needsSourceReview && <><label className="epo-field"><span>Tham chiếu chứng từ đã đối chiếu *</span><input aria-label="Tham chiếu đối chiếu DO/eDO" required minLength={3} maxLength={200} value={form.sourceEvidenceReference || ''} onChange={event => update('sourceEvidenceReference', event.target.value)} placeholder="Số chứng từ / mã xác minh làm căn cứ duyệt…" /></label><label className="epo-acknowledge"><input type="checkbox" required checked={!!form.sourceDocumentsChecked} onChange={event => update('sourceDocumentsChecked', event.target.checked)} /><span>Tôi đã đối chiếu DO/eDO, hiệu lực lệnh, đúng container và quyền nhận hàng của doanh nghiệp. Thao tác này không xác nhận thông quan hoặc cấp phép qua cổng.</span></label></>}
             {!['CREATE_PAYMENT', 'SYNC_PAYMENT'].includes(form.kind) && <label className="epo-field"><span>{needsReason ? 'Lý do / ghi chú xử lý *' : 'Ghi chú xử lý (không bắt buộc)'}</span><textarea required={needsReason} maxLength={1000} rows={3} value={form.reason} onChange={event => update('reason', event.target.value)} placeholder={needsReason ? 'Ghi rõ căn cứ hoặc lý do xử lý hồ sơ…' : 'Bổ sung thông tin để khách hàng cùng theo dõi…'} /></label>}
@@ -749,7 +933,7 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
           {mutation.error && <div className="epo-form-error" role="alert"><AlertCircle size={16} /><div><p>{draftError(mutation.error)}</p>{conflict && <p>Hồ sơ đã thay đổi. Tải lại và kiểm tra trạng thái mới trước khi thao tác tiếp.</p>}</div></div>}
           <div className="epo-form-actions"><button type="button" className="epc-button secondary" disabled={pending} onClick={() => { setForm(null); mutation.reset() }}>Quay lại</button>{conflict ? <button type="button" className="epc-button primary" disabled={pending} onClick={refresh}><RefreshCw size={15} />Tải lại hồ sơ</button> : <button type="submit" className={`epc-button ${destructive ? 'destructive' : 'primary'}`} disabled={pending || (needsAck && !form.acknowledged)}>{pending ? <Loader2 size={15} className="epc-spin" /> : <Check size={15} />}{pending ? 'Đang ghi nhận…' : actionNames[form.kind]}</button>}</div>
         </form>}
-        <div className="epo-detail-layout" data-tab={tab}><section className="epo-detail-content" id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0}>{tab === 'information' ? <OrderInformation order={order} /> : tab === 'history' ? <OrderTimeline query={historyQuery} /> : tab === 'invoice' ? <OrderInvoiceInfo order={order} /> : <><PaymentPanel query={paymentQuery} order={order} pending={pending || !!form} onAction={openAction} /><ShiftingFeesPanel order={order} /></>}</section><aside className="epo-order-sidebar"><div className="epo-sidebar-heading"><span><ClipboardCheck size={22} /></span><div><small>HỒ SƠ ĐĂNG KÝ</small><h3>{order.registrationId ? 'Theo dõi đăng ký' : 'Bản nháp dịch vụ'}</h3></div></div><div className="epo-sidebar-total"><small>{order.staff ? 'Số tiền từ bên xử lý' : isPriced ? 'Số tiền cần thanh toán' : 'Trạng thái biểu phí'}</small><strong style={!isPriced ? { fontSize: '18px', color: '#64748b' } : undefined}>{displayAmount}</strong></div><dl><div><dt>Container</dt><dd>{order.containerCount ?? order.containers?.length ?? 0}</dd></div><div><dt>Xử lý</dt><dd>{orderStatusLabels[order.status] || order.status}</dd></div><div><dt>Phê duyệt</dt><dd>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', NOT_REQUIRED: 'Không yêu cầu' })[order.approvalStatus] || 'Chưa xác nhận'}</dd></div><div><dt>Thanh toán</dt><dd>{isDraft ? 'Chưa gửi hồ sơ' : isAwaitingPrice ? 'Chờ Dispatcher trả phí' : paymentStateLabel(order)}</dd></div></dl><div className="epo-sidebar-actions">{order.allowedActions?.includes('EDIT') && <button type="button" className="epc-button secondary" disabled={pending} onClick={() => onEdit(orderId)}><Pencil size={15} />Chỉnh sửa bản nháp</button>}{order.allowedActions?.includes('REVIEW') && <button type="button" className="epc-button primary" disabled={pending} onClick={() => onReview(orderId)}><ShieldCheck size={15} />Kiểm tra & xác nhận</button>}{['RECEIVE', 'APPROVE', 'REJECT', 'CANCEL'].filter(action => order.allowedActions?.includes(action)).map(action => { const Icon = actionIcons[action]; return <button key={action} type="button" className={`epc-button ${['CANCEL', 'REJECT'].includes(action) ? 'secondary epo-danger-button' : 'primary'}`} disabled={pending || !!form} onClick={() => openAction(action)}><Icon size={15} />{actionNames[action]}</button> })}{order.allowedActions?.includes('CREATE_PAYMENT') && tab !== 'payments' && <button type="button" className="epc-button primary" disabled={pending} onClick={() => changeTab('payments')}><CreditCard size={15} />Thanh toán dịch vụ</button>}</div><div className="epo-sidebar-note"><LockKeyhole size={15} /><p>{order.status === 'DRAFT' ? 'Bản nháp chưa xác nhận đơn giá và chưa tạo yêu cầu thanh toán.' : 'Hồ sơ đã gửi Dispatcher. Bạn nhận kết quả, thanh toán và chứng từ qua email.'}</p></div></aside></div>
+        <div className="epo-detail-layout" data-tab={tab}><section className="epo-detail-content" id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} tabIndex={0}>{tab === 'information' ? <OrderInformation order={order} onRefundUpdated={() => { setNotice('Đã gửi thông tin tài khoản ngân hàng nhận tiền hoàn tới Admin.'); client.invalidateQueries({ queryKey: serviceOrderKey }) }} /> : tab === 'history' ? <OrderTimeline query={historyQuery} /> : tab === 'invoice' ? <OrderInvoiceInfo order={order} /> : <><PaymentPanel query={paymentQuery} order={order} pending={pending || !!form} onAction={openAction} /><ShiftingFeesPanel order={order} /></>}</section><aside className="epo-order-sidebar"><div className="epo-sidebar-heading"><span><ClipboardCheck size={22} /></span><div><small>HỒ SƠ ĐĂNG KÝ</small><h3>{order.registrationId ? 'Theo dõi đăng ký' : 'Bản nháp dịch vụ'}</h3></div></div><div className="epo-sidebar-total"><small>{order.staff ? 'Số tiền từ bên xử lý' : isPriced ? 'Số tiền cần thanh toán' : 'Trạng thái biểu phí'}</small><strong style={!isPriced ? { fontSize: '18px', color: '#64748b' } : undefined}>{displayAmount}</strong></div><dl><div><dt>Container</dt><dd>{order.containerCount ?? order.containers?.length ?? 0}</dd></div><div><dt>Xử lý</dt><dd>{orderStatusLabels[effectiveOrderStatus(order)] || order.status}</dd></div><div><dt>Phê duyệt</dt><dd>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', NOT_REQUIRED: 'Không yêu cầu' })[order.approvalStatus] || 'Chưa xác nhận'}</dd></div><div><dt>Thanh toán</dt><dd>{isDraft ? 'Chưa gửi hồ sơ' : isAwaitingPrice ? 'Chờ Dispatcher trả phí' : paymentStateLabel(order)}</dd></div></dl><div className="epo-sidebar-actions">{order.allowedActions?.includes('EDIT') && <button type="button" className="epc-button secondary" disabled={pending} onClick={() => onEdit(orderId)}><Pencil size={15} />Chỉnh sửa bản nháp</button>}{order.allowedActions?.includes('REVIEW') && <button type="button" className="epc-button primary" disabled={pending} onClick={() => onReview(orderId)}><ShieldCheck size={15} />Kiểm tra & xác nhận</button>}{['RECEIVE', 'APPROVE', 'REJECT', 'CANCEL'].filter(action => order.allowedActions?.includes(action)).map(action => { const Icon = actionIcons[action]; return <button key={action} type="button" className={`epc-button ${['CANCEL', 'REJECT'].includes(action) ? 'secondary epo-danger-button' : 'primary'}`} disabled={pending || !!form} onClick={() => openAction(action)}><Icon size={15} />{actionNames[action]}</button> })}{order.allowedActions?.includes('CREATE_PAYMENT') && tab !== 'payments' && <button type="button" className="epc-button primary" disabled={pending} onClick={() => changeTab('payments')}><CreditCard size={15} />Thanh toán dịch vụ</button>}</div><div className="epo-sidebar-note"><LockKeyhole size={15} /><p>{order.status === 'DRAFT' ? 'Bản nháp chưa xác nhận đơn giá và chưa tạo yêu cầu thanh toán.' : 'Hồ sơ đã gửi Dispatcher. Bạn nhận kết quả, thanh toán và chứng từ qua email.'}</p></div></aside></div>
       </div>
     </>}
     <div id="epc-inline-slot" />

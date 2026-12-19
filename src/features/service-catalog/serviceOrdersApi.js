@@ -16,19 +16,47 @@ export const serviceOrdersApi = {
   createPayment: async (id, body) => (await apiClient.post(`${root}/${id}/payments`, body)).data,
   syncPayment: async (id, paymentId, body) => (await apiClient.post(`${root}/${id}/payments/${paymentId}/sync`, body)).data,
   cancelPayment: async (id, paymentId, body) => (await apiClient.post(`${root}/${id}/payments/${paymentId}/cancel`, body)).data,
+  listRefunds: async params => (await apiClient.get(`${root}/refunds`, { params })).data,
+  approveRefundCancel: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/approve-cancel`, body)).data,
+  submitRefundBankInfo: async (orderId, body) => (await apiClient.post(`${root}/${orderId}/refund-bank-info`, body)).data,
+  processRefund: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/process`, body)).data,
+  createRefundPayOsQr: async refundId => (await apiClient.post(`${root}/refunds/${refundId}/payos-qr`)).data,
+  syncRefundPayOs: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/payos-sync`, body)).data,
+  executeRefundPayout: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/payout`, body || {})).data,
 }
 
 export const orderStatusLabels = {
   DRAFT: 'Bản nháp', CONFIRMED: 'Đã xác nhận', PENDING_APPROVAL: 'Chờ Dispatcher xác nhận',
   RECEIVED: 'Đã tiếp nhận', APPROVED: 'Đã duyệt', COMPLETED: 'Đã hoàn tất', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy',
+  CANCEL_REQUESTED: 'Chờ duyệt hủy',
 }
 export const paymentStatusLabels = {
   NOT_REQUIRED: 'Không phát sinh phí', UNPAID: 'Chưa thanh toán', PENDING: 'Chờ thanh toán',
   CREATING: 'Đang tạo liên kết', SUBMITTED: 'Đang đối chiếu', PAID: 'Đã thanh toán', SUCCEEDED: 'Đã thanh toán', FAILED: 'Không thành công', CANCELLED: 'Đã hủy yêu cầu', EXPIRED: 'Đã hết hạn',
 }
-export const paymentStateLabel = order => order.pricingStatus === 'AWAITING' ? 'Chờ Dispatcher trả phí' : order.paymentReviewRequired
+export const refundPaymentLabels = {
+  CANCEL_REQUESTED: 'Đang đợi Admin phê duyệt hủy',
+  AWAITING_BANK_INFO: 'Cần cập nhật thông tin STK',
+  PENDING_TRANSFER: 'Chờ Admin chuyển khoản hoàn tiền',
+  COMPLETED: 'Đã hoàn tiền',
+  REJECTED: 'Từ chối hủy / hoàn tiền',
+}
+export const refundPaymentTones = {
+  CANCEL_REQUESTED: 'orange',
+  AWAITING_BANK_INFO: 'blue',
+  PENDING_TRANSFER: 'orange',
+  COMPLETED: 'green',
+  REJECTED: 'red',
+}
+export const effectiveOrderStatus = order => (order?.refund?.status === 'CANCEL_REQUESTED' ? 'CANCEL_REQUESTED' : order?.status)
+export const paymentStateLabel = order => order?.refund?.status && refundPaymentLabels[order.refund.status]
+  ? refundPaymentLabels[order.refund.status]
+  : order.pricingStatus === 'AWAITING' ? 'Chờ Dispatcher trả phí' : order.paymentReviewRequired
   ? 'Cần cảng đối soát'
   : order.registrationId ? paymentStatusLabels[order.paymentStatus] || order.paymentStatus || 'Chưa xác nhận' : 'Chưa xác nhận phí'
+export const paymentStateTone = order => order?.refund?.status && refundPaymentTones[order.refund.status]
+  ? refundPaymentTones[order.refund.status]
+  : order?.paymentReviewRequired ? 'orange' : statusTone(order?.paymentStatus)
 export function statusTone(status) {
   const tones = {
     DRAFT: 'orange',
@@ -39,6 +67,7 @@ export function statusTone(status) {
     COMPLETED: 'neutral',
     REJECTED: 'red',
     CANCELLED: 'red',
+    CANCEL_REQUESTED: 'yellow',
     // payment
     NOT_REQUIRED: 'neutral',
     UNPAID: 'yellow',

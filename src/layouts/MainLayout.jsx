@@ -60,8 +60,8 @@ const sidebarItems = [
     roles: [ROLES.DISPATCHER],
   },
   {
-    path: '/dispatcher/yard-discharge',
-    label: 'Dỡ Tàu & Phân Bổ Bãi',
+    path: '/dispatcher/terminal-operations',
+    label: 'Điều Độ Tàu & Bãi',
     icon: 'anchor',
     roles: [ROLES.DISPATCHER],
   },
@@ -412,7 +412,7 @@ export default function MainLayout({ previewUser = null }) {
   const currentTitle = previewUser ? 'Bản Đồ Bãi' : (activeItem?.label || 'Cổng Quản trị')
 
   const roleBadge = ROLE_BADGES[user.role]
-  const showPageHeader = !previewUser && Boolean(roleBadge && activeItem) && !PAGES_WITH_OWN_HEADER.has(location.pathname)
+  const showPageHeader = !previewUser && Boolean(roleBadge && activeItem) && !PAGES_WITH_OWN_HEADER.has(location.pathname) && !location.pathname.startsWith('/dispatcher/terminal-operations')
 
   if (user.role === ROLES.DRIVER) {
     return (
