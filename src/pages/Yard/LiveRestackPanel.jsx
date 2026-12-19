@@ -139,7 +139,7 @@ export default function LiveRestackPanel({ onTasksChanged, onOpenMap }) {
                   </span>
                 </div>
                 <span className="block text-xs text-slate-600 mt-1">
-                  Vị trí: {risk.currentLocation}
+                  Vị trí: {risk.location || risk.currentLocation || "—"}
                 </span>
                 <span className="block text-[11px] text-orange-700 mt-0.5 font-medium">
                   Hẹn: {risk.appointmentAt ? new Date(risk.appointmentAt).toLocaleString("vi-VN") : "Chưa có giờ"}
@@ -209,19 +209,19 @@ export default function LiveRestackPanel({ onTasksChanged, onOpenMap }) {
                 </span>
               </div>
               <div className="mt-1.5 flex flex-wrap gap-2 text-xs text-slate-600">
-                {analysis.targetContainer.isoCode && (
+                {(analysis.targetContainer.containerType || analysis.targetContainer.isoCode) && (
                   <span className="rounded bg-white border border-slate-200 px-2 py-0.5 font-mono">
-                    ISO: {analysis.targetContainer.isoCode}
+                    ISO: {analysis.targetContainer.containerType || analysis.targetContainer.isoCode}
                   </span>
                 )}
-                {analysis.targetContainer.weightKg > 0 && (
+                {(analysis.targetContainer.weight || analysis.targetContainer.weightKg > 0) && (
                   <span className="rounded bg-white border border-slate-200 px-2 py-0.5">
-                    Tải trọng: {(analysis.targetContainer.weightKg / 1000).toFixed(1)}T
+                    Tải trọng: {analysis.targetContainer.weight || `${(analysis.targetContainer.weightKg / 1000).toFixed(1)} Tấn`}
                   </span>
                 )}
-                {analysis.targetContainer.dwellDays > 0 && (
+                {analysis.targetContainer.dwellDays && (
                   <span className="rounded bg-white border border-slate-200 px-2 py-0.5">
-                    Lưu bãi: {analysis.targetContainer.dwellDays} ngày
+                    Lưu bãi: {typeof analysis.targetContainer.dwellDays === 'number' ? `${analysis.targetContainer.dwellDays} ngày` : analysis.targetContainer.dwellDays}
                   </span>
                 )}
                 {analysis.targetContainer.bookingNo && (
