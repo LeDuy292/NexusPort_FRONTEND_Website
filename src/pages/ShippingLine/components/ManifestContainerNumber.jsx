@@ -4,6 +4,7 @@ import { shippingLineApi } from '../api/shippingLineApi'
 export default function ManifestContainerNumber({
   container,
   index,
+  direction = 'EXPORT',
   usedContainerNumbers = [],
   onChange,
   onSelect,
@@ -40,7 +41,7 @@ export default function ManifestContainerNumber({
     setLoadingList(true)
     const timer = setTimeout(async () => {
       try {
-        const list = await shippingLineApi.searchAvailableManifestContainers(number, 20)
+        const list = await shippingLineApi.searchAvailableManifestContainers(number, 20, direction)
         if (cancelled) return
         const filtered = (Array.isArray(list) ? list : []).filter(
           item => item?.containerNumber && !usedSet.has(item.containerNumber.toUpperCase()),
@@ -54,7 +55,7 @@ export default function ManifestContainerNumber({
       }
     }, 180)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [number, open, usedSet])
+  }, [number, open, usedSet, direction])
 
   // Tra cứu chính xác khi người dùng tự gõ đủ 11 ký tự
   useEffect(() => {
@@ -64,14 +65,14 @@ export default function ManifestContainerNumber({
     onResult(index, number, null, 'checking')
     const timer = setTimeout(async () => {
       try {
-        const identity = await shippingLineApi.lookupManifestContainer(number)
+        const identity = await shippingLineApi.lookupManifestContainer(number, direction)
         if (!cancelled) onResult(index, number, identity, identity ? 'found' : 'missing')
       } catch (e) {
         if (!cancelled) onResult(index, number, null, 'error', e.message || 'Không thể tra cứu container. Vui lòng thử lại.')
       }
     }, 300)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [number, index, onResult, retry])
+  }, [number, index, onResult, retry, direction])
 
   const pickSuggestion = (item) => {
     lastSelectedRef.current = item.containerNumber
@@ -123,12 +124,18 @@ export default function ManifestContainerNumber({
     {open && (
       <div role="listbox" className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-chalk bg-white shadow-lg">
         <div className="sticky top-0 flex items-center justify-between border-b border-chalk bg-fog/80 px-3 py-1.5 text-[11px] font-semibold text-slate">
-          <span>Container khả dụng (chưa có lệnh mở)</span>
+          <span>
+            {direction === 'IMPORT'
+              ? 'Container khả dụng đang nằm trong bãi (chiều nhập)'
+              : 'Container khả dụng chưa vào bãi / chưa giữ vị trí (chiều xuất)'}
+          </span>
           {loadingList && <span>Đang tìm…</span>}
         </div>
         {!loadingList && suggestions.length === 0 ? (
           <p className="px-3 py-2.5 text-xs text-slate">
-            {number ? `Không tìm thấy container chưa sử dụng khớp "${number}".` : 'Chưa có container khả dụng.'}
+            {number
+              ? `Không tìm thấy container ${direction === 'IMPORT' ? 'đang nằm trong bãi' : 'chưa vào bãi / chưa giữ vị trí'} khớp "${number}".`
+              : `Chưa có container khả dụng cho chiều ${direction === 'IMPORT' ? 'nhập' : 'xuất'}.`}
           </p>
         ) : (
           suggestions.map((item, idx) => (
