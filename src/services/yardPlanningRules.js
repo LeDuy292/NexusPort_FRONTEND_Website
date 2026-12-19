@@ -594,6 +594,35 @@ export function planAllManifestContainers(rawContainerList = [], direction = 'EX
     }
   })
 
+  // Nếu container đã có vị trí chốt trong generatedBookings (autoYardSlot / yardSlot) mà RAM store chưa có thì vẫn giữ nguyên tuyệt đối
+  rawContainerList.forEach(c => {
+    const cNo = getContainerKey(c)
+    if (!cNo || explicitContainerReservations.has(cNo)) return
+    const saved = c.autoYardSlot
+    if (saved && (saved.blockCode || saved.block) && saved.bay && saved.row) {
+      explicitContainerReservations.set(cNo, {
+        blockCode: saved.blockCode || saved.block,
+        bay: saved.bay,
+        row: saved.row,
+        tier: saved.tier || 1,
+        size: saved.size || (isContainer20(c) ? 20 : 40),
+        status: c.status === 'InYard' || c.dischargeStatus === 'IN_YARD' ? 'in_yard' : 'reserved',
+      })
+    } else if (c.yardSlot) {
+      const m = /^([A-G]\d{2})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,2})$/i.exec(String(c.yardSlot).trim())
+      if (m) {
+        explicitContainerReservations.set(cNo, {
+          blockCode: m[1].toUpperCase(),
+          bay: Number(m[2]),
+          row: Number(m[3]),
+          tier: Number(m[4]),
+          size: Number(m[2]) % 2 !== 0 ? 20 : 40,
+          status: c.status === 'InYard' || c.dischargeStatus === 'IN_YARD' ? 'in_yard' : 'reserved',
+        })
+      }
+    }
+  })
+
   // Đăng ký vị trí đã giữ vào globalSlotMap và chiếm dụng trước để các cont khác né ra
   explicitContainerReservations.forEach((r, cNo) => {
     const bayNum = Number(r.bay) || 1
