@@ -83,22 +83,38 @@ export default function ImportDocumentsPage() {
   useEffect(() => { loadAll(); importDocumentService.listCompanies().then(c => alive.current && setCompanies(c || [])).catch(() => {}) }, [loadAll])
   useEffect(() => { loadDetail(selectedId); setNeedManifest(false); setManifestJson(''); setReplyNote(''); setDecisionNote(''); setShipperConfirmed(false) }, [selectedId, loadDetail])
   useEffect(() => { setTab('') }, [selectedId])
-  // Đồng bộ realtime qua Socket.IO + tự động làm mới khi quay lại tab hoặc mỗi 12s
+  // Đồng bộ realtime qua Socket.IO (kèm JWT auth) + tự động làm mới khi quay lại tab hoặc mỗi 5s
   useEffect(() => {
+    const getAuthToken = () => {
+      try {
+        const stored = localStorage.getItem('user') || sessionStorage.getItem('user')
+        if (stored) {
+          const parsed = JSON.parse(stored)
+          if (parsed?.token) return parsed.token
+        }
+      } catch { /* ignore */ }
+      return localStorage.getItem('token') || sessionStorage.getItem('token') || null
+    }
     const refresh = () => {
       if (!alive.current || document.visibilityState === 'hidden') return
       void loadAll()
       if (selectedIdRef.current) void loadDetail(selectedIdRef.current)
     }
-    const socket = io(getRealtimeUrl(), { transports: ['websocket', 'polling'], reconnection: true })
-    socket.on('import_document:updated', refresh)
+    const token = getAuthToken()
+    const socket = token
+      ? io(getRealtimeUrl(), { auth: { token }, transports: ['websocket', 'polling'], reconnection: true })
+      : null
+    socket?.on('import_document:updated', refresh)
     const onFocus = () => refresh()
+    const onVisibility = () => { if (document.visibilityState === 'visible') refresh() }
     window.addEventListener('focus', onFocus)
-    const timer = setInterval(refresh, 12000)
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = setInterval(refresh, 5000)
     return () => {
-      socket.off('import_document:updated', refresh)
-      socket.disconnect()
+      socket?.off('import_document:updated', refresh)
+      socket?.disconnect()
       window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
       clearInterval(timer)
     }
   }, [loadAll, loadDetail])
