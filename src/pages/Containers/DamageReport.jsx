@@ -113,7 +113,7 @@ export default function DamageReport() {
 
   const submit = async () => {
     if (busy) return
-    if (containerNo.length < 4) { setError('Nhập mã container bị hư hỏng.'); return }
+    // Mã container không bắt buộc: vẫn gửi báo cáo cho Dispatcher khi chưa biết mã container
     if (description.trim().length < 5) { setError('Mô tả chi tiết hư hỏng (ít nhất vài từ).'); return }
     setBusy(true)
     setError('')
@@ -161,8 +161,23 @@ export default function DamageReport() {
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center space-y-2">
           <span className="material-symbols-outlined text-5xl text-emerald-600">check_circle</span>
           <h2 className="text-xl font-bold text-emerald-900">Đã gửi báo cáo hư hỏng tới Dispatcher</h2>
-          <p className="text-sm text-emerald-800">Mã báo cáo <strong className="tabular-nums">{sent.code}</strong> · container <strong className="tabular-nums">{sent.containerNo}</strong></p>
+          <p className="text-sm text-emerald-800">Mã báo cáo <strong className="tabular-nums">{sent.code}</strong>{sent.containerNo ? <> · container <strong className="tabular-nums">{sent.containerNo}</strong></> : null}</p>
         </div>
+        {sent.damageCharge && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-1.5 text-sm text-amber-950">
+            <div className="flex items-center gap-2 font-bold text-amber-900">
+              <span className="material-symbols-outlined text-lg text-amber-700">payments</span>
+              <span>Đã tính phí hư hỏng container chiều xuất &amp; gửi Công ty vận tải thanh toán</span>
+            </div>
+            <p className="text-xs text-amber-900">
+              Mã khoản phí: <strong className="font-mono">{sent.damageCharge.code}</strong> · Số tiền:{' '}
+              <strong className="tabular-nums">{Number(sent.damageCharge.amount || 0).toLocaleString('vi-VN')} đ</strong>
+            </p>
+            <p className="text-xs text-amber-800">
+              Khoản phí đã được chuyển tới mục <strong>Hóa đơn / Phí phát sinh</strong> của Công ty vận tải. Container sẽ bị tạm khóa xuất cổng cho đến khi thanh toán hoàn tất.
+            </p>
+          </div>
+        )}
         <div className="flex gap-3">
           <button onClick={reset} className="flex-1 h-11 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold cursor-pointer transition-colors">Báo cáo container khác</button>
           <button onClick={() => navigate('/')} className="px-6 h-11 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold cursor-pointer">Về trang chủ</button>
@@ -176,7 +191,7 @@ export default function DamageReport() {
       {/* Cột trái: container + mức độ + mô tả */}
       <div className="w-full lg:w-1/3 flex flex-col gap-4">
         <section className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative">
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã container <span className="text-red-500">*</span></label>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã container <span className="text-slate-400 font-normal">(không bắt buộc)</span></label>
           <input
             type="text"
             value={query}

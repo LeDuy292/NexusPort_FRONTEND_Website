@@ -788,40 +788,6 @@ export default function ContainerVerification() {
 
           </div>
         </div>
-
-        {/* Hàng xe tại làn cổng hôm nay (Queue) */}
-        {portBookings.length > 0 && (
-          <div className="pt-2 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1">
-                <span className="material-symbols-outlined text-xs text-blue-600">local_shipping</span>
-                Hàng Xe Lên Lịch Đến Cổng Hôm Nay ({portBookings.length} xe):
-              </span>
-              <span className="text-[10px] text-slate-400">Bấm vào xe để kích hoạt đối soát ngay</span>
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
-              {portBookings.slice(0, 8).map((b) => {
-                const isSelected = matchedBooking?.bookingId === b.bookingId
-                return (
-                  <button
-                    key={b.bookingId}
-                    onClick={() => handleSelectBooking(b)}
-                    className={`flex-shrink-0 px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    <div className="font-mono font-bold text-xs">{b.vehiclePlate}</div>
-                    <div className={`text-[10px] ${isSelected ? 'text-blue-100' : 'text-slate-500'} truncate max-w-[150px]`}>
-                      {b.containerId || 'Chưa cont'} · {b.bookingId}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* ══ KHU VỰC 2: VIEWPORT CAMERA VÀ KẾT QUẢ ĐỐI SOÁT THEO XE ĐẾN ══ */}
