@@ -76,15 +76,13 @@ export default function ContainerYardDetailModal({
     ? 'ĐÃ DỠ TÀU & LƯU BÃI'
     : isReserved
     ? 'ĐÃ GIỮ CHỖ TRƯỚC'
-    : isDischarge
-    ? 'ĐÃ DỠ TÀU & LƯU BÃI'
-    : 'ĐANG LƯU BÃI';
+    : 'CHỜ XÁC NHẬN HẠ BÃI';
 
   const gateStatusLabel = isReserved
     ? 'Chờ Check-in Cổng'
-    : isDischarge
+    : isInYard && isDischarge
     ? 'Dỡ tàu về bãi (Hoàn tất)'
-    : 'Đã Gate-In & Hạ bãi';
+    : isInYard ? 'Đã Gate-In & Hạ bãi' : 'Chưa xác nhận hạ bãi';
 
   const booking = containerData.bookingDetails || {}
 
@@ -395,7 +393,7 @@ export default function ContainerYardDetailModal({
                     {(containerData.vesselName || isDischarge) && (
                       <div className="py-2 flex items-start justify-between gap-3">
                         <dt className="text-slate-500 shrink-0">Tàu / Chuyến</dt>
-                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'EVER GLORY'} ({containerData.voyageNumber || 'EG-2605W'})</dd>
+                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'Chưa liên kết tàu'}{containerData.voyageNumber ? ` (${containerData.voyageNumber})` : ''}</dd>
                       </div>
                     )}
                     <div className="py-2 flex items-start justify-between gap-3">
