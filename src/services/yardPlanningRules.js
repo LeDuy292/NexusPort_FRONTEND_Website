@@ -837,6 +837,7 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
     const percent = capacityTeu > 0 ? Math.min(100, (occupiedTeu / capacityTeu) * 100) : 0
     const maxEvenBay = Math.max(1, bayModules * 2 - 2)
     const cellMap = new Map()
+    const occupiedFootprint = new Set()
     for (const s of activeSlots) {
       const bayNum = Number(s.bay || 1)
       const is40 = bayNum % 2 === 0
@@ -848,6 +849,11 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
       const rowIdx = Number(s.row) - 1
       const key = `${startMod}:${endMod}:${rowIdx}`
       const isRes = s.status === 'reserved'
+      if (!isRes) {
+        for (let module = startMod; module < endMod; module += 1) {
+          occupiedFootprint.add(`${module}:${rowIdx}`)
+        }
+      }
       const existing = cellMap.get(key)
       if (existing) {
         existing.tiers += 1
@@ -878,6 +884,9 @@ export function computeBlockDensity(areas = [], inventory = null, localReservati
       occupiedTeu,
       capacityTeu,
       percent,
+      groundOccupiedTeu: occupiedFootprint.size,
+      groundCapacityTeu: bayModules * rows,
+      groundPercent: bayModules * rows > 0 ? (occupiedFootprint.size / (bayModules * rows)) * 100 : 0,
       firstSlot: `${area.code}.01.01.1`,
       lastSlot: `${area.code}.${pad2(maxEvenBay)}.01.1`,
       cells: Array.from(cellMap.values()),

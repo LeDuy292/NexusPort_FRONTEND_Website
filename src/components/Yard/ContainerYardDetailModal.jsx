@@ -7,7 +7,6 @@ export default function ContainerYardDetailModal({
   isOpen,
   onClose,
   containerData,
-  onOpenHistory,
   onChangeYardSlot,
 }) {
   const [activeTab, setActiveTab] = useState('overview') // 'overview' | 'booking' | 'documents' | 'inspection' | 'history'
@@ -641,39 +640,7 @@ export default function ContainerYardDetailModal({
         </div>
 
         {/* Footer Actions — gọn gàng, không lặp nút với Header / Card */}
-        <div className="px-5 sm:px-6 py-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 bg-white shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onClose?.()
-                onOpenHistory?.({
-                  mode: 'container',
-                  containerNo,
-                })
-              }}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px] text-[#ff682c]">history</span>
-              <span>Lịch sử Cont</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onClose?.()
-                onOpenHistory?.({
-                  mode: 'slot',
-                  slotCode,
-                })
-              }}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px] text-[#ff682c]">timeline</span>
-              <span>Lịch sử Slot {slotCode}</span>
-            </button>
-          </div>
-
+        <div className="px-5 sm:px-6 py-3 border-t border-slate-200/80 flex justify-end bg-white shrink-0">
           <button
             type="button"
             onClick={onClose}

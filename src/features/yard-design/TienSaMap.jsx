@@ -12,6 +12,7 @@ import {
   STRAIGHT_ANGLE,
 } from "./geometry";
 import "./TienSaMap.css";
+import { getDensityTheme, formatDensityPercent } from './density';
 
 // Cache ngắn 15s dùng chung cho mọi modal/màn hình gọi TienSaMap mà không truyền sẵn blockDensity
 let sharedYardSnapshot = null;
@@ -62,47 +63,6 @@ const facilityNames = {
   CUSTOMS: "Hải quan",
   WAREHOUSE: "Kho",
   WORKSHOP: "Xưởng",
-};
-
-const getDensityTheme = (info) => {
-  if (!info || !info.count) return null;
-  if (info.percent >= 90) {
-    return {
-      level: "high",
-      fill: "#dc2626",
-      track: "#fee2e2",
-      stroke: "#991b1b",
-      grid: "rgba(153, 27, 27, 0.28)",
-      badgeBg: "#dc2626",
-      label: "Quá tải (≥ 90%)",
-    };
-  }
-  if (info.percent >= 45) {
-    return {
-      level: "medium",
-      fill: "#eab308",
-      track: "#fef9c3",
-      stroke: "#a16207",
-      grid: "rgba(161, 98, 7, 0.28)",
-      badgeBg: "#ca8a04",
-      label: "Trung bình (45% – 89%)",
-    };
-  }
-  return {
-    level: "low",
-    fill: "#15803d",
-    track: "#dcfce7",
-    stroke: "#166534",
-    grid: "rgba(22, 101, 52, 0.25)",
-    badgeBg: "#15803d",
-    label: "Ổn định (< 45%)",
-  };
-};
-
-const formatDensityPercent = (percent) => {
-  if (!percent || percent <= 0) return "0%";
-  if (percent < 1) return `${percent.toFixed(1)}%`;
-  return `${Math.round(percent)}%`;
 };
 
 export default function TienSaMap({
@@ -258,6 +218,12 @@ export default function TienSaMap({
               <i className="proposed-key" />
               Block bổ sung
             </span>
+            {resolvedBlockDensity && <>
+              <span><i className="density-low-key" /> Dưới 45%</span>
+              <span><i className="density-medium-key" /> Từ 45% đến dưới 90%</span>
+              <span><i className="density-high-key" /> Từ 90%</span>
+              <span className="yard-density-note">Viền và % tính theo sức chứa tất cả các tầng.</span>
+            </>}
             {operational && assignedRoute.length > 0 && (
               <span>● Điểm đầu · Tuyến màu cam đến điểm được phân công</span>
             )}
@@ -471,6 +437,7 @@ export default function TienSaMap({
                     className={onSelectArea ? "design-area-hit" : undefined}
                     data-map-item="block"
                     data-area-code={area.code}
+                    data-capacity-level={densityTheme?.level}
                     role={onSelectArea ? "button" : undefined}
                     tabIndex={onSelectArea ? 0 : undefined}
                     aria-label={`Block ${area.code}${densityInfo?.count ? `, ${densityInfo.count} container đang lưu bãi` : ""}${densityInfo?.reservedCount ? `, ${densityInfo.reservedCount} container đang đặt chỗ` : ""}${movementFrom ? ', vị trí nguồn' : ''}${movementTo ? ', vị trí đích' : ''}`}
@@ -480,7 +447,7 @@ export default function TienSaMap({
                   >
                     {densityInfo && (
                       <title>
-                        {`Block ${area.code} · SLOT: ${densityInfo.firstSlot} → ${densityInfo.lastSlot} · ${densityInfo.count} đang lưu bãi${densityInfo.reservedCount ? ` · ${densityInfo.reservedCount} đang đặt chỗ` : ""} (${formatDensityPercent(densityInfo.percent)} sức chứa · ${densityInfo.occupiedTeu}/${densityInfo.capacityTeu} TEU)`}
+                        {`Block ${area.code} · ${densityInfo.count} cont đang lưu bãi${densityInfo.reservedCount ? ` · ${densityInfo.reservedCount} đang đặt chỗ` : ""} · Sức chứa: ${formatDensityPercent(densityInfo.percent)} (${densityInfo.occupiedTeu}/${densityInfo.capacityTeu} TEU, ${area.planning.tiers} tầng)${densityInfo.groundPercent != null ? ` · Mặt bằng có cont: ${formatDensityPercent(densityInfo.groundPercent)}` : ''}${densityTheme ? ` · ${densityTheme.label}` : ''}`}
                       </title>
                     )}
                     <polygon
@@ -549,8 +516,9 @@ export default function TienSaMap({
                         strokeWidth=".5"
                       />
                     ))}
-                    {!movementFrom && !movementTo && !active && !isHighlighted && densityTheme && (densityTheme.level === "high" || densityTheme.level === "medium") && (
+                    {!movementFrom && !movementTo && densityTheme && (densityTheme.level === "high" || densityTheme.level === "medium") && (
                       <polygon
+                        data-capacity-warning={densityTheme.level}
                         points={points(shape)}
                         fill="none"
                         stroke={densityTheme.level === "high" ? "#dc2626" : "#eab308"}
@@ -587,6 +555,12 @@ export default function TienSaMap({
                       >
                         {area.code}
                       </text>
+                      {densityTheme && <g data-capacity-badge={area.code}>
+                        <rect x={center[0] - 22} y={center[1] + 14} width="44" height="16" rx="4" fill={densityTheme.badgeBg} />
+                        <text x={center[0]} y={center[1] + 25} textAnchor="middle" fill="#fff" fontSize="9" fontWeight="700">
+                          {formatDensityPercent(densityInfo.percent)}
+                        </text>
+                      </g>}
 
                       {/* Đánh dấu ĐT (Chuẩn bị đặt) trên Block có container */}
                       {isHighlighted && (

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --test",
+    "test:workspace": "node --test tests/yard-route-parity.workspace.mjs",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview"

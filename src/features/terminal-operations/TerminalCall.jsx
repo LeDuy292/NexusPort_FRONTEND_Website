@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import Toast from '../../components/ui/Toast'
 import { terminalService, terminalError, timeVn, loadingLabels } from './terminalService'
 import { useTerminalData } from './useTerminalData'
@@ -66,10 +66,10 @@ export default function TerminalCall({ discharge = false }) {
       // a window in which a rapid next action submits the previous version.
       setData(previous => ({ ...result.call, history: previous?.history || [] }))
       setNotice(({
-        arrive: 'Đã xác nhận tàu cập cảng và tự động đồng bộ trạng thái sang Hãng tàu.',
-        load: `Đã xác nhận xếp ${body.containerIds.length} container và cập nhật trạng thái đang làm hàng.`,
+        arrive: 'Đã xác nhận tàu cập cảng.',
+        load: `Đã xác nhận xếp ${body.containerIds.length} container.`,
         exclude: `Đã ghi nhận ${body.containerIds.length} container không xếp chuyến này.`,
-        depart: 'Đã xác nhận tàu rời cảng và tự động đồng bộ trạng thái sang Hãng tàu.',
+        depart: 'Đã xác nhận tàu rời cảng.',
       })[body.action])
       const mappedVesselStatus = ({ arrive: 'BERTHED', load: 'OPERATING', depart: 'DEPARTED' })[body.action]
       if (mappedVesselStatus && result?.call?.voyageNumber) {
@@ -87,7 +87,6 @@ export default function TerminalCall({ discharge = false }) {
   }
   const remaining = call ? call.counts.exports-call.counts.loaded-call.counts.excluded : 0
   const importPlans = useMemo(() => call && discharge ? dischargePlansForCall(call) : [], [call, discharge])
-  if (call && discharge && !importPlans.length && call.counts.exports>0) return <Navigate replace to={`/dispatcher/terminal-operations/loading/${encodeURIComponent(call.key)}${location.search}`} />
   return <div className="tvo-page">
     <Link className="tvo-back" to={`/dispatcher/terminal-operations${location.search}`}><Icon name="arrow_back" /> Điều độ tàu & bãi</Link>
     {!call ? <DataState {...{ loading, error, reload }} /> : <>
@@ -95,11 +94,12 @@ export default function TerminalCall({ discharge = false }) {
       <Toast message={notice} onClose={() => setNotice('')} />
       {actionError && !confirmation && <div className="tvo-alert" role="alert">{actionError}</div>}
       {error && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
-      <div className="tvo-milestones"><span className={call.arrived ? 'done' : ''}><Icon name="anchor" />{call.arrived ? `Đã cập cảng${call.arrivedAt ? ' · '+timeVn(call.arrivedAt) : ''}` : 'Chờ tàu cập cảng'}</span><span className={(discharge ? call.counts.inYard : call.counts.loaded)>0 ? 'done' : ''}><Icon name="inventory_2" />{discharge ? `${call.counts.inYard}/${call.counts.imports} container đã hạ bãi` : `${call.counts.loaded}/${call.counts.exports} container đã xếp tàu`}</span><span className={call.departed ? 'done' : ''}><Icon name="sailing" />{call.departed ? `Đã rời cảng${call.departedAt ? ' · '+timeVn(call.departedAt) : ''}` : 'Chờ đối soát & rời cảng'}</span></div>
+      <div className="tvo-milestones"><span className={call.arrived ? 'done' : ''}><Icon name="anchor" />{call.arrived ? `Đã cập cảng${call.arrivedAt ? ' · '+timeVn(call.arrivedAt) : ''}` : 'Chờ tàu cập cảng'}</span><span className={(discharge ? call.counts.inYard : call.counts.loaded)>0 ? 'done' : ''}><Icon name="inventory_2" />{discharge ? call.counts.imports === 0 ? 'Không có hàng nhập cần dỡ' : `${call.counts.inYard}/${call.counts.imports} container đã hạ bãi` : call.counts.exports === 0 ? 'Không có hàng xuất cần xếp' : `${call.counts.loaded}/${call.counts.exports} container đã xếp tàu`}</span><span className={call.departed ? 'done' : ''}><Icon name="sailing" />{call.departed ? `Đã rời cảng${call.departedAt ? ' · '+timeVn(call.departedAt) : ''}` : 'Chờ đối soát & rời cảng'}</span></div>
       {discharge ? <>
-        {!importPlans.length && <div className="tvo-empty"><Icon name="description" /><strong>Chưa có danh sách dỡ tàu</strong>{call.counts.exports>0 && <Link className="tvo-button" to={`/dispatcher/terminal-operations/loading/${encodeURIComponent(call.key)}${location.search}`}>Xem {call.counts.exports} container xuất của chuyến</Link>}</div>}
+        {!importPlans.length && <div className="tvo-empty"><Icon name="anchor" /><strong>{call.counts.imports > 0 ? 'Chưa có kế hoạch dỡ hàng' : call.counts.exports > 0 ? 'Chuyến xuất khẩu' : 'Không có hàng nhập'}</strong>{call.counts.exports>0 && <Link className="tvo-button" to={`/dispatcher/terminal-operations/loading/${encodeURIComponent(call.key)}${location.search}`}>Kế hoạch xếp hàng</Link>}</div>}
         {importPlans.length>0 && <Suspense fallback={<DataState />}><YardOperationsDashboard key={call.key} initialPlans={importPlans} initialPlanId={importPlans.length>1 ? 'ALL' : importPlans[0].manifestId} initialVesselName={call.vesselName} initialVoyageNumber={call.voyageNumber} /></Suspense>}
-      </> : <>
+        {call.arrived && !call.departed && call.counts.inYard === call.counts.imports && <Link className="tvo-button primary" to={`/dispatcher/terminal-operations/loading/${encodeURIComponent(call.key)}${location.search}`}><Icon name="sailing" />Xếp hàng và rời cảng</Link>}
+      </> : call.counts.exports === 0 ? <div className="tvo-empty"><Icon name="sailing" /><strong>{call.counts.imports > 0 ? 'Chuyến nhập khẩu' : 'Không có hàng xuất'}</strong><Link className="tvo-button" to={`/dispatcher/terminal-operations/discharge/${encodeURIComponent(call.key)}${location.search}`}>Kế hoạch dỡ hàng</Link></div> : <>
         <div className="tvo-kpis compact">{[['Dự kiến xếp',call.counts.exports],['Sẵn sàng xếp',call.counts.ready],['Đã xếp tàu',call.counts.loaded],['Không xếp chuyến này',call.counts.excluded]].map(([label,value]) => <article className="tvo-kpi" key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
         {!call.exportVoyageId && <div className="tvo-alert"><Icon name="info" />Chưa có booking xuất được cảng tiếp nhận.</div>}
 

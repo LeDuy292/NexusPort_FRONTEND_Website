@@ -6,7 +6,6 @@ import { cleanDesign } from '../../features/yard-design/geometry'
 import BlockDetail from '../../features/yard-design/BlockDetail'
 import operationalPlan from '../../features/yard-design/operationalPlan.json'
 import expressApiClient from '../../services/expressApiClient'
-import YardSlotHistoryModal from '../../components/Yard/YardSlotHistoryModal'
 import ContainerYardDetailModal from '../../components/Yard/ContainerYardDetailModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import yardDischargeService from '../../services/yardDischargeService'
@@ -43,15 +42,6 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
   useEffect(() => {
     setActiveMovement(movement)
   }, [movement])
-
-  // State quản lý Modal tra cứu lịch sử Slot & Container
-  const [historyModal, setHistoryModal] = useState({
-    isOpen: false,
-    mode: 'slot',
-    slotCode: '',
-    slotId: null,
-    containerNo: '',
-  })
 
   // State quản lý Modal thông tin chi tiết Container bãi
   const [containerModal, setContainerModal] = useState({
@@ -160,54 +150,42 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
 
   function search(event) {
     event.preventDefault()
-    const raw = query.trim()
-    if (!raw) return
-
-    // 1. Nếu là dạng mã Slot (VD: C01.12.01.1 hoặc C01-06-01-1)
-    if (/[.-_/s]/.test(raw) && raw.split(/[.-_/s]+/).length >= 3) {
-      setHistoryModal({
-        isOpen: true,
-        mode: 'slot',
-        slotCode: raw.toUpperCase(),
-        slotId: null,
-        containerNo: '',
-      })
-      setMessage(`Đang mở lịch sử vị trí slot ${raw}…`)
-      return
-    }
-
-    // 2. Nếu là số Container (4 chữ cái + số hoặc từ 7 ký tự)
-    const upper = raw.toUpperCase().replace(/^CONTs*/, '')
-    if (/^[A-Z]{3,4}[0-9]{4,}/.test(upper) || upper.length >= 8) {
-      setHistoryModal({
-        isOpen: true,
-        mode: 'container',
-        slotCode: '',
-        slotId: null,
-        containerNo: upper,
-      })
-      setMessage(`Đang mở lịch sử di chuyển container ${upper}…`)
-      return
-    }
-
-    // 3. Nếu là tìm Block thông thường
+    const upper = query.trim().toUpperCase().replace(/^CONT\s+/, '')
+    if (!upper) return
     const term = upper.replace(/^BLOCK\s*/, '')
     const area = layout.areas.find((item) => item.code === term)
     if (area) {
       choose(area)
       return
     }
+    const showPosition = (block, position) => {
+      choose(block)
+      if (!embedded) setSearchParams(previous => writeYardView(previous, block.code, {
+        size: Number(position.bay) % 2 === 0 ? 40 : 20,
+        module: Math.floor((Number(position.bay) - 1) / 2),
+        row: Number(position.row), tier: Number(position.tier),
+      }))
+    }
+    const position = /^([A-G]\d{2})[.\-_\s]+(\d{1,3})[.\-_\s]+(\d{1,2})[.\-_\s]+(\d{1,2})$/.exec(upper)
+    if (position) {
+      const block = layout.areas.find(item => item.code === position[1])
+      const bay = Number(position[2]), row = Number(position[3]), tier = Number(position[4])
+      const span = bay % 2 === 0 ? 2 : 1
+      if (block && bay > 0 && Math.floor((bay - 1) / 2) + span <= block.planning.bayModules && row >= 1 && row <= block.planning.rows && tier >= 1 && tier <= block.planning.tiers) {
+        showPosition(block, { bay, row, tier })
+        return
+      }
+    } else {
+      for (const block of layout.areas) {
+        const slots = renderableYardSlots(block, getMergedYardSlotsForBlock(block.code, inventory, localReservations, inYardMap))
+        const found = slots.find(slot => String(slot.containerNumber || slot.reservedContainerNumber || slot.containerNo || '').toUpperCase() === upper)
+        if (found) {
+          showPosition(block, found)
+          return
+        }
+      }
+    }
     setMessage('Không tìm thấy block, slot hoặc container này.')
-  }
-
-  const handleOpenHistory = (historyParams) => {
-    setHistoryModal({
-      isOpen: true,
-      mode: historyParams.mode || 'slot',
-      slotCode: historyParams.slotCode || '',
-      slotId: historyParams.slotId || null,
-      containerNo: historyParams.containerNo || '',
-    })
   }
 
   return (
@@ -216,22 +194,6 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
         {!embedded && (
           <header className="yard-page-heading">
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-signal-orange text-white text-xs font-bold shadow-sm hover:bg-signal-orange/90 transition cursor-pointer"
-                onClick={() =>
-                  setHistoryModal({
-                    isOpen: true,
-                    mode: 'container',
-                    slotCode: '',
-                    slotId: null,
-                    containerNo: '',
-                  })
-                }
-              >
-                <span className="material-symbols-outlined text-sm">timeline</span>
-                Tra cứu Lịch sử Slot & Cont
-              </button>
               <form className="yard-map-search" onSubmit={search}>
                 <label className="yard-sr-only" htmlFor="design-map-search">
                   Tìm block, slot hoặc container
@@ -301,6 +263,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 initialView={embedded ? undefined : urlView?.selection}
                 onViewChange={rememberPosition}
                 inventorySlots={mergedInventorySlots}
+                density={blockDensity?.[selected.code]}
                 focusPosition={
                   blockFromPosition(activeMovement?.from) === selected.code
                     ? activeMovement.from
@@ -310,7 +273,6 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 }
                 maxModules={Math.max(...layout.areas.map((area) => area.planning.bayModules))}
                 onBack={showPort}
-                onOpenHistory={handleOpenHistory}
                 onOpenContainerDetail={(contData) => {
                   setContainerModal({ isOpen: true, data: contData })
                 }}
@@ -335,7 +297,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                   </button>
                 </>
               ) : (
-                <span>Chọn một block trên bản đồ để xem khu bãi hoặc click vào ô Slot để xem lịch sử.</span>
+                <span>Chọn một block để xem mức sử dụng và vị trí container.</span>
               )}
             </div>
 
@@ -367,22 +329,11 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
           </>
         )}
 
-        {/* Modal tra cứu lịch sử Slot & Container */}
-        <YardSlotHistoryModal
-          isOpen={historyModal.isOpen}
-          onClose={() => setHistoryModal((prev) => ({ ...prev, isOpen: false }))}
-          initialMode={historyModal.mode}
-          initialSlotCode={historyModal.slotCode}
-          initialSlotId={historyModal.slotId}
-          initialContainerNo={historyModal.containerNo}
-        />
-
         {/* Modal hiển thị chi tiết Container bãi */}
         <ContainerYardDetailModal
           isOpen={containerModal.isOpen}
           onClose={() => setContainerModal({ isOpen: false, data: null })}
           containerData={containerModal.data}
-          onOpenHistory={handleOpenHistory}
         />
       </div>
     </div>
