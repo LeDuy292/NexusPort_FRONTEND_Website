@@ -1903,6 +1903,16 @@ export default function GateBookingRequests() {
 
       const isMatch = isSubmittedToPort && inEport && inGate && (blMatch || isSubmittedToPort)
 
+      const storedRes = yardReservationStore.getReservation?.(contNo)
+      const slotSource =
+        (storedRes && (storedRes.blockCode || storedRes.block) ? storedRes : null) ||
+        gateItem?.autoYardSlot ||
+        (String(selectedBooking?.containerId || '').trim().toUpperCase() === contNo ? selectedBooking?.autoYardSlot : null)
+      const gateYardSlot =
+        slotSource && (slotSource.coordinate || (slotSource.blockCode || slotSource.block))
+          ? (slotSource.coordinate || formatYardPosition(slotSource.blockCode || slotSource.block, slotSource.bay || 1, slotSource.row || 1, slotSource.tier || 1))
+          : (gateItem?.yardSlot || (String(selectedBooking?.containerId || '').trim().toUpperCase() === contNo ? selectedBooking?.yardSlot : '') || '')
+
       return {
         containerNumber: contNo,
         inEport,
@@ -1914,9 +1924,10 @@ export default function GateBookingRequests() {
         isMatch,
         gateBooking: gateItem || null,
         gateBookingId: gateItem?.id || null,
-        yardSlot: gateItem?.autoYardSlot
+        gateYardSlot: gateYardSlot || '—',
+        yardSlot: gateYardSlot || (gateItem?.autoYardSlot
           ? `Block ${gateItem.autoYardSlot.blockCode} · Bay ${gateItem.autoYardSlot.bay || '02'} (T${gateItem.autoYardSlot.tier || 1}-R${gateItem.autoYardSlot.row || 1})`
-          : (gateItem ? 'Chờ xếp bãi' : '—'),
+          : (gateItem ? 'Chờ xếp bãi' : '—')),
         containerType: gateItem?.containerType || '40HC',
         operation: gateItem?.operation === 'Pickup' ? 'Lấy cont' : 'Hạ cont',
         transportSubmitted: Boolean(gateItem?.transportSubmitted),
@@ -3453,6 +3464,7 @@ export default function GateBookingRequests() {
           getGateBookingDriver={getGateBookingDriver}
           eportListItems={eportListItems}
           eportValidationMap={eportValidationMap}
+          truckBookings={bookings}
           onSelectBooking={handleSelectBooking}
           handleClearAllFilters={handleClearAllFilters}
           approvedVesselsList={approvedVesselsList}
@@ -3763,6 +3775,16 @@ export default function GateBookingRequests() {
           setShowEportSyncPopup(false)
           setBatchApproveList(targetList)
           handleConfirmApproval(targetList)
+        }}
+        onViewContainerDetail={(item) => {
+          const contNo = String(item?.containerNumber || '').trim().toUpperCase()
+          const target = item?.gateBooking || (contNo
+            ? [...manifestGeneratedBookings, ...bookings].find(
+                b => String(b.containerId || '').trim().toUpperCase() === contNo
+              )
+            : null) || selectedBooking
+          setShowEportSyncPopup(false)
+          if (target) handleSelectBooking(target)
         }}
       />
 

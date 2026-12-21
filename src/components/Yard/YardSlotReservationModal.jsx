@@ -56,6 +56,7 @@ export default function YardSlotReservationModal({
 
   // Hiện trạng bãi THẬT: bắt buộc tải xong dữ liệu bãi thành công rồi mới hiển thị lưới đặt chỗ
   const [liveSlots, setLiveSlots] = useState([])
+  const [storeReservations, setStoreReservations] = useState(() => yardReservationStore.getReservationsSync() || [])
   const [yardStatus, setYardStatus] = useState('loading') // 'loading' | 'ready' | 'error'
   const [yardLoadError, setYardLoadError] = useState('')
   const [reloadNonce, setReloadNonce] = useState(0)
@@ -72,20 +73,21 @@ export default function YardSlotReservationModal({
       apiClient.get('/yard/layout'),
       yardReservationStore.getReservationsAsync().catch(() => null),
     ])
-      .then(([res]) => {
+      .then(([res, fetchedRes]) => {
         if (!alive) return
         const raw = res?.data?.slots || res?.slots || res?.data?.data?.slots
         if (!Array.isArray(raw)) {
           throw new Error('Dữ liệu sơ đồ bãi không hợp lệ.')
         }
-        // Chỉ lấy những slot thực sự có container / occupied / reserved (loại bỏ ô trống)
+        // Chỉ lấy những slot thực sự có container (loại bỏ ô trống và ô mồ côi không có mã container)
         const occ = raw.filter(
           (s) =>
             s &&
             s.status !== 'empty' &&
-            (s.containerNumber || s.containerId || s.status === 'occupied' || s.status === 'in_yard' || s.status === 'reserved')
+            Boolean(s.containerNumber || s.containerId || s.reservedContainerNumber)
         )
         setLiveSlots(occ)
+        if (Array.isArray(fetchedRes)) setStoreReservations(fetchedRes)
         setYardStatus('ready')
       })
       .catch((err) => {
@@ -157,11 +159,10 @@ export default function YardSlotReservationModal({
       if (!item || item.status === 'empty') return
 
       const rawCont = (item.containerNumber || item.containerNo || item.containerId || '').trim().toUpperCase()
-      const isOccupied = item.status === 'occupied' || item.status === 'in_yard' || item.status === 'reserved' || item.status === 'sibling_vessel' || source === 'store'
-      // Bỏ qua nếu không có container và không phải occupied/reserved
-      if (!rawCont && !isOccupied) return
+      // Bỏ qua nếu không có mã container thực tế (tránh hiện đuôi UUID slot mồ côi như 98895C / E40430)
+      if (!rawCont) return
 
-      const cId = (item.containerId || item.containerNo || item.containerNumber || item.id || '').trim().toUpperCase()
+      const cId = rawCont
       // Bỏ qua container hiện tại đang được điều độ chọn vị trí mới
       if (targetContKey && (cId === targetContKey || (rawCont && rawCont === targetContKey))) return
 
@@ -221,16 +222,15 @@ export default function YardSlotReservationModal({
     (siblingContainers || []).forEach(c => addContRecord(c, 'sibling'))
 
     // 2. Dữ liệu ô bãi hợp nhất (Backend Inventory + Đặt chỗ thực tế) - ĐỒNG BỘ 100% VỚI /yard
-    const storeRes = yardReservationStore.getReservationsSync() || []
     const sourceSlots = liveSlots
       ? liveSlots.filter((s) => String(s.block || '').toUpperCase() === curBlock)
       : (block?.slots || [])
 
-    const merged = getMergedYardSlotsForBlock(curBlock, { slots: sourceSlots }, storeRes, new Map())
+    const merged = getMergedYardSlotsForBlock(curBlock, { slots: sourceSlots }, storeReservations, new Map())
     merged.forEach(m => addContRecord(m, m.status === 'reserved' ? 'store' : 'backend'))
 
     return result
-  }, [isOpen, currentBlockCode, currentContId, currentBookId, block?.slots, liveSlots, siblingContainers, manualOverrides])
+  }, [isOpen, currentBlockCode, currentContId, currentBookId, block?.slots, liveSlots, storeReservations, siblingContainers, manualOverrides])
 
   // Khi mở Modal: tự động lấy vị trí hiện tại đã lưu của container này để hiển thị chuẩn xác (chỉ khởi tạo khi mở hoặc đổi block, không reset khi re-render)
   useEffect(() => {

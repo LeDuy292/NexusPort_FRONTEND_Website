@@ -614,20 +614,56 @@ export default function VesselYardAllocationModal({
           // QUAN TRỌNG: Chỉ hiển thị các container thuộc Block đang xem (activeBlockCode)
           const containersInThisBlock = manifestHighlightBlocks[activeBlockCode]?.containers || []
 
-          // Lập kế hoạch xếp bãi chuẩn Tiên Sa qua module tập trung yardPlanningRules:
-          // Xếp 40ft trước, 20ft sau, TẬP TRUNG VÀO 1 BAY, VÀ TRÁNH 100% TOÀN BỘ CÁC Ô ĐÃ CÓ CONTAINER SẴN
-          const blockSlotMap = planContainersForBlock(
-            containersInThisBlock,
-            activeBlockCode,
-            existingOccupiedSlots,
-            currentArea?.planning?.rows || 6,
-            currentArea?.planning?.bayModules || 28
-          )
+          const getSavedPos = (c) => {
+            const s = c?.autoYardSlot
+            if (!s) return null
+            const sBlock = String(s.blockCode || s.block || '').toUpperCase()
+            const sBay = Number(s.bay)
+            const sRow = Number(s.row)
+            const sTier = Number(s.tier) || 1
+            if (sBlock === activeBlockCode && sBay > 0 && sRow > 0) {
+              return { ...s, blockCode: sBlock, block: sBlock, bay: sBay, row: sRow, tier: sTier, size: s.size || (isContainer20(c) ? 20 : 40) }
+            }
+            return null
+          }
+
+          // Giữ nguyên vị trí đã chốt (manualOverride / autoYardSlot từ DB); chỉ xếp tự động cho cont chưa có vị trí
+          const fixedSlotsForPlan = [...existingOccupiedSlots]
+          const containersNeedingPlan = []
+          containersInThisBlock.forEach(c => {
+            const key = getContainerKey(c)
+            const fixedPos = manualSlotOverrides[key] || getSavedPos(c)
+            if (fixedPos) {
+              fixedSlotsForPlan.push({
+                block: activeBlockCode,
+                blockCode: activeBlockCode,
+                bay: Number(fixedPos.bay),
+                row: Number(fixedPos.row),
+                tier: Number(fixedPos.tier) || 1,
+                containerLengthFt: fixedPos.size === 20 || isContainer20(c) ? 20 : 40,
+                containerNumber: c.containerId || c.containerNumber,
+                status: 'reserved',
+              })
+            } else {
+              containersNeedingPlan.push(c)
+            }
+          })
+
+          const blockSlotMap = containersNeedingPlan.length > 0
+            ? planContainersForBlock(
+                containersNeedingPlan,
+                activeBlockCode,
+                fixedSlotsForPlan,
+                currentArea?.planning?.rows || 6,
+                currentArea?.planning?.bayModules || 28
+              )
+            : new Map()
 
           const manifestSlots = containersInThisBlock.map((c, blockIdx) => {
             const key = getContainerKey(c)
             const manualPos = manualSlotOverrides[key]
-            const pos = manualPos || blockSlotMap.get(c) || (key ? blockSlotMap.get(key) : null) || c.autoYardSlot || createSlotRecord(activeBlockCode, 2, (blockIdx % 6) + 1, 1, 40)
+            const savedPos = getSavedPos(c)
+            const pos = manualPos || savedPos || blockSlotMap.get(c) || (key ? blockSlotMap.get(key) : null) || c.autoYardSlot || createSlotRecord(activeBlockCode, 2, (blockIdx % 6) + 1, 1, 40)
             const is40 = pos.size === 40 || !isContainer20(c)
             const bayNum = pos.bay
             const rowNum = pos.row

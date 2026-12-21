@@ -22,7 +22,8 @@ const currentUserRole = () => {
   }
 }
 
-export default function YardOperationsDashboard() {
+export default function YardOperationsDashboard({ initialPlanId = 'ALL', initialPlans = null }) {
+  const scoped = initialPlans !== null
   const canChangeSlot = ['Dispatcher', 'Administrator'].includes(currentUserRole())
   const [toastMessage, setToastMessage] = useState('')
   const [todayDate] = useState(
@@ -58,8 +59,9 @@ export default function YardOperationsDashboard() {
   const [operatingTaskId, setOperatingTaskId] = useState(null)
 
   // Inbound Vessel Discharge & Smart Yard Allocation State
-  const [dischargePlans, setDischargePlans] = useState([])
-  const [selectedPlanId, setSelectedPlanId] = useState('ALL')
+  const [dischargePlans, setDischargePlans] = useState(initialPlans || [])
+  const [selectedPlanId, setSelectedPlanId] = useState(initialPlanId)
+  useEffect(() => { if (initialPlans !== null) setDischargePlans(initialPlans) }, [initialPlans])
   const [loadingPlans, setLoadingPlans] = useState(false)
   const [isPreAllocating, setIsPreAllocating] = useState(false)
 
@@ -149,6 +151,11 @@ export default function YardOperationsDashboard() {
 
   // Load Inbound Vessel Discharge Plans from Backend (.NET) & Manifests
   const loadDischargePlans = async (keepSelection = true, { silent = false } = {}) => {
+    if (scoped) {
+      setDischargePlans(initialPlans || [])
+      setSelectedPlanId(prev => (keepSelection && prev && (prev === 'ALL' || (initialPlans || []).some(p => p.manifestId === prev)) ? prev : initialPlanId))
+      return
+    }
     try {
       if (!silent) setLoadingPlans(true)
       let data = []
@@ -854,7 +861,8 @@ export default function YardOperationsDashboard() {
 
           {/* Toolbar: Vessel Select & Main Actions */}
           <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
-            {/* Manifest Select */}
+            {/* Manifest Select (chỉ hiển thị khi xem tất cả chuyến, ẩn khi đã bấm vào 1 tàu cụ thể) */}
+            {!scoped && (
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 px-3 h-9 rounded-lg text-xs font-semibold text-slate-800 min-w-[260px] flex-1 xl:flex-none">
               <span className="text-slate-400 text-xs">Chuyến:</span>
               <Select
@@ -878,6 +886,7 @@ export default function YardOperationsDashboard() {
                 )}
               </Select>
             </div>
+            )}
 
             {/* Tally Scan Button */}
             <button

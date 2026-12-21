@@ -22,6 +22,7 @@ export default function ServicePortReconciliationModal({
   orderContainersList = [],
   onReject,
   onConfirmApproval,
+  onViewContainerDetail,
 }) {
   if (!isOpen || !booking) return null
 
@@ -207,6 +208,7 @@ export default function ServicePortReconciliationModal({
                         <th className="py-2.5 px-3">Vị Trí Bãi</th>
                         <th className="py-2.5 px-3 text-right">Biểu Phí</th>
                         <th className="py-2.5 px-3 text-center">Đối Chiếu ePort</th>
+                        <th className="py-2.5 px-3 text-center">Thao Tác</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
@@ -234,6 +236,16 @@ export default function ServicePortReconciliationModal({
                               }`}>
                               {item.isMatch ? '✓ Khớp 100%' : '⚠ Lệch'}
                             </span>
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => onViewContainerDetail?.(item)}
+                              className="px-2.5 py-1 rounded-lg bg-[#ff682c] hover:bg-[#e55a22] text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                            >
+                              <span className="material-symbols-outlined text-[13px]">visibility</span>
+                              <span>Chi tiết</span>
+                            </button>
                           </td>
                         </tr>
                       ))}
