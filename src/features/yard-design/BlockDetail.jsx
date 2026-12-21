@@ -1,8 +1,10 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {padPosition,slotAddress,renderedSlotCoveringModule,isSelectedYardSlot,slotHasContent} from './positions'
 import Select from '../../components/ui/Select'
+import {computeBlockDensity} from '../../services/yardPlanningRules'
+import {formatDensityPercent,getDensityTheme} from './density'
 
-export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,onOpenHistory,onOpenContainerDetail,focusPosition,initialView,onViewChange}){
+export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,density,onOpenContainerDetail,focusPosition,initialView,onViewChange}){
  const gridViewport=useRef(null)
  const [cellWidth,setCellWidth]=useState(40)
  useLayoutEffect(()=>{
@@ -50,6 +52,8 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
  }, [focusPosition, area.planning.rows, area.planning.tiers, area.planning.bayModules, initialView])
  const {bayModules,rows,tiers,lengthBasis}=area.planning
  const live=Array.isArray(inventorySlots)
+ const densityInfo=useMemo(()=>density||(live?computeBlockDensity([area],{slots:inventorySlots})?.[area.code]:null),[density,live,area,inventorySlots])
+ const densityTheme=getDensityTheme(densityInfo)
  const isItem40 = (item) => {
    if (!item) return false
    // Quy ước ISO bãi Tiên Sa: Bay lẻ (01, 03, 05...) LUÔN là 20ft (1 ô); Bay chẵn (02, 06, 10...) LUÔN là 40ft (2 ô)
@@ -78,6 +82,10 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
  return <section className="yard-block-detail" aria-label={`Chi tiết block ${area.code}`}>
   <header className="yard-detail-heading"><div><button type="button" onClick={onBack}>← Toàn cảng</button><h2>Block {area.code}</h2><span className={lengthBasis==='user-count'?'count-source':'count-estimate'}>{lengthBasis==='user-count'?'Chiều dài theo số bạn cung cấp':'Chiều dài ước tính theo tỷ lệ'}</span></div><strong>{bayModules} vị trí 20ft / row</strong></header>
   <div className="yard-detail-metrics"><span><strong>{bayModules}</strong> mô-đun dọc Bay</span><span><strong>{rows}</strong> row</span><span><strong>{tiers}</strong> tier tối đa</span><span><strong>{bayModules*rows*tiers}</strong> TEU hình học</span></div>
+  {densityInfo&&<div className={`yard-block-capacity ${densityTheme?.level||'low'}`}>
+    <strong>{densityInfo.count} cont · {formatDensityPercent(densityInfo.percent)} sức chứa{densityTheme?` · ${densityTheme.label}`:''}</strong>
+    <span>{densityInfo.occupiedTeu}/{densityInfo.capacityTeu} TEU trên {tiers} tầng · Mặt bằng có cont: {formatDensityPercent(densityInfo.groundPercent)}</span>
+  </div>}
   <div className="yard-detail-workspace">
    <div className="yard-detail-plan">
     <div className="yard-detail-plan-heading">
@@ -333,36 +341,6 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
     {activeSlot?.containerLengthFt===45&&<p>Vị trí 45ft được chừa thêm khoảng đệm ở hai đầu.</p>}
     {area.sector==='D'&&activeSlot&&<p>{activeSlot.hasReeferPlug?'Vị trí có ổ cắm điện.':'Vị trí chưa gắn ổ cắm điện.'}</p>}
     <div style={{marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px'}}>
-      <button
-        type="button"
-        style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          padding: '8px 12px',
-          background: '#ff6600',
-          color: '#ffffff',
-          borderRadius: '10px',
-          fontSize: '12px',
-          fontWeight: 700,
-          border: 'none',
-          cursor: 'pointer'
-        }}
-        onClick={()=>onOpenHistory?.({
-          mode: 'slot',
-          slotCode: address?.code,
-          slotId: activeSlot?.id,
-          block: area.code,
-          bay: address?.bay,
-          row: selection.row,
-          tier: selection.tier
-        })}
-      >
-        <span className="material-symbols-outlined" style={{fontSize: '15px'}}>timeline</span>
-        Lịch sử Slot {address?.code}
-      </button>
       {(activeSlot?.containerNumber || activeSlot?.reservedContainerNumber) && (
         <button
           type="button"
@@ -394,33 +372,6 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,on
         >
           <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>info</span>
           Xem Chi Tiết Cont {activeSlot.containerNumber || activeSlot.reservedContainerNumber}
-        </button>
-      )}
-      {activeSlot?.containerNumber && (
-        <button
-          type="button"
-          style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            padding: '7px 12px',
-            background: '#f4f6f8',
-            color: '#1a202c',
-            borderRadius: '10px',
-            fontSize: '12px',
-            fontWeight: 600,
-            border: '1px solid #e2e8f0',
-            cursor: 'pointer'
-          }}
-          onClick={()=>onOpenHistory?.({
-            mode: 'container',
-            containerNo: activeSlot.containerNumber
-          })}
-        >
-          <span className="material-symbols-outlined" style={{fontSize: '15px', color: '#ff6600'}}>inventory_2</span>
-          Lịch sử Cont {activeSlot.containerNumber}
         </button>
       )}
     </div>
