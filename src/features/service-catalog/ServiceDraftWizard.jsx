@@ -1511,15 +1511,18 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
 
   const allPaidContainers = useMemo(() => {
     const set = new Set(paidGateBookingContainers)
+    const activeFlow = String(form.flow || '').toUpperCase()
     if (ordersListQuery.data?.items) {
       ordersListQuery.data.items.forEach(order => {
+        const st = String(order.status || '').toUpperCase()
+        if (st === 'CANCELLED' || st === 'REJECTED' || st === 'COMPLETED' || st === 'DRAFT' || order.isCompleted) return
+        if (activeFlow && order.flow && String(order.flow).toUpperCase() !== activeFlow) return
         const isPaid =
           order.paymentStatus === 'PAID' ||
           order.paymentStatus === 'SUCCEEDED' ||
           order.paymentStatus === 'Paid' ||
           order.isPaid ||
-          order.status === 'COMPLETED' ||
-          order.status === 'APPROVED'
+          st === 'APPROVED'
         if (isPaid) {
           (order.lines || []).forEach(l => {
             const num = (l.declaration?.containerNumber || l.containerNumber || '').toUpperCase().trim()
@@ -1535,7 +1538,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
       })
     }
     return set
-  }, [paidGateBookingContainers, ordersListQuery.data])
+  }, [paidGateBookingContainers, ordersListQuery.data, form.flow])
 
   // Vận đơn hàng xuất đã đặt xong và thanh toán đủ container thì không đưa vào ô chọn vận đơn nữa
   const selectableSourceItems = useMemo(() => {
@@ -1633,17 +1636,19 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
     return result
   }, [selectableSourceItems])
 
-  // Lấy toàn bộ mã B/L, Booking, eDO và Container đã được tạo đơn hoặc đặt Booking trong hệ thống
+  // Lấy toàn bộ mã B/L, Booking, eDO và Container đã được tạo đơn đang mở (cùng luồng Xuất/Nhập) trong hệ thống
   const bookedContext = useMemo(() => {
     const norm = str => String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const activeFlow = String(form.flow || '').toUpperCase()
     const bookedBlSet = new Set()
     const bookedContSet = new Set()
 
-    // 1. Từ Service Orders (eport service orders)
+    // 1. Từ Service Orders (chỉ xét các đơn đang mở cùng chiều Xuất/Nhập, bỏ qua DRAFT / CANCELLED / REJECTED / COMPLETED)
     if (ordersListQuery.data?.items) {
       ordersListQuery.data.items.forEach(order => {
         const st = String(order.status || '').toUpperCase()
-        if (st === 'CANCELLED' || st === 'REJECTED') return
+        if (st === 'CANCELLED' || st === 'REJECTED' || st === 'DRAFT' || st === 'COMPLETED' || order.isCompleted) return
+        if (activeFlow && order.flow && String(order.flow).toUpperCase() !== activeFlow) return
         const bl = norm(order.source?.blNumber)
         const ref = norm(order.source?.referenceNumber)
         const bk = norm(order.source?.bookingNumber)
@@ -1654,7 +1659,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
           const sl = norm(order.sourceLabel)
           if (sl) bookedBlSet.add(sl)
         }
-        (order.lines || []).forEach(l => {
+        ;(order.lines || []).forEach(l => {
           const num = (l.declaration?.containerNumber || l.containerNumber || '').toUpperCase().trim()
           if (num) bookedContSet.add(num)
         })
@@ -1662,7 +1667,7 @@ export default function ServiceDraftWizard({ services = [], initialServiceId, dr
     }
 
     return { bookedBlSet, bookedContSet }
-  }, [ordersListQuery.data, manifestSyncVersion])
+  }, [ordersListQuery.data, manifestSyncVersion, form.flow])
 
   const isSourceItemBooked = useCallback((item) => {
     if (!item) return false

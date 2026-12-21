@@ -314,9 +314,24 @@ export function ServiceDocumentsStep({
             </h4>
             <p>
               {flow === 'EXPORT'
-                ? 'Chỉ nộp các chứng từ phục vụ hàng xuất khẩu (Booking Note, VGM, Hải quan xuất)'
-                : 'Chỉ nộp các chứng từ phục vụ hàng nhập khẩu (Vận đơn B/L, Lệnh eDO, Hải quan nhập)'}
+                ? 'Chỉ nộp các chứng từ phục vụ hàng xuất khẩu (Booking Note, VGM, Tờ khai Hải quan xuất 30... & Phiếu mã vạch qua KVGS)'
+                : 'Chỉ nộp các chứng từ phục vụ hàng nhập khẩu (Vận đơn B/L, Lệnh eDO, Tờ khai Hải quan nhập 10... & Phiếu mã vạch qua KVGS)'}
               {hasReefer && ' · Kèm theo chỉ dẫn bảo quản container lạnh'}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 mb-3 flex items-start gap-2.5 text-xs text-indigo-950">
+          <Sparkles size={16} className="text-indigo-600 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="font-bold">
+              Giấy tờ Hải quan hợp lệ &amp; Phân tích tự động bằng Azure AI Vision OCR
+            </div>
+            <p className="text-[11px] text-indigo-900/85 leading-relaxed">
+              {flow === 'EXPORT'
+                ? 'Chấp nhận Tờ khai Hải quan Xuất khẩu VNACCS (12 số đầu 30...) và Danh sách container đủ điều kiện qua khu vực giám sát (Phiếu mã vạch). '
+                : 'Chấp nhận Tờ khai Hải quan Nhập khẩu VNACCS (12 số đầu 10...) và Danh sách container đủ điều kiện qua khu vực giám sát (Phiếu mã vạch). '}
+              Hệ thống sẽ tự động quét OCR đối chiếu số tờ khai, phân luồng, trạng thái thông quan, số container và chuyển cho <strong>Dispatcher kiểm duyệt &amp; xác nhận riêng</strong>.
             </p>
           </div>
         </div>

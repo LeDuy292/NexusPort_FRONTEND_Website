@@ -32,6 +32,7 @@ import {
   BookingYardBigModal,
 } from './components/BookingActionModals'
 import ServicePortReconciliationModal from './components/ServicePortReconciliationModal'
+import CustomsVerificationModal from './components/CustomsVerificationModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
 import { calculatePortStorageFee, calculatePortServiceTariff, computeAutoBookingTariff, calculateShiftingFee, PORT_STORAGE_TIERS } from '../../utils/portStorageFee'
 import { manifestPortSyncService, TRANSPORT_COMPANIES_POOL, sortContainersForYardAllocation, isManifestPermanentlyApproved } from '../../services/manifestPortSyncService'
@@ -249,6 +250,7 @@ export default function GateBookingRequests() {
   const [eportListFlow, setEportListFlow] = useState('')
   const [eportListPage, setEportListPage] = useState(1)
   const [selectedEportOrderId, setSelectedEportOrderId] = useState(null)
+  const [customsReviewTarget, setCustomsReviewTarget] = useState(null)
   const [eportValidationMap, setEportValidationMap] = useState({})
   const processedEportOrderRef = useRef(new Set())
   const [manifestSyncVersion, setManifestSyncVersion] = useState(0)
@@ -1114,53 +1116,54 @@ export default function GateBookingRequests() {
       await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => { })
       setManifestSyncVersion(v => v + 1)
 
-      // Trích xuất thông tin đội xe từ các đơn ePort trong cơ sở dữ liệu để đồng bộ trên tất cả thiết bị
-      try {
-        const eportRes = await serviceOrdersApi.list({ pageSize: 50 }).catch(() => ({ items: [] }))
-        const allEportItems = eportRes?.items || []
-        const ordersToSync = allEportItems
-          .filter(ord => !['REJECTED', 'CANCELLED', 'DRAFT'].includes(String(ord?.status || '').toUpperCase()))
-          .slice(0, 15)
-        const rejectedOrders = allEportItems
-          .filter(ord => ['REJECTED', 'CANCELLED'].includes(String(ord?.status || '').toUpperCase()))
-          .slice(0, 15)
-        const detailedOrders = await Promise.all(
-          ordersToSync.map(async (ord) => {
-            try {
-              if (!ord?.content?.delivery?.trips && ord?.id) {
-                return await serviceOrdersApi.get(ord.id).catch(() => ord)
+      // Chạy đồng bộ đội xe ePort ở nền (không chặn hiển thị ban đầu để trang load nhanh hơn)
+      void (async () => {
+        try {
+          const eportRes = await serviceOrdersApi.list({ pageSize: 20 }).catch(() => ({ items: [] }))
+          const allEportItems = eportRes?.items || []
+          const ordersToSync = allEportItems
+            .filter(ord => !['REJECTED', 'CANCELLED', 'DRAFT', 'COMPLETED'].includes(String(ord?.status || '').toUpperCase()) && !ord?.isCompleted)
+            .slice(0, 6)
+          const rejectedOrders = allEportItems
+            .filter(ord => ['REJECTED', 'CANCELLED'].includes(String(ord?.status || '').toUpperCase()))
+            .slice(0, 4)
+          const detailedOrders = await Promise.all(
+            ordersToSync.map(async (ord) => {
+              try {
+                if (!ord?.content?.delivery?.trips && ord?.id) {
+                  return await serviceOrdersApi.get(ord.id).catch(() => ord)
+                }
+                return ord
+              } catch {
+                return ord
               }
-              return ord
-            } catch {
-              return ord
-            }
-          })
-        )
-        const detailedRejected = await Promise.all(
-          rejectedOrders.map(async (ord) => {
-            try {
-              if (!ord?.containers?.length && !ord?.content?.lines?.length && ord?.id) {
-                return await serviceOrdersApi.get(ord.id).catch(() => ord)
+            })
+          )
+          const detailedRejected = await Promise.all(
+            rejectedOrders.map(async (ord) => {
+              try {
+                if (!ord?.containers?.length && !ord?.content?.lines?.length && ord?.id) {
+                  return await serviceOrdersApi.get(ord.id).catch(() => ord)
+                }
+                return ord
+              } catch {
+                return ord
               }
-              return ord
-            } catch {
-              return ord
-            }
-          })
-        )
-        // Gỡ xe & tài xế khỏi Gate Booking nếu toàn bộ đơn ePort của container đó đã bị từ chối/hủy
-        for (const rejOrd of detailedRejected) {
-          try {
-            await manifestPortSyncService.unassignRejectedOrderFromGateBookings(rejOrd, detailedOrders, { silent: true })
-          } catch { }
-        }
-        // Duyệt từ đơn cũ nhất đến đơn mới nhất để thông tin đội xe của đơn mới nhất luôn được ưu tiên
-        for (const orderToSync of [...detailedOrders].reverse()) {
-          try {
-            manifestPortSyncService.saveAllOrderFleets(orderToSync)
-          } catch { }
-        }
-      } catch (e) { }
+            })
+          )
+          for (const rejOrd of detailedRejected) {
+            try {
+              await manifestPortSyncService.unassignRejectedOrderFromGateBookings(rejOrd, detailedOrders, { silent: true })
+            } catch { }
+          }
+          for (const orderToSync of [...detailedOrders].reverse()) {
+            try {
+              manifestPortSyncService.saveAllOrderFleets(orderToSync)
+            } catch { }
+          }
+          setManifestSyncVersion(v => v + 1)
+        } catch { }
+      })()
 
       const [res, companiesData] = await Promise.all([
         bookingService.getBookings({ pageNumber: 1, pageSize: 100 }),
@@ -2985,6 +2988,18 @@ export default function GateBookingRequests() {
         }
       }))
 
+      // Cập nhật ngay trạng thái đơn ePort trên UI mà không cần F5
+      const approvedOrderId = activeEportOrder?.id || eportDetail?.id
+      if (approvedOrderId) {
+        const patchApproved = (ord) => (ord && ord.id === approvedOrderId
+          ? { ...ord, status: 'APPROVED', approvalStatus: 'APPROVED', pricingStatus: 'PUBLISHED' }
+          : ord)
+        setEportListItems(prev => prev.map(patchApproved))
+        setEportOrders(prev => prev.map(patchApproved))
+        setEportDetail(prev => patchApproved(prev))
+      }
+      void loadAllEportRequests?.()
+
       showToast(
         enrichedTargets.length > 1
           ? `🟢 Đã duyệt toàn bộ ${enrichedTargets.length} container trong Booking & Gửi 1 Bill Tổng (${totalBillStr}) sang Đơn vị Vận tải!`
@@ -3519,6 +3534,7 @@ export default function GateBookingRequests() {
           serviceOrdersApi={serviceOrdersApi}
           loadAllEportRequests={loadAllEportRequests}
           onOpenOrder={(orderId) => setSelectedEportOrderId(orderId)}
+          onOpenCustomsReview={(order) => setCustomsReviewTarget({ id: order.id, number: order.number })}
           onOpenReconciliation={(order, matchedGate, validation) => {
             setEportDetail(order)
             const allGates = [...manifestGeneratedBookings, ...bookings]
@@ -3776,6 +3792,9 @@ export default function GateBookingRequests() {
           setBatchApproveList(targetList)
           handleConfirmApproval(targetList)
         }}
+        onOpenCustomsReview={(order) => {
+          if (order?.id) setCustomsReviewTarget({ id: order.id, number: order.number })
+        }}
         onViewContainerDetail={(item) => {
           const contNo = String(item?.containerNumber || '').trim().toUpperCase()
           const target = item?.gateBooking || (contNo
@@ -3785,6 +3804,34 @@ export default function GateBookingRequests() {
             : null) || selectedBooking
           setShowEportSyncPopup(false)
           if (target) handleSelectBooking(target)
+        }}
+      />
+
+      {/* ── MODAL KIỂM DUYỆT & XÁC NHẬN HẢI QUAN (AZURE AI VISION OCR) ── */}
+      <CustomsVerificationModal
+        isOpen={Boolean(customsReviewTarget?.id)}
+        orderId={customsReviewTarget?.id || null}
+        orderNumberHint={customsReviewTarget?.number || ''}
+        onClose={() => setCustomsReviewTarget(null)}
+        onUpdated={async (updatedReview) => {
+          const targetId = customsReviewTarget?.id
+          const ver = updatedReview?.verification
+          if (targetId && ver) {
+            const patchCustoms = (ord) => (ord && ord.id === targetId
+              ? { ...ord, customsVerification: { ...(ord.customsVerification || {}), ...ver } }
+              : ord)
+            setEportListItems(prev => prev.map(patchCustoms))
+            setEportOrders(prev => prev.map(patchCustoms))
+            setEportDetail(prev => patchCustoms(prev))
+          }
+          void loadAllEportRequests?.()
+          if (targetId) {
+            try {
+              const refreshed = await serviceOrdersApi.get(targetId)
+              setEportDetail(refreshed)
+              setEportOrders(prev => prev.map(o => (o.id === targetId ? refreshed : o)))
+            } catch { }
+          }
         }}
       />
 

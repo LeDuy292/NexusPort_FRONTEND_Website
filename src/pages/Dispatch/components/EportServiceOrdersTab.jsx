@@ -1,5 +1,5 @@
 import React from 'react'
-import { FileText, Container, Search, ArrowUpRight, Filter, Loader2 } from 'lucide-react'
+import { FileText, Container, Search, ArrowUpRight, Filter, Loader2, ShieldCheck, ShieldAlert, Clock } from 'lucide-react'
 import OrderBadge from '../../../features/service-catalog/ServiceOrderBadge'
 import { money } from '../../../features/service-catalog/catalogApi'
 import { draftDateTime } from '../../../features/service-catalog/serviceDraftsApi'
@@ -29,6 +29,7 @@ export default function EportServiceOrdersTab({
   loadAllEportRequests,
   onOpenOrder,
   onOpenReconciliation,
+  onOpenCustomsReview,
 }) {
   return (
     <section className="epo-worklist" aria-labelledby="epo-port-list-title">
@@ -189,8 +190,13 @@ export default function EportServiceOrdersTab({
                   !companiesMatch(order.companyName, targetCompany)
                 )
 
-                const isAutoRejected = validation?.status === 'AUTO_REJECTED' || (order.status !== 'APPROVED' && order.status !== 'REJECTED' && companyMismatch)
-                const isRejectedOrder = order.status === 'REJECTED' || isAutoRejected
+                const isCompletedOrApproved = order.status === 'APPROVED' || order.status === 'COMPLETED' || Boolean(order.isCompleted)
+                const isCancelledOrder = order.status === 'CANCELLED'
+                const isAutoRejected = !isCompletedOrApproved && !isCancelledOrder && (
+                  validation?.status === 'AUTO_REJECTED' ||
+                  (order.status !== 'REJECTED' && companyMismatch)
+                )
+                const isRejectedOrder = !isCompletedOrApproved && !isCancelledOrder && (order.status === 'REJECTED' || isAutoRejected)
 
                 let fallbackReason = ''
                 if (companyMismatch) {
@@ -268,6 +274,28 @@ export default function EportServiceOrdersTab({
                             {paymentStateLabel(order)}
                           </small>
                         )}
+                        {(() => {
+                          const cvStatus = order.customsVerification?.status || 'PENDING_REVIEW'
+                          if (cvStatus === 'CUSTOMS_APPROVED') {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                <ShieldCheck size={11} /> HQ: Hợp lệ
+                              </span>
+                            )
+                          }
+                          if (cvStatus === 'CUSTOMS_REJECTED') {
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold">
+                                <ShieldAlert size={11} /> HQ: Cần bổ sung
+                              </span>
+                            )
+                          }
+                          return (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
+                              <Clock size={11} /> HQ: Chờ duyệt
+                            </span>
+                          )
+                        })()}
                       </div>
                     </td>
 
@@ -300,7 +328,22 @@ export default function EportServiceOrdersTab({
 
                     {/* 6. Thao tác */}
                     <td className="py-3.5 px-4 align-middle text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenCustomsReview?.(order)}
+                          title="Kiểm tra OCR AI & Xác nhận Hải quan riêng"
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap border transition inline-flex items-center gap-1 ${
+                            order.customsVerification?.status === 'CUSTOMS_APPROVED'
+                              ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                              : order.customsVerification?.status === 'CUSTOMS_REJECTED'
+                                ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                          }`}
+                        >
+                          <ShieldCheck size={13} />
+                          <span>{order.customsVerification?.status === 'CUSTOMS_APPROVED' ? 'HQ ✓' : 'Duyệt HQ'}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {
@@ -312,16 +355,16 @@ export default function EportServiceOrdersTab({
                           }}
                           className={`px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap shadow-xs transition ${isRejectedOrder
                             ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
-                            : order.status === 'APPROVED'
-                              ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
-                              : 'bg-orange-600 hover:bg-orange-700 text-white'
+                            : isCancelledOrder
+                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200'
+                              : isCompletedOrApproved
+                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+                                : 'bg-orange-600 hover:bg-orange-700 text-white'
                             }`}
                         >
-                          {isRejectedOrder
+                          {isRejectedOrder || isCancelledOrder || isCompletedOrApproved
                             ? 'Xem chi tiết ➔'
-                            : order.status === 'APPROVED'
-                              ? 'Xem chi tiết ➔'
-                              : 'Đối chiếu & Duyệt ➔'}
+                            : 'Đối chiếu & Duyệt ➔'}
                         </button>
                         <button
                           type="button"

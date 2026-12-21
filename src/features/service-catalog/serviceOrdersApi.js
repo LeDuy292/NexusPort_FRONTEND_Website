@@ -23,6 +23,17 @@ export const serviceOrdersApi = {
   createRefundPayOsQr: async refundId => (await apiClient.post(`${root}/refunds/${refundId}/payos-qr`)).data,
   syncRefundPayOs: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/payos-sync`, body)).data,
   executeRefundPayout: async (refundId, body) => (await apiClient.post(`${root}/refunds/${refundId}/payout`, body || {})).data,
+  getCustomsReview: async id => (await apiClient.get(`${root}/${id}/customs-review`)).data,
+  scanCustomsOcr: async (id, body) => (await apiClient.post(`${root}/${id}/customs-review/scan`, body || {})).data,
+  approveCustoms: async (id, body) => (await apiClient.post(`${root}/${id}/customs-review/approve`, body || {})).data,
+  rejectCustoms: async (id, body) => (await apiClient.post(`${root}/${id}/customs-review/reject`, body)).data,
+  resubmitCustoms: async (id, body) => (await apiClient.post(`${root}/${id}/customs-review/resubmit`, body)).data,
+}
+
+export const customsReviewStatusLabels = {
+  PENDING_REVIEW: 'Chờ duyệt Hải quan',
+  CUSTOMS_APPROVED: 'Hải quan hợp lệ',
+  CUSTOMS_REJECTED: 'HQ cần bổ sung',
 }
 
 export const orderStatusLabels = {
