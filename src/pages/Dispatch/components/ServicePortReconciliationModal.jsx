@@ -23,6 +23,7 @@ export default function ServicePortReconciliationModal({
   onReject,
   onConfirmApproval,
   onViewContainerDetail,
+  onOpenCustomsReview,
 }) {
   if (!isOpen || !booking) return null
 
@@ -143,6 +144,64 @@ export default function ServicePortReconciliationModal({
                   <span className="material-symbols-outlined text-sm">visibility</span>
                 </button>
               </div>
+
+              {/* Trạng thái Kiểm duyệt Hải quan độc lập (Azure AI Vision OCR) */}
+              {(() => {
+                const cv = eportComparison.order.customsVerification
+                const cvStatus = cv?.status || 'PENDING_REVIEW'
+                const isApproved = cvStatus === 'CUSTOMS_APPROVED'
+                const isRejected = cvStatus === 'CUSTOMS_REJECTED'
+                return (
+                  <div className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                    isApproved
+                      ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
+                      : isRejected
+                        ? 'bg-rose-50 border-rose-200 text-rose-900'
+                        : 'bg-indigo-50/90 border-indigo-200 text-indigo-950'
+                  }`}>
+                    <div className="flex items-start gap-2.5">
+                      <span className="material-symbols-outlined text-xl mt-0.5">
+                        {isApproved ? 'verified_user' : isRejected ? 'gpp_bad' : 'document_scanner'}
+                      </span>
+                      <div>
+                        <div className="font-bold text-xs flex items-center gap-2 flex-wrap">
+                          <span>
+                            {isApproved
+                              ? 'Hải quan đã được Dispatcher xác nhận hợp lệ'
+                              : isRejected
+                                ? 'Giấy tờ Hải quan bị từ chối — Chờ doanh nghiệp bổ sung'
+                                : 'Bắt buộc kiểm duyệt giấy tờ Hải quan (OCR AI) trước khi duyệt cổng'}
+                          </span>
+                          {cv?.declarationNumber && (
+                            <span className="px-2 py-0.5 rounded bg-white/80 border border-current/20 font-mono text-[10px]">
+                              TK: {cv.declarationNumber}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] opacity-85 mt-0.5">
+                          {isApproved
+                            ? `Xác nhận hợp lệ${cv?.customsChannel ? ` · Luồng ${cv.customsChannel}` : ''}${cv?.ocrConfidence ? ` · OCR ${Math.round(Number(cv.ocrConfidence) * 100)}%` : ''}. Đủ điều kiện duyệt lệnh cổng.`
+                            : isRejected
+                              ? `Lý do: ${cv?.rejectReason || 'Cần bổ sung chứng từ Hải quan hợp lệ.'}`
+                              : 'Mở màn hình kiểm duyệt 2 cột để chạy Azure AI Vision OCR đối chiếu tờ khai & xác nhận riêng.'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCustomsReview?.(eportComparison.order)}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 inline-flex items-center gap-1.5 transition ${
+                        isApproved
+                          ? 'bg-white text-emerald-700 border border-emerald-300 hover:bg-emerald-100'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-sm">document_scanner</span>
+                      <span>{isApproved ? 'Xem hồ sơ HQ' : 'Kiểm tra OCR & Duyệt HQ'}</span>
+                    </button>
+                  </div>
+                )
+              })()}
 
               {/* Bảng so sánh 2 bên */}
               <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -312,12 +371,16 @@ export default function ServicePortReconciliationModal({
               (orderContainersList || []).some(b => b.status !== 'Approved') ||
               (Boolean(eportComparison?.order) && !['APPROVED', 'REJECTED', 'CANCELLED'].includes(orderStatusUpper))
             if (!hasUnapproved) return null
-            const canAccept = eportComparison?.status === 'matched' && !isOrderRejected && !booking._noGateBooking
+            const isCustomsApproved = eportComparison?.order?.customsVerification?.status === 'CUSTOMS_APPROVED'
+            const canAccept = eportComparison?.status === 'matched' && !isOrderRejected && !booking._noGateBooking && isCustomsApproved
+            const disabledReason = !isCustomsApproved
+              ? 'Cần xác nhận giấy tờ Hải quan hợp lệ (OCR AI) trước khi duyệt lệnh cổng'
+              : 'Không thể duyệt khi dữ liệu 2 bên chưa khớp hoặc đơn ePort đã bị từ chối'
             return (
               <button
                 type="button"
                 disabled={!canAccept}
-                title={canAccept ? '' : 'Không thể duyệt khi dữ liệu 2 bên chưa khớp hoặc đơn ePort đã bị từ chối'}
+                title={canAccept ? '' : disabledReason}
                 onClick={() => {
                   if (!canAccept) return
                   onConfirmApproval?.(targetList)
