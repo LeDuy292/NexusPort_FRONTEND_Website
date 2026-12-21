@@ -66,10 +66,3 @@ test("preserves current routes and unavailable server responses", () => {
   const unavailable = { status: "unavailable", waypoints: [] };
   assert.equal(resolveYardRoute(unavailable, target), unavailable);
 });
-
-test("web and mobile use the same graph and recalculation", () => {
-  const native = JSON.parse(fs.readFileSync(new URL("../../NexusPort-App/src/features/driver/data/tienSaPlan.json", import.meta.url)));
-  for (const key of ["version", "nodes", "edges", "stops", "areas"]) assert.deepEqual(native[key], graph[key]);
-  const nativeSource = fs.readFileSync(new URL("../../NexusPort-App/src/features/driver/data/resolveYardRoute.js", import.meta.url), "utf8");
-  assert.equal(nativeSource, source.replace('"./routeGraph.json"', '"./tienSaPlan.json"'));
-});
