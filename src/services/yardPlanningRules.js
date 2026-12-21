@@ -277,6 +277,19 @@ export function getMergedYardSlotsForBlock(blockCode, inventory, localReservatio
     (containerKey(slot) && containerKey(slot) === containerKey(actual)) || sameFootprint(slot, actual)
   ))
 
+  // Tập hợp container đã có vị trí mới hơn ở block khác trong localReservations (tránh vẽ lại bóng ma ở ô cũ từ yard_tasks)
+  const reservedInOtherBlock = new Set()
+  for (const r of (localReservations || [])) {
+    const rBlock = String(r.blockCode || r.block || '').trim().toUpperCase()
+    const rCont = String(r.containerNo || r.containerId || '').trim().toUpperCase()
+    if (rCont && rCont !== 'CONT' && rCont !== 'CONT-40' && rBlock && rBlock !== blockCode) {
+      const st = String(r.status || '').toLowerCase()
+      if (st !== 'pending' && st !== 'waiting' && st !== 'waitingtransport') {
+        reservedInOtherBlock.add(rCont)
+      }
+    }
+  }
+
   const filteredBackend = backendSlots.filter(bs => {
     if (isPhysical(bs)) return true
     if (physicalSlots.some(actual =>
@@ -287,6 +300,9 @@ export function getMergedYardSlotsForBlock(blockCode, inventory, localReservatio
     if (freedSlots.has(bsSlotKey)) return false
 
     const bsCont = (bs.containerNumber || bs.containerId || '').trim().toUpperCase()
+    if (bsCont && reservedInOtherBlock.has(bsCont)) {
+      return false
+    }
     if (bsCont && bsCont !== 'CONT' && bsCont !== 'CONT-40' && resolvedSyntheticSlots.some(ss => {
       const ssCont = (ss.containerNumber || ss.containerId || '').trim().toUpperCase()
       return ssCont && ssCont !== 'CONT' && ssCont !== 'CONT-40' && ssCont === bsCont
@@ -405,34 +421,49 @@ export function planContainersForBlock(containersInBlock, blockCode = 'B01', exi
     }
   })
 
-  // 2. XẾP CONTAINER 40FT TRƯỚC (Bay chẵn: Bay 02, Bay 06... module m = 0, 2, 4...)
-  // Tập trung vào từng Bay trước (xếp hết các Row trống từ Row 1..maxRows tại Bay hiện tại rồi mới sang Bay tiếp theo)
+  // 2. XẾP CONTAINER 40FT TRƯỚC (Bay chẵn: Bay 02, Bay 06, Bay 10... module m = 0, 2, 4...)
+  // Bước 2a: Ưu tiên lấp KÍN mọi ô Tier 1 còn trống từ đầu dãy (Bay 02 Row 01→06 rồi mới sang Bay 06...) để không bỏ trống ô phía trước
+  const isSlot40 = (info) =>
+    Boolean(info) &&
+    ((Number(info.bay) > 0 && Number(info.bay) % 2 === 0) ||
+      Number(info.size || info.containerLengthFt) === 40 ||
+      !isContainer20(info))
+
   let c40Idx = 0
-  outer40: for (let m = 0; m < maxModules - 1; m += 2) {
+  outer40Tier1: for (let m = 0; m < maxModules - 1; m += 2) {
     const bayNum = m * 2 + 2
     for (let r = 1; r <= maxRows; r++) {
-      if (c40Idx >= conts40.length) break outer40
+      if (c40Idx >= conts40.length) break outer40Tier1
 
-      // Để đặt cont 40ft tại (module m, row r), cả module m và m+1 ở Tier 1 phải TRỐNG
       const tier1Free = !isOccupied(m, r, 1) && !isOccupied(m + 1, r, 1)
       if (!tier1Free) continue
 
-      const bottomCont = conts40[c40Idx]
-      c40Idx++
+      const bottomCont = conts40[c40Idx++]
       const bottomWeight = getWeight(bottomCont)
-
-      // Cont tầng 1 (nền bãi - nặng hơn)
       const slotBottom = createSlotRecord(blockCode, bayNum, r, 1, 40)
       assignSlot(bottomCont, slotBottom)
       setOccupied(m, r, 1, { ...slotBottom, grossWeightKg: bottomWeight })
       setOccupied(m + 1, r, 1, { ...slotBottom, grossWeightKg: bottomWeight })
+    }
+  }
 
-      // Cont tầng 2 (nếu còn cont 40ft và Tier 2 cũng hoàn toàn trống):
-      // QUY TẮC BẮT BUỘC: Cont tầng 2 (nhẹ hơn hoặc bằng) nằm trên cont tầng 1 (nặng hơn)
-      if (c40Idx < conts40.length && !isOccupied(m, r, 2) && !isOccupied(m + 1, r, 2)) {
+  // Bước 2b: Nếu vẫn còn cont 40ft (hết Tier 1), xếp chồng lên Tier 2 của các ô 40ft hợp lệ (cả ô sẵn có và ô mới xếp)
+  // QUY TẮC BẮT BUỘC: Cont tầng 2 (nhẹ hơn hoặc bằng) nằm trên cont tầng 1 (nặng hơn)
+  if (c40Idx < conts40.length) {
+    outer40Tier2: for (let m = 0; m < maxModules - 1; m += 2) {
+      const bayNum = m * 2 + 2
+      for (let r = 1; r <= maxRows; r++) {
+        if (c40Idx >= conts40.length) break outer40Tier2
+
+        const leftT1 = occupiedGrid.get(getOccupancyKey(m, r, 1))
+        const rightT1 = occupiedGrid.get(getOccupancyKey(m + 1, r, 1))
+        const tier2Free = !isOccupied(m, r, 2) && !isOccupied(m + 1, r, 2)
+        if (!tier2Free || !leftT1 || !rightT1 || !isSlot40(leftT1) || !isSlot40(rightT1)) continue
+
         const topCont = conts40[c40Idx]
         const topWeight = getWeight(topCont)
-        if (topWeight <= bottomWeight) {
+        const baseWeight = Math.min(getWeight(leftT1), getWeight(rightT1))
+        if (topWeight <= baseWeight) {
           c40Idx++
           const slotTop = createSlotRecord(blockCode, bayNum, r, 2, 40)
           assignSlot(topCont, slotTop)

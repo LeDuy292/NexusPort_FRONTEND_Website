@@ -39,7 +39,8 @@ function FlowDrawing({ totals: t }) {
 function CallList({ calls, outgoing, search, view, query }) {
   const [page, setPage] = useState(1)
   useEffect(() => { setPage(1) }, [search, view, query])
-  const list = calls.filter(c => outgoing || c.counts.imports > 0 || c.importManifestIds?.length > 0 || c.counts.exports === 0).filter(c => `${c.vesselName} ${c.voyageNumber}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
+  // Arrival schedules include vessels coming to load exports, even without imports.
+  const list = calls.filter(c => `${c.vesselName} ${c.voyageNumber}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
     .filter(c => view === 'all' || (view === 'done' ? outgoing ? c.departed : c.arrived && c.counts.inYard === c.counts.imports : outgoing ? !c.departed : !c.arrived || c.counts.inYard < c.counts.imports))
     .sort((a,b) => compareCalls(a,b,outgoing))
   const { start, end } = pageWindow(list.length, 5, page)
