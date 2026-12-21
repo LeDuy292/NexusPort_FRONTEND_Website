@@ -10,6 +10,7 @@ import DispatchJourney from './JourneyTimeline'
 import { formatPlateNumber } from '../../utils/format'
 import Select from '../../components/ui/Select'
 import VehicleDwellPanel from './VehicleDwellPanel'
+import AdmissionReasons from './AdmissionReasons'
 import useAuth from '../../hooks/useAuth'
 import { ROLES } from '../../routes/routeConfig'
 
@@ -165,6 +166,7 @@ export default function DispatchBoard() {
                 {booking.gateEntryOrder?.revokedAt
                   ? <small>Thu hồi lệnh: {time(booking.gateEntryOrder.revokedAt)}</small>
                   : booking.gateEntryOrder?.issuedAt && <small>Gọi vào cổng: {time(booking.gateEntryOrder.issuedAt)}</small>}
+                {inQueue && booking.coordination?.blockReasons?.[0] && <small>{booking.coordination.blockReasons[0]}</small>}
                 {!inQueue && <small>{booking.containers.length} container</small>}</div>
             </button>
           })}
@@ -215,6 +217,7 @@ export default function DispatchBoard() {
             {!selected.containers.length && <p className="arrival-muted">Chưa có container liên kết.</p>}
           </div>
           {selected.dispatch?.message && <div className="arrival-message" aria-live="polite">{selected.dispatch.message}</div>}
+          <AdmissionReasons booking={selected} />
           {canControlYard && <details className="dispatch-intervention"><summary>Điều phối thủ công</summary>
           <label className="arrival-note">Hướng dẫn / lý do chờ
             <textarea rows="3" maxLength="500" value={note} onChange={e => setNote(e.target.value)} />

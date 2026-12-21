@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { io } from 'socket.io-client'
 import importDocumentService from '../../services/importDocumentService'
 import exportBookingService from '../../services/exportBookingService'
 import ImportDocumentTimeline from '../../components/Containers/ImportDocumentTimeline'
@@ -32,6 +33,13 @@ const NEXT_ACTION = {
   DO_ISSUED: ['done', 'Đã có D/O. Bạn có thể đặt lịch lấy hàng.'],
 }
 const errorText = err => err?.response?.data?.message || err?.message || 'Không thể xử lý yêu cầu.'
+const getRealtimeUrl = () => {
+  if (import.meta.env.VITE_REALTIME_URL) return import.meta.env.VITE_REALTIME_URL
+  if (import.meta.env.VITE_API_URL && import.meta.env.VITE_API_URL.startsWith('http')) {
+    return import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '')
+  }
+  return 'http://localhost:3001'
+}
 
 /** Hồ sơ hàng nhập phía Transport company (consignee hoặc đại diện): xác nhận Arrival Notice, yêu cầu sửa, lấy D/O. */
 export default function ImportDocumentsCompanyPage() {
@@ -57,9 +65,46 @@ export default function ImportDocumentsCompanyPage() {
     if (!id) { setD(null); return }
     try { const row = await importDocumentService.get(id); if (alive.current) setD(row) } catch (err) { if (alive.current) setError(errorText(err)) }
   }, [])
+  const selectedIdRef = useRef('')
+  selectedIdRef.current = selectedId
   useEffect(() => { loadList() }, [loadList])
   useEffect(() => { loadDetail(selectedId); setAck(false) }, [selectedId, loadDetail])
   useEffect(() => { setTab('') }, [selectedId])
+  // Đồng bộ realtime qua Socket.IO (kèm JWT auth) + tự động làm mới khi quay lại tab hoặc mỗi 5s
+  useEffect(() => {
+    const getAuthToken = () => {
+      try {
+        const stored = localStorage.getItem('user') || sessionStorage.getItem('user')
+        if (stored) {
+          const parsed = JSON.parse(stored)
+          if (parsed?.token) return parsed.token
+        }
+      } catch { /* ignore */ }
+      return localStorage.getItem('token') || sessionStorage.getItem('token') || null
+    }
+    const refresh = () => {
+      if (!alive.current || document.visibilityState === 'hidden') return
+      void loadList()
+      if (selectedIdRef.current) void loadDetail(selectedIdRef.current)
+    }
+    const token = getAuthToken()
+    const socket = token
+      ? io(getRealtimeUrl(), { auth: { token }, transports: ['websocket', 'polling'], reconnection: true })
+      : null
+    socket?.on('import_document:updated', refresh)
+    const onFocus = () => refresh()
+    const onVisibility = () => { if (document.visibilityState === 'visible') refresh() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = setInterval(refresh, 5000)
+    return () => {
+      socket?.off('import_document:updated', refresh)
+      socket?.disconnect()
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+      clearInterval(timer)
+    }
+  }, [loadList, loadDetail])
   // Điền sẵn thông tin xác nhận: ưu tiên thông tin đã xác nhận trước đó, sau đó đến hồ sơ công ty
   useEffect(() => {
     if (!d?.id) return

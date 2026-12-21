@@ -61,7 +61,7 @@ export function useDispatchBoard(date, filter, page, selection) {
     const cleanup = connectDispatchBoard({
       onChange,
       onAdmissionChange: () => {
-        void queryClient.invalidateQueries({ queryKey: ['dispatch-board', session, 'list'] }, { cancelRefetch: false })
+        onChange()
       },
       onConnected: () => {
         setConnected(true)
@@ -94,7 +94,7 @@ export function useDispatchBoard(date, filter, page, selection) {
       await queryClient.cancelQueries({ queryKey: listKey })
       queryClient.setQueriesData({ queryKey: listKey }, current =>
         current?.yard ? { ...current, yard: { ...current.yard, ...settings } } : current)
-      void queryClient.invalidateQueries({ queryKey: listKey })
+      void queryClient.invalidateQueries({ queryKey: rootKey })
     },
   }
 }

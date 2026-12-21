@@ -84,6 +84,43 @@ export default function ManifestManagementPage() {
     return () => { cancelled = true }
   }, [manifestId, refresh])
 
+  // Tự động đồng bộ ngầm danh sách & chi tiết vận đơn/bản khai khi Dispatcher phê duyệt tàu
+  useEffect(() => {
+    if (showCreateModal || showImport) return
+    let cancelled = false
+    const syncSilent = async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const listRes = await shippingLineApi.getManifests()
+        if (!cancelled) {
+          const rows = Array.isArray(listRes) ? listRes : listRes?.data || []
+          setAllManifests(rows)
+          setLastLoadedAt(new Date().toISOString())
+        }
+        if (manifestId) {
+          const detailRes = await shippingLineApi.getManifestDetail(manifestId)
+          if (!cancelled) {
+            setSelectedManifest(detailRes?.manifestNumber ? detailRes : detailRes?.data || null)
+          }
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời khi đồng bộ ngầm
+      }
+    }
+    const onVisibility = () => { if (document.visibilityState === 'visible') syncSilent() }
+    window.addEventListener('focus', syncSilent)
+    window.addEventListener('nexusport:manifest_synced', syncSilent)
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = setInterval(syncSilent, 8000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      window.removeEventListener('focus', syncSilent)
+      window.removeEventListener('nexusport:manifest_synced', syncSilent)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [manifestId, showCreateModal, showImport])
+
   const sendManifest = async () => {
     if (!selectedManifest || acting) return
     setActing(true); setError(''); setSuccessMsg('')
