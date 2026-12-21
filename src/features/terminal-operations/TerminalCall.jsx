@@ -65,7 +65,18 @@ export default function TerminalCall({ discharge = false }) {
       // Use the committed version immediately; the history refresh must not leave
       // a window in which a rapid next action submits the previous version.
       setData(previous => ({ ...result.call, history: previous?.history || [] }))
-      setNotice(({ arrive: 'Đã xác nhận tàu cập cảng.', load: `Đã xác nhận xếp ${body.containerIds.length} container.`, exclude: `Đã ghi nhận ${body.containerIds.length} container không xếp chuyến này.`, depart: 'Đã xác nhận tàu rời cảng.' })[body.action])
+      setNotice(({
+        arrive: 'Đã xác nhận tàu cập cảng và tự động đồng bộ trạng thái sang Hãng tàu.',
+        load: `Đã xác nhận xếp ${body.containerIds.length} container và cập nhật trạng thái đang làm hàng.`,
+        exclude: `Đã ghi nhận ${body.containerIds.length} container không xếp chuyến này.`,
+        depart: 'Đã xác nhận tàu rời cảng và tự động đồng bộ trạng thái sang Hãng tàu.',
+      })[body.action])
+      const mappedVesselStatus = ({ arrive: 'BERTHED', load: 'OPERATING', depart: 'DEPARTED' })[body.action]
+      if (mappedVesselStatus && result?.call?.voyageNumber) {
+        window.dispatchEvent(new CustomEvent('nexusport:voyage_status_updated', {
+          detail: { voyageNumber: result.call.voyageNumber, vesselStatus: mappedVesselStatus },
+        }))
+      }
       setConfirmation(null); setSelected([]); reload()
       window.dispatchEvent(new CustomEvent('terminal-operations-updated'))
     } catch (e) {

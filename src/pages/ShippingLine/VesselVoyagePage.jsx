@@ -196,6 +196,20 @@ export default function VesselVoyagePage() {
     loadData();
   }, [search, statusFilter]);
 
+  // Tự động đồng bộ trạng thái chuyến tàu từ Dispatcher mỗi 15 giây
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const latest = await shippingLineApi.getVoyages({ search, status: statusFilter });
+        if (Array.isArray(latest)) setVoyages(latest);
+      } catch {
+        // Bỏ qua lỗi mạng khi đồng bộ nền
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [search, statusFilter]);
+
   useEffect(() => {
     setVesselPage(1);
   }, [vesselSearch]);
@@ -467,74 +481,145 @@ export default function VesselVoyagePage() {
 
       {/* ── 3. DATA TABLES ── */}
       {activeTab === 'VOYAGES' ? (
-        <div className="bg-white border border-chalk rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex justify-between items-center border-b border-chalk pb-3">
-            <div>
-              <h3 className="font-heading text-lg font-extrabold text-carbon">
-                Danh sách chuyến tàu vận chuyển hàng hải
-              </h3>
-              <p className="text-xs text-slate font-mono mt-0.5">
-                Hiển thị {voyages.length} chuyến tàu phục vụ tại Cảng Tiên Sa &amp; các tuyến liên kết
-              </p>
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 via-white to-orange-50/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <span className="w-11 h-11 rounded-xl bg-orange-50 border border-orange-200/80 text-signal-orange flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[22px]">directions_boat</span>
+              </span>
+              <div>
+                <h3 className="font-heading text-lg font-extrabold text-slate-900 tracking-tight">
+                  Danh sách chuyến tàu vận chuyển hàng hải
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Hiển thị <strong className="text-slate-800 tabular-nums">{voyages.length}</strong> chuyến tàu phục vụ tại Cảng Tiên Sa &amp; các tuyến liên kết
+                </p>
+              </div>
             </div>
-            <span className="text-xs text-slate font-mono font-bold">Cập nhật lúc: vừa xong</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs font-semibold self-start sm:self-auto">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Tự động đồng bộ từ Dispatcher</span>
+            </div>
           </div>
 
+          {voyages.length > 0 && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-6 py-4 bg-slate-50/50 border-b border-slate-100">
+              {[
+                { label: 'Tổng chuyến tàu', value: voyages.length, cls: 'text-slate-900', bg: 'bg-white border-slate-200' },
+                { label: 'Đã cập cảng', value: voyages.filter(v => v.status === 'BERTHED').length, cls: 'text-emerald-700', bg: 'bg-emerald-50/50 border-emerald-200/70' },
+                { label: 'Đang làm hàng', value: voyages.filter(v => v.status === 'OPERATING').length, cls: 'text-amber-700', bg: 'bg-amber-50/50 border-amber-200/70' },
+                { label: 'Kế hoạch / Hành trình', value: voyages.filter(v => ['SCHEDULED', 'IN_TRANSIT'].includes(v.status)).length, cls: 'text-sky-700', bg: 'bg-sky-50/50 border-sky-200/70' },
+              ].map((stat) => (
+                <div key={stat.label} className={`rounded-xl border px-4 py-2.5 flex items-center justify-between ${stat.bg}`}>
+                  <span className="text-xs font-medium text-slate-600">{stat.label}</span>
+                  <strong className={`text-lg font-extrabold tabular-nums ${stat.cls}`}>{stat.value}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+
           {voyages.length === 0 ? (
-            <div className="p-12 text-center text-slate space-y-2 font-sans">
-              <span className="material-symbols-outlined text-4xl text-slate">directions_boat</span>
-              <p className="font-bold text-sm">Không tìm thấy chuyến tàu nào phù hợp với bộ lọc!</p>
+            <div className="p-14 text-center text-slate-500 space-y-2.5 font-sans">
+              <span className="material-symbols-outlined text-4xl text-slate-400">directions_boat</span>
+              <p className="font-bold text-sm text-slate-700">Không tìm thấy chuyến tàu nào phù hợp với bộ lọc!</p>
+              <p className="text-xs text-slate-400">Thử thay đổi từ khóa tìm kiếm hoặc chọn lại bộ lọc trạng thái phía trên.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left border-collapse text-xs">
+              <table className="w-full min-w-[1040px] text-left border-collapse">
                 <thead>
-                  <tr className="bg-fog text-slate font-bold uppercase text-[10px] border-b border-chalk">
-                    <th className="py-3 px-3">Mã chuyến</th>
-                    <th className="py-3 px-3">Tên tàu</th>
-                    <th className="py-3 px-3">Cảng bốc &rarr; Cảng dỡ</th>
-                    <th className="py-3 px-3">Kế hoạch đến / đi</th>
-                    <th className="py-3 px-3">Hạn chót hạ bãi</th>
-                    <th className="py-3 px-3">Hạn chót nộp VGM</th>
-                    <th className="py-3 px-3">Trạng thái</th>
+                  <tr className="bg-slate-50 text-slate-500 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200/80">
+                    <th className="py-3.5 px-5">Mã chuyến &amp; Luồng</th>
+                    <th className="py-3.5 px-4">Tàu &amp; Cầu bến</th>
+                    <th className="py-3.5 px-4">Hành trình (Cảng bốc &rarr; Cảng dỡ)</th>
+                    <th className="py-3.5 px-4">Kế hoạch Đến / Đi</th>
+                    <th className="py-3.5 px-4">Hạn chót Hạ bãi &amp; VGM</th>
+                    <th className="py-3.5 px-5 text-right">Trạng thái</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-chalk font-medium font-mono">
-                  {voyages.slice((voyagePage - 1) * voyagePageSize, voyagePage * voyagePageSize).map((voy) => (
-                    <tr key={voy.id} className="hover:bg-fog/60 transition-colors">
-                      <td className="py-3.5 px-3 font-bold text-carbon text-sm">{voy.voyageNumber}</td>
-                      <td className="py-3.5 px-3 font-sans font-bold text-carbon">{voy.vesselName}</td>
-                      <td className="py-3.5 px-3 font-sans text-slate text-[11px]">
-                        <div><strong className="text-carbon">{voy.pol}</strong></div>
-                        <div className="text-slate mt-0.5">&rarr; {voy.pod}</div>
-                        <span className="text-[10px] text-slate font-mono">{voy.terminal}</span>
-                      </td>
-                      <td className="py-3.5 px-3 text-slate text-[11px]">
-                        <div>Đến: <b className="text-carbon">{voy.eta}</b></div>
-                        <div>Đi: <b className="text-carbon">{voy.etd}</b></div>
-                      </td>
-                      <td className="py-3.5 px-3 text-amber-700 font-bold">{voy.cyCutOff}</td>
-                      <td className="py-3.5 px-3 text-slate">{voy.vgmCutOff}</td>
-                      <td className="py-3.5 px-3 font-sans">
-                        <div className="relative inline-flex items-center">
-                          <Select
-                            value={voy.status}
-                            disabled={updatingVoyageId === voy.id}
-                            onChange={(e) => handleUpdateStatus(voy.id, e.target.value)}
-                            title="Bấm để chọn chuyển đổi trạng thái chuyến tàu"
-                            className="w-44 min-w-[11rem]"
-                          >
-                            <option value="SCHEDULED">● Kế hoạch</option>
-                            <option value="IN_TRANSIT">● Đang hành trình</option>
-                            <option value="BERTHED">● Đã cập cảng</option>
-                            <option value="OPERATING">● Đang làm hàng</option>
-                            <option value="DEPARTED">● Đã rời cảng</option>
-                            <option value="COMPLETED">● Hoàn tất</option>
-                          </Select>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-slate-100">
+                  {voyages.slice((voyagePage - 1) * voyagePageSize, voyagePage * voyagePageSize).map((voy) => {
+                    const isExport = /TIÊN SA|TIEN SA|VNDAD/i.test(String(voy.pol || ''));
+                    const cyDate = voy.cyCutOff ? new Date(String(voy.cyCutOff).replace(' ', 'T')) : null;
+                    const isCyExpired = isExport && cyDate && !Number.isNaN(cyDate.getTime()) && cyDate.getTime() < Date.now();
+                    const statusMeta = {
+                      SCHEDULED: { label: 'Kế hoạch', cls: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' },
+                      IN_TRANSIT: { label: 'Đang hành trình', cls: 'bg-sky-100 text-sky-800 border-sky-300', dot: 'bg-sky-600' },
+                      BERTHED: { label: 'Đã cập cảng', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', dot: 'bg-emerald-600' },
+                      OPERATING: { label: 'Đang làm hàng', cls: 'bg-amber-100 text-amber-900 border-amber-300', dot: 'bg-amber-600' },
+                      DEPARTED: { label: 'Đã rời cảng', cls: 'bg-indigo-100 text-indigo-800 border-indigo-300', dot: 'bg-indigo-600' },
+                      COMPLETED: { label: 'Hoàn tất', cls: 'bg-emerald-100 text-emerald-900 border-emerald-400', dot: 'bg-emerald-700' },
+                      CANCELLED: { label: 'Đã hủy', cls: 'bg-rose-100 text-rose-800 border-rose-300', dot: 'bg-rose-600' },
+                    };
+                    const st = statusMeta[voy.status] || { label: voy.status || '—', cls: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' };
+                    return (
+                      <tr key={voy.id} className="hover:bg-slate-50/90 transition-colors">
+                        <td className="py-4 px-5 align-top">
+                          <div className="font-mono font-extrabold text-slate-900 text-sm tracking-tight">{voy.voyageNumber}</div>
+                          <span className={`inline-flex items-center mt-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold border ${isExport ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-sky-50 text-sky-700 border-sky-200'}`}>
+                            {isExport ? 'Xuất khẩu' : 'Nhập khẩu'}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 align-top">
+                          <div className="font-bold text-slate-900 text-[13px]">{voy.vesselName}</div>
+                          <div className="text-[11.5px] text-slate-500 mt-1 flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[14px] text-slate-400">anchor</span>
+                            <span>{voy.terminal || 'Cảng Tiên Sa'}</span>
+                          </div>
+                        </td>
+                        <td className="py-4 px-4 align-top">
+                          <div className="space-y-1 text-xs">
+                            <div className="flex items-center gap-1.5 text-slate-900 font-semibold">
+                              <span className="w-2 h-2 rounded-full bg-signal-orange shrink-0" />
+                              <span>{voy.pol || '—'}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-slate-600">
+                              <span className="w-2 h-2 rounded-full border-2 border-slate-400 shrink-0" />
+                              <span>{voy.pod || '—'}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-4 px-4 align-top font-mono tabular-nums text-xs space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-sans font-semibold text-slate-400 w-7">Đến</span>
+                            <span className="font-semibold text-slate-800">{voy.eta || '—'}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-sans font-semibold text-slate-400 w-7">Đi</span>
+                            <span className="font-semibold text-slate-800">{voy.etd || '—'}</span>
+                          </div>
+                          {voy.ata && (
+                            <div className="text-[11px] font-sans text-emerald-700 font-medium">
+                              Thực cập: <span className="font-mono">{voy.ata}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-4 px-4 align-top font-mono tabular-nums text-xs space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md border font-bold text-[11.5px] ${isCyExpired ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                              CY: {voy.cyCutOff || '—'}
+                            </span>
+                            {isCyExpired && <span className="text-[10.5px] font-sans font-bold text-rose-600">Quá hạn</span>}
+                          </div>
+                          <div className="text-[11.5px] text-slate-500">
+                            VGM: <span className="font-semibold text-slate-700">{voy.vgmCutOff || '—'}</span>
+                          </div>
+                        </td>
+                        <td className="py-4 px-5 align-top text-right">
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <span
+                              title="Trạng thái được Điều độ viên (Dispatcher) xác nhận và tự động cập nhật"
+                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold whitespace-nowrap ${st.cls}`}
+                            >
+                              <span className={`w-2 h-2 rounded-full ${st.dot}`} />
+                              {st.label}
+                            </span>
+                            <span className="text-[10.5px] text-slate-400">Dispatcher xác nhận</span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -542,6 +627,7 @@ export default function VesselVoyagePage() {
 
           {/* Phân trang danh sách chuyến tàu */}
           {voyages.length > 0 && (
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/40">
             <ShippingPagination
               currentPage={voyagePage}
               totalItems={voyages.length}
@@ -551,6 +637,7 @@ export default function VesselVoyagePage() {
               pageSizeOptions={[5, 10, 20]}
               itemName="chuyến tàu"
             />
+            </div>
           )}
         </div>
       ) : (
