@@ -12,8 +12,38 @@ const blankContainer = () => ({ containerNumber: '', isoType: '', isoSizeType: '
 const blankBill = () => ({ blNumber: '', shipper: '', consignee: '', containers: [] })
 // Bản khai xuất: chuyến rời Cảng Tiên Sa (cảng bốc). Bản khai nhập: chuyến đến Cảng Tiên Sa (cảng dỡ).
 const TIEN_SA = /TIÊN SA|TIEN SA|VNDAD/i
+function parseVoyageDate(raw) {
+  if (!raw) return null
+  const str = String(raw).trim()
+  if (!str) return null
+  // Định dạng VN: "dd/MM/yyyy HH:mm" hoặc "dd/MM/yyyy"
+  const vnDateFirst = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/.exec(str)
+  if (vnDateFirst) {
+    const [, d, m, y, hh = '23', mm = '59'] = vnDateFirst
+    return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), 0)
+  }
+  // Định dạng VN: "HH:mm dd/MM/yyyy"
+  const vnTimeFirst = /^(\d{1,2}):(\d{2})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(str)
+  if (vnTimeFirst) {
+    const [, hh, mm, d, m, y] = vnTimeFirst
+    return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), 0)
+  }
+  const dt = new Date(str)
+  return Number.isNaN(dt.getTime()) ? null : dt
+}
+export const isVoyagePastCutoff = (voyage, direction) => {
+  if (!voyage) return false
+  const st = String(voyage.status || '').toLowerCase()
+  if (['departed', 'cancelled', 'canceled', 'completed'].includes(st)) return true
+  if (direction === 'EXPORT') {
+    const cutoff = parseVoyageDate(voyage.cyCutoff || voyage.cyCutOff || voyage.cy_cutoff)
+    if (cutoff && cutoff.getTime() <= Date.now()) return true
+  }
+  return false
+}
 export const voyageFitsDirection = (voyage, direction) =>
-  TIEN_SA.test(String(direction === 'IMPORT' ? voyage?.pod || '' : voyage?.pol || ''))
+  TIEN_SA.test(String(direction === 'IMPORT' ? voyage?.pod || '' : voyage?.pol || '')) &&
+  !isVoyagePastCutoff(voyage, direction)
 const fieldClass = 'w-full border border-chalk rounded-lg px-3 py-2 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-orange-200'
 const buttonClass = 'px-3 py-2 rounded-lg border border-chalk text-sm font-semibold hover:bg-fog disabled:opacity-50'
 
@@ -228,7 +258,7 @@ export default function ManifestComposer({ voyages, initialManifest, importedMan
             <>
               <div className="grid md:grid-cols-2 gap-4">
                 <label className="text-sm font-semibold">Chuyến tàu *<Select className={fieldClass} value={form.voyageNumber} onChange={e => { const v = voyages.find(v => v.voyageNumber === e.target.value); update({ voyageNumber: e.target.value, vesselName: v?.vesselName || '' }) }}><option value="">Chọn chuyến tàu</option>
-                  {form.voyageNumber && !voyages.some(v => v.voyageNumber === form.voyageNumber) && <option value={form.voyageNumber}>{form.voyageNumber} · {form.vesselName}</option>}
+                  {form.voyageNumber && !voyages.some(v => v.voyageNumber === form.voyageNumber && voyageFitsDirection(v, form.direction)) && <option value={form.voyageNumber}>{form.voyageNumber} · {form.vesselName}</option>}
                   {voyages.filter(v => voyageFitsDirection(v, form.direction)).map(v => <option key={v.id || v.voyageNumber} value={v.voyageNumber}>{v.voyageNumber} · {v.vesselName} · {form.direction === 'IMPORT' ? `từ ${v.pol || '—'}` : `đi ${v.pod || '—'}`}</option>)}
                 </Select></label>
                 <label className="text-sm font-semibold">Hướng khai<Select className={fieldClass} value={form.direction} onChange={e => {

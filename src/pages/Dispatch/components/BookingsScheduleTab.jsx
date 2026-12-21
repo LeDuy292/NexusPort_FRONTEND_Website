@@ -31,6 +31,7 @@ export default function BookingsScheduleTab({
   getGateBookingDriver,
   eportListItems = [],
   eportValidationMap = {},
+  truckBookings = [],
   onSelectBooking,
   handleClearAllFilters,
   approvedVesselsList = [],
@@ -427,23 +428,70 @@ export default function BookingsScheduleTab({
                                 const isApprovedOrBilled = !isRejectedUnassigned && ((isBookingApprovedOrBillSent && isBookingApprovedOrBillSent(b)) || isEportPaid)
                                 const isPaid = !isRejectedUnassigned && (isEportPaid || !!b.portBillPaid || b.paymentStatus === 'Paid' || b.status === 'Ready')
 
-                                const rawStatus = String(b.status || b.rawStatus || '').trim().toLowerCase()
+                                const contUpper = String(b.containerId || '').trim().toUpperCase()
+                                const idUpper = String(b.id || b.bookingCode || '').trim().toUpperCase()
+                                const matchedTruck = (truckBookings || []).find(tb => {
+                                  const tbId = String(tb.id || tb.bookingCode || tb.rawBooking?.bookingCode || '').trim().toUpperCase()
+                                  const tbCont = String(tb.containerId || tb.containerNumber || tb.rawBooking?.containerNumber || '').trim().toUpperCase()
+                                  return (idUpper && tbId && tbId === idUpper) || (contUpper && tbCont && tbCont === contUpper)
+                                })
+                                const rawTb = matchedTruck?.rawBooking || matchedTruck || {}
+
+                                const rawStatus = String(rawTb.status || matchedTruck?.status || b.status || b.rawStatus || '').trim().toLowerCase()
+                                const tripStatus = String(rawTb.tripStatus || matchedTruck?.tripStatus || b.tripStatus || '').trim().toLowerCase()
+                                const journeyPhase = String(rawTb.journey?.phase || b.journey?.phase || rawTb.group || b.group || '').trim().toLowerCase()
+                                const entryOrderActive = (rawTb.gateEntryOrder?.status || b.gateEntryOrder?.status) === 'active'
+                                const gateInAt = rawTb.gateInAt || rawTb.gate_in_at || b.gateInAt || b.gate_in_at
+                                const gateOutAt = rawTb.gateOutAt || rawTb.gate_out_at || b.gateOutAt || b.gate_out_at
+                                const completedAt = rawTb.completedAt || rawTb.completed_at || b.completedAt || b.completed_at
+
+                                const isCancelled = ['cancelled', 'canceled'].includes(rawStatus)
                                 const isCompletedOrGatedOut =
                                   ['completed', 'gated_out', 'gatedout', 'checked_out', 'checkedout', 'exited', 'done', 'hoàn thành', 'đã ra cổng'].includes(rawStatus) ||
-                                  Boolean(b.gateOutAt || b.gate_out_at || b.completedAt || b.completed_at)
-                                const isInYardOrGateIn =
+                                  ['completed', 'exited', 'done', 'hoàn thành'].includes(tripStatus) ||
+                                  journeyPhase === 'exited' ||
+                                  Boolean(gateOutAt || completedAt)
+                                const isReadyForGateOut =
                                   !isCompletedOrGatedOut && (
-                                    ['checked_in', 'checkedin', 'gate_in', 'gatein', 'in_yard', 'inyard', 'in_progress', 'inprogress', 'arrived'].includes(rawStatus) ||
-                                    Boolean(b.gateInAt || b.gate_in_at)
+                                    journeyPhase === 'ready_for_gate_out' ||
+                                    ['ready_for_gate_out', 'gate_out_pending'].includes(tripStatus)
+                                  )
+                                const isAtYardHandling =
+                                  !isCompletedOrGatedOut && !isReadyForGateOut && (
+                                    journeyPhase === 'at_yard' ||
+                                    ['at_yard', 'processing', 'handling'].includes(tripStatus)
+                                  )
+                                const isInYardOrGateIn =
+                                  !isCompletedOrGatedOut && !isReadyForGateOut && !isAtYardHandling && (
+                                    ['checked_in', 'checkedin', 'gate_in', 'gatein', 'in_yard', 'inyard', 'in_progress', 'inprogress', 'inside'].includes(rawStatus) ||
+                                    ['inside', 'in_yard', 'arrived'].includes(journeyPhase) ||
+                                    ['in_yard', 'arrived', 'checked_in', 'gate_in'].includes(tripStatus) ||
+                                    Boolean(gateInAt)
+                                  )
+                                const isCalledToGate =
+                                  !isCompletedOrGatedOut && !isReadyForGateOut && !isAtYardHandling && !isInYardOrGateIn && (
+                                    journeyPhase === 'called' || entryOrderActive
+                                  )
+                                const isArrivedAtGate =
+                                  !isCompletedOrGatedOut && !isReadyForGateOut && !isAtYardHandling && !isInYardOrGateIn && !isCalledToGate && (
+                                    rawStatus === 'arrived' || journeyPhase === 'arrived'
                                   )
 
                                 let completionBadge = { cls: 'orange', icon: 'local_shipping', text: 'Chờ vận tải gửi booking' }
-                                if (rawStatus === 'cancelled' || rawStatus === 'canceled') {
+                                if (isCancelled) {
                                   completionBadge = { cls: 'slate', icon: 'block', text: 'Đã hủy' }
                                 } else if (isCompletedOrGatedOut) {
-                                  completionBadge = { cls: 'green', icon: 'verified', text: '✓ Đã ra cổng (Hoàn tất)' }
+                                  completionBadge = { cls: 'green', icon: 'verified', text: '✓ Hoàn thành' }
+                                } else if (isReadyForGateOut) {
+                                  completionBadge = { cls: 'blue', icon: 'logout', text: 'Đang chờ ra cổng' }
+                                } else if (isAtYardHandling) {
+                                  completionBadge = { cls: 'blue', icon: 'forklift', text: 'Đang giao nhận container' }
                                 } else if (isInYardOrGateIn) {
                                   completionBadge = { cls: 'blue', icon: 'warehouse', text: 'Đã vào cổng · Đang trong bãi' }
+                                } else if (isCalledToGate) {
+                                  completionBadge = { cls: 'orange', icon: 'campaign', text: 'Đã gọi vào cổng' }
+                                } else if (isArrivedAtGate) {
+                                  completionBadge = { cls: 'orange', icon: 'where_to_vote', text: 'Xe đã đến cổng' }
                                 } else if (isPaid) {
                                   completionBadge = { cls: 'green', icon: 'check_circle', text: '✓ Sẵn sàng vào cổng (Đã thanh toán)' }
                                 } else if (isApprovedOrBilled) {

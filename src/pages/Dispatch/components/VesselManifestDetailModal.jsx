@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react'
+import { yardReservationStore } from '../../../services/yardReservationStore'
+import { formatYardPosition } from '../../../utils/yardPosition'
 
 function formatWeight(kg) {
   const n = Number(kg)
@@ -261,7 +263,16 @@ export default function VesselManifestDetailModal({
                           Boolean(c.isReefer) ||
                           String(c.isoType || c.containerType || '').toUpperCase().includes('RF') ||
                           String(c.tempRequired || '').includes('-')
-                        const yardSlot = c.yardSlot || c.autoYardSlot?.slotName || c.reservedSlot || ''
+                        const cKey = String(c.containerNumber || c.containerId || '').trim().toUpperCase()
+                        const liveRes = cKey ? yardReservationStore.getReservation(cKey) : null
+                        const liveSlotStr = liveRes && (liveRes.blockCode || liveRes.block)
+                          ? (liveRes.coordinate || formatYardPosition(liveRes.blockCode || liveRes.block, liveRes.bay || 1, liveRes.row || 1, liveRes.tier || 1))
+                          : ''
+                        const gbMatch = Array.isArray(manifest?.generatedBookings)
+                          ? manifest.generatedBookings.find(g => String(g.containerId || '').trim().toUpperCase() === cKey)
+                          : null
+                        const gbSlotStr = gbMatch?.autoYardSlot?.coordinate || gbMatch?.autoYardSlot?.slotName || gbMatch?.yardSlot || ''
+                        const yardSlot = liveSlotStr || c.yardSlot || c.autoYardSlot?.coordinate || c.autoYardSlot?.slotName || c.reservedSlot || c.allocatedSlot || gbSlotStr || ''
                         const party = c.consigneeName || c.shipperName || ''
 
                         return (

@@ -76,15 +76,13 @@ export default function ContainerYardDetailModal({
     ? 'ĐÃ DỠ TÀU & LƯU BÃI'
     : isReserved
     ? 'ĐÃ GIỮ CHỖ TRƯỚC'
-    : isDischarge
-    ? 'ĐÃ DỠ TÀU & LƯU BÃI'
-    : 'ĐANG LƯU BÃI';
+    : 'CHỜ XÁC NHẬN HẠ BÃI';
 
   const gateStatusLabel = isReserved
     ? 'Chờ Check-in Cổng'
-    : isDischarge
+    : isInYard && isDischarge
     ? 'Dỡ tàu về bãi (Hoàn tất)'
-    : 'Đã Gate-In & Hạ bãi';
+    : isInYard ? 'Đã Gate-In & Hạ bãi' : 'Chưa xác nhận hạ bãi';
 
   const booking = containerData.bookingDetails || {}
 
@@ -395,31 +393,13 @@ export default function ContainerYardDetailModal({
                     {(containerData.vesselName || isDischarge) && (
                       <div className="py-2 flex items-start justify-between gap-3">
                         <dt className="text-slate-500 shrink-0">Tàu / Chuyến</dt>
-                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'EVER GLORY'} ({containerData.voyageNumber || 'EG-2605W'})</dd>
+                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'Chưa liên kết tàu'}{containerData.voyageNumber ? ` (${containerData.voyageNumber})` : ''}</dd>
                       </div>
                     )}
                     <div className="py-2 flex items-start justify-between gap-3">
                       <dt className="text-slate-500 shrink-0">Hãng tàu</dt>
                       <dd className="font-semibold text-slate-900 text-right leading-snug">{shippingLine}</dd>
                     </div>
-                    <div className="py-2 flex items-start justify-between gap-3">
-                      <dt className="text-slate-500 shrink-0">Đơn vị vận tải</dt>
-                      <dd className="font-semibold text-slate-900 text-right leading-snug">{company}</dd>
-                    </div>
-                    <div className="py-2 flex items-start justify-between gap-3">
-                      <dt className="text-slate-500 shrink-0">Xe / Tài xế</dt>
-                      <dd className="font-medium text-slate-800 text-right leading-snug">
-                        <span className="font-mono font-bold text-slate-900">{vehiclePlate}</span>
-                        <span className="text-slate-400"> · </span>
-                        <span>{driverName}</span>
-                      </dd>
-                    </div>
-                    {(containerData.equipmentCode || isDischarge) && (
-                      <div className="py-2 flex items-start justify-between gap-3">
-                        <dt className="text-slate-500 shrink-0">Cẩu bãi RTG</dt>
-                        <dd className="font-mono font-semibold text-slate-900 text-right">{containerData.equipmentCode || 'RTG-02'} ({containerData.operatorName || 'Võ Hoàng Nam'})</dd>
-                      </div>
-                    )}
                   </dl>
                 </div>
 
