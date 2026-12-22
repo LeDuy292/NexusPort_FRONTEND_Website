@@ -13,14 +13,18 @@
 .yard-design-preview .yard-layout-legend i { width:10px; height:10px; display:inline-block; border:1px solid; }
 .yard-design-preview .reference-key { background:#dcebe3; border-color:#6e9e8a!important; }
 .yard-design-preview .proposed-key { background:#f1e5cc; border-color:#b8995e!important; }
+.yard-design-preview .density-low-key { background:#15803d; border-color:#166534!important; }
+.yard-design-preview .density-medium-key { background:#eab308; border-color:#a16207!important; }
+.yard-design-preview .density-high-key { background:#dc2626; border-color:#991b1b!important; }
+.yard-design-preview .yard-density-note { color:#526b77; }
 .yard-design-preview .yard-layout-viewport { width:100%; height:clamp(640px,calc(100dvh - 305px),1080px); overflow:hidden; background:#f8fbfc; cursor:grab; touch-action:none; }
 .yard-design-preview .yard-layout-viewport:active { cursor:grabbing; }
 .yard-design-preview .yard-layout-viewport.can-pan { cursor:grab; touch-action:none; }
 .yard-design-preview .yard-layout-viewport:fullscreen { height:100vh; width:100vw; background:#f8fbfc; }
 .yard-design-preview .yard-layout-drawing { display:block; height:100%; width:100%; font-family:'Inter',sans-serif; }
 .yard-design-preview .design-area-hit { cursor:pointer; outline:none; }
-.yard-design-preview .design-area-hit:hover>polygon { stroke:#274c5c; stroke-width:2; }
-.yard-design-preview .design-area-hit:focus-visible>polygon { stroke:#185b91; stroke-width:3; }
+.yard-design-preview .design-area-hit:hover>polygon:not([data-capacity-warning]) { stroke:#274c5c; stroke-width:2; }
+.yard-design-preview .design-area-hit:focus-visible>polygon:not([data-capacity-warning]) { stroke:#185b91; stroke-width:3; }
 .yard-design-preview .design-area-hit text,.yard-design-preview .design-area-hit path,.yard-design-preview .design-area-hit rect { pointer-events:none; }
 .yard-design-preview .yard-building { pointer-events:none; }
 .yard-design-preview .yard-block-label { font:600 13px Arial,sans-serif; fill:#2f544f; }

@@ -6,6 +6,7 @@ on:
       - main
       - develop
       - 'UI/**'
+      - 'fix/terminal-*'
   pull_request:
     branches:
       - main
@@ -31,6 +32,9 @@ jobs:
 
       - name: Run Linter (Oxlint)
         run: npm run lint
+
+      - name: Run regression tests
+        run: npm test
 
       - name: Build Vite App
         run: npm run build

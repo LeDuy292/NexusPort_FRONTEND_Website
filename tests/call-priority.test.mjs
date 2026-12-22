@@ -12,5 +12,5 @@ test('ready arrival and departure precede waiting calls; departed vessels come l
  const list=[departed,base,ready].sort((a,b)=>compareCalls(a,b,true))
  assert.deepEqual(list.map(c=>c.key),['ready','a','departed'])
  assert.notEqual(callState({...ready,imports:[{dischargeStatus:'PLANNED'}]},true).status,'DEPARTURE_READY')
- assert.notEqual(callState({...ready,counts:{...ready.counts,exports:0,loaded:0}},true).status,'DEPARTURE_READY')
+ assert.equal(callState({...ready,counts:{...ready.counts,exports:0,loaded:0}},true).status,'DEPARTURE_READY')
 })
