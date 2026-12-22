@@ -1458,7 +1458,7 @@ export const manifestPortSyncService = {
           : parsed
           const allReservations = yardReservationStore.getReservations()
           let hasBookingsMigrated = false
-          const enriched = filteredApproved.map((item, idx) => {
+          const enriched = filteredApproved.filter(item => !item.syncDisabled && !item.yardReleased).map((item, idx) => {
             const isOc2612 = item.voyageNumber === 'OC-2612E' || (item.vesselName && item.vesselName.includes('CONTINUITY'))
             let patchDates = {}
             if (isOc2612 && (!item.vesselEtaDate || item.vesselEtaDate === '2026-11-09' || (item.vesselEta && item.vesselEta.includes('2026-11-09')))) {
