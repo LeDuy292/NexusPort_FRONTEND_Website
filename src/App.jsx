@@ -44,7 +44,6 @@ const YardOperationsDashboard = lazy(() => import('./pages/Yard/YardOperationsDa
 const TerminalOverview = lazy(() => import('./features/terminal-operations/TerminalOverview'))
 const TerminalCall = lazy(() => import('./features/terminal-operations/TerminalCall'))
 const DepartureOutcomes = lazy(() => import('./features/terminal-operations/DepartureOutcomes'))
-const ContainerInventory = lazy(() => import('./features/terminal-operations/ContainerInventory'))
 const YardMovementOperations = lazy(() => import('./pages/Yard/YardMovementOperations'))
 const ContainerGateOutPreparation = lazy(() => import('./pages/Yard/ContainerGateOutPreparation'))
 const ContainerDetail = lazy(() => import('./pages/Yard/ContainerDetail'))
@@ -141,9 +140,8 @@ function App() {
 
         {/* Toàn bộ các trang quản trị dùng chung cấu trúc Sidebar thông qua MainLayout */}
         <Route element={<MainLayout />}>
-          <Route element={<RoleRoute allowedRoles={[ROLES.DISPATCHER, ROLES.YARD_OPERATOR, ROLES.ADMINISTRATOR, ROLES.GATE_OFFICER]} />}>
-            <Route path="/container-inventory" element={<ContainerInventory />} />
-          </Route>
+          {/* "Cont tồn kho" đã gộp vào "Cont rớt tàu": giữ đường dẫn cũ để link/bookmark cũ vẫn mở đúng trang */}
+          <Route path="/container-inventory" element={<Navigate to="/departure-outcomes" replace />} />
           <Route element={<RoleRoute allowedRoles={[...YARD_VISIT_READERS, ROLES.GATE_OFFICER]} />}>
             <Route path="/departure-outcomes" element={<DepartureOutcomes />} />
             <Route path="/departure-outcomes/:id" element={<DepartureOutcomes />} />

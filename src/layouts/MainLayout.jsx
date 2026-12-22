@@ -15,7 +15,6 @@ const ADMIN_MENU_PATHS = new Set([
   '/admin/service-catalog',// Danh mục dịch vụ & biểu phí
   '/admin/billing',        // Billing & thanh toán
   '/departure-outcomes',
-  '/container-inventory',
 ])
 
 const OVERVIEW_PATHS = new Set(['/carrier-portal', '/dashboard', '/yard-staff/dashboard', '/gate/dashboard', '/shipping-line/dashboard'])
@@ -27,12 +26,6 @@ const sidebarItems = [
     label: 'Cont rớt tàu',
     icon: 'directions_boat',
     roles: [...YARD_VISIT_READERS, ROLES.GATE_OFFICER],
-  },
-  {
-    path: '/container-inventory',
-    label: 'Cont tồn kho',
-    icon: 'inventory_2',
-    roles: [ROLES.DISPATCHER, ROLES.YARD_OPERATOR, ROLES.ADMINISTRATOR, ROLES.GATE_OFFICER],
   },
   {
     path: '/carrier-portal',
@@ -359,7 +352,7 @@ const ROLE_BADGES = {
 
 // Các trang tự dựng đầu trang riêng (kèm nút chức năng) hoặc không cần đầu trang: layout không vẽ khối đầu trang
 const PAGES_WITH_OWN_HEADER = new Set([
-  '/departure-outcomes', '/container-inventory',
+  '/departure-outcomes',
   '/shipping-line/dashboard', '/shipping-line/voyages', '/shipping-line/manifest', '/shipping-line/import-documents', '/shipping-line/delivery-orders', '/shipping-line/container-movements',
   '/import-documents', '/my-bills', '/services', '/yard-staff/gate-out-preparation',
   '/gate/dashboard', '/gate/incidents', '/gate/history', '/gate/camera',
