@@ -95,7 +95,7 @@ export default function CarrierEirPage() {
   })
 
   return (
-    <div className="space-y-5">
+    <div className="px-3 sm:px-6 md:px-8 py-4 sm:py-6 space-y-5">
       {/* Filter bar */}
       <div className="bg-white border border-chalk rounded-2xl p-4 flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
         <div className="relative flex-1 max-w-md">
