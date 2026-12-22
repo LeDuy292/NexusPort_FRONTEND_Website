@@ -62,6 +62,10 @@ export const routeConfig = [
     path: '/shipping-line/delivery-orders',
     allowedRoles: [ROLES.SHIPPING_LINE, ROLES.ADMINISTRATOR],
   },
+  {
+    path: '/shipping-line/container-movements',
+    allowedRoles: [ROLES.SHIPPING_LINE, ROLES.ADMINISTRATOR],
+  },
 
   // Public Routes
   {

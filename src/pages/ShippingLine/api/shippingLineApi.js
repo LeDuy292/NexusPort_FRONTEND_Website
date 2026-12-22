@@ -6,6 +6,7 @@ const isNodeManifest = (id) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id);
 export const shippingLineApi = {
   // 1. Dashboard
   getDashboard: () => expressApiClient.get('/shipping-line/dashboard'),
+  getContainerMovements: () => expressApiClient.get('/shipping-line/container-movements'),
 
   // 2. Tàu & Chuyến tàu (Vessel & Voyage)
   getVessels: (search = '') => expressApiClient.get(`/shipping-line/vessels?search=${encodeURIComponent(search)}`),
