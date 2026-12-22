@@ -190,13 +190,13 @@ export default function YardMovementOperations() {
     SHIFTING_REASONS[0],
   );
   const [newPriority, setNewPriority] = useState("Normal");
-  const [newIsBillable, setNewIsBillable] = useState(false);
+  const [destinationSelected, setDestinationSelected] = useState(false);
   const [newEquipmentId, setNewEquipmentId] = useState("");
   const [newOperatorName, setNewOperatorName] = useState("");
   const [newNotes, setNewNotes] = useState("");
   const [slotValidation, setSlotValidation] = useState(null);
   const [validatingSlot, setValidatingSlot] = useState(false);
-  const [calculatedFee, setCalculatedFee] = useState(0);
+
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
 
   const combinedBlocks = useMemo(() => {
@@ -457,6 +457,9 @@ export default function YardMovementOperations() {
         setNewFromLocation((prev) =>
           !prev ? (data[0].location || "") : prev,
         );
+      } else {
+        setAvailableContainers([]);
+        setNewFromLocation("");
       }
     } catch (err) {
       console.warn("Could not fetch active yard containers:", err);
@@ -466,6 +469,10 @@ export default function YardMovementOperations() {
   };
 
   const handleOpenCreateModal = () => {
+    setDestinationSelected(false);
+    setSlotValidation(null);
+    setContainerSearch("");
+    loadAvailableContainers();
     const list = availableContainers;
     if (list.length > 0) {
       const currentExists = list.some((c) => c.containerNo === newContainerNo);
@@ -625,20 +632,28 @@ export default function YardMovementOperations() {
     sortOrder,
   ]);
 
+  const [taskPage, setTaskPage] = useState(1);
+  const [taskPageSize, setTaskPageSize] = useState(10);
+  const [containerSearch, setContainerSearch] = useState("");
+  const [containerPage, setContainerPage] = useState(1);
+  const matchingContainers = useMemo(() => availableContainers.filter(c =>
+    [c.containerNo, c.location, c.type, c.line].some(value => String(value || "").toLowerCase().includes(containerSearch.trim().toLowerCase()))
+  ), [availableContainers, containerSearch]);
+  const containerPages = Math.max(1, Math.ceil(matchingContainers.length / 9));
+  const visibleContainerPage = Math.min(containerPage, containerPages);
+  const taskPages = Math.max(1, Math.ceil(filteredTasks.length / taskPageSize));
+  const visibleTaskPage = Math.min(taskPage, taskPages);
+  const pagedTasks = filteredTasks.slice((visibleTaskPage - 1) * taskPageSize, visibleTaskPage * taskPageSize);
+  useEffect(() => { setTaskPage(1); setSelectedTaskIds([]); }, [searchTerm, statusFilter, shippingLineFilter, sortField, sortOrder, taskPageSize]);
+  useEffect(() => { setContainerPage(1); }, [containerSearch]);
+
   // Computed destination coordinate in Create Modal
   const computedDestLocation = useMemo(() => {
     return formatYardPosition(newTargetBlock, newTargetBay, newTargetRow, newTargetTier);
   }, [newTargetBlock, newTargetBay, newTargetRow, newTargetTier]);
 
-  // Auto calculate fee when billable or reason changes
-  useEffect(() => {
-    if (newIsBillable || newShiftingReason === "Theo yêu cầu khách hàng") {
-      const is20 = newContainerType.includes("20");
-      setCalculatedFee(is20 ? 350000 : 550000);
-    } else {
-      setCalculatedFee(0);
-    }
-  }, [newIsBillable, newShiftingReason, newContainerType]);
+  useEffect(() => { setSlotValidation(null); setDestinationSelected(false); }, [newContainerNo]);
+  useEffect(() => { setSlotValidation(null); }, [newTargetBay, newTargetRow, newTargetTier, newContainerType]);
 
   // Helper to normalize container type to match dropdown options
   const normalizeDropdownType = (rawType) => {
@@ -686,9 +701,9 @@ export default function YardMovementOperations() {
     if (found) {
       const matched = normalizeDropdownType(found.type);
       setNewContainerType(matched);
-      if (found.location && (!newFromLocation || newFromLocation === "A01.01.01.1")) {
-        setNewFromLocation(found.location);
-      }
+      setNewFromLocation(found.location || "");
+    } else {
+      setNewFromLocation("");
     }
   }, [newContainerNo, availableContainers]);
 
@@ -696,57 +711,6 @@ export default function YardMovementOperations() {
   // Handle Live Slot Validation
   const handleValidateSlot = async () => {
     setValidatingSlot(true);
-    const tierNum = parseInt(newTargetTier, 10);
-    const is40Ft = newContainerType && (newContainerType.includes("40") || newContainerType.includes("45"));
-    const is20Ft = newContainerType && newContainerType.includes("20");
-
-    // 1. Kiểm tra quy tắc đỡ tầng & góc chịu lực
-    if (tierNum > 1) {
-      const allRes = yardReservationStore.getReservations();
-      const bayNum = parseInt(newTargetBay, 10);
-      const rowNum = parseInt(newTargetRow, 10);
-
-      if (is40Ft) {
-        const bay1 = bayNum % 2 === 0 ? bayNum - 1 : bayNum;
-        const bay2 = bayNum % 2 === 0 ? bayNum + 1 : bayNum + 2;
-
-        const lower1 = allRes.find(r => (r.blockCode === newTargetBlock || r.block === newTargetBlock) && Number(r.bay) === bay1 && Number(r.row) === rowNum && Number(r.tier) === tierNum - 1);
-        const lower2 = allRes.find(r => (r.blockCode === newTargetBlock || r.block === newTargetBlock) && Number(r.bay) === bay2 && Number(r.row) === rowNum && Number(r.tier) === tierNum - 1);
-
-        if (!lower1 && !lower2) {
-          const msg = `❌ Vi phạm quy tắc đỡ tầng: Tầng dưới (Tier ${tierNum - 1}) đang trống. Container không thể lơ lửng trên không, bắt buộc phải xếp từ nền bãi (Tier 1) lên!`;
-          setSlotValidation({ isValid: false, message: msg, warnings: [] });
-          showToast(msg, "error");
-          setValidatingSlot(false);
-          return;
-        }
-
-        if ((lower1 && !lower2) || (!lower1 && lower2)) {
-          const msg = `❌ Vi phạm góc chịu lực kết cấu: Không thể đặt container 40ft lên trên chỉ 1 container 20ft! 4 trụ góc sẽ bị hẫng lơ lửng gây sập đổ. Tầng dưới bắt buộc phải là container 40ft hoặc đủ 2 container 20ft đỡ 4 góc!`;
-          setSlotValidation({ isValid: false, message: msg, warnings: [] });
-          showToast(msg, "error");
-          setValidatingSlot(false);
-          return;
-        }
-      } else if (is20Ft) {
-        const lower = allRes.find(r => (r.blockCode === newTargetBlock || r.block === newTargetBlock) && Number(r.bay) === bayNum && Number(r.row) === rowNum && Number(r.tier) === tierNum - 1);
-        if (!lower) {
-          const msg = `❌ Vi phạm quy tắc đỡ tầng: Tầng dưới (Tier ${tierNum - 1}) đang trống. Container bắt buộc phải có container đỡ bên dưới hoặc xếp từ Tier 1!`;
-          setSlotValidation({ isValid: false, message: msg, warnings: [] });
-          showToast(msg, "error");
-          setValidatingSlot(false);
-          return;
-        }
-        if (lower.size === 40 || lower.moduleSpan === 2) {
-          const msg = `❌ Vi phạm kỹ thuật bãi: Không xếp container 20ft lên trên container 40ft vì gù giữa sẽ tì vào giữa nóc cont 40ft!`;
-          setSlotValidation({ isValid: false, message: msg, warnings: [] });
-          showToast(msg, "error");
-          setValidatingSlot(false);
-          return;
-        }
-      }
-    }
-
     try {
       const res = await yardTaskService.validateTargetSlot({
         targetLocation: computedDestLocation,
@@ -762,20 +726,9 @@ export default function YardMovementOperations() {
       } else {
         showToast(`⚠️ Vị trí đích không hợp lệ: ${res.message}`, "error");
       }
-    } catch {
-      if (tierNum > 5) {
-        setSlotValidation({
-          isValid: false,
-          message: "Chiều cao vượt quá 5 tầng an toàn.",
-          warnings: [],
-        });
-      } else {
-        setSlotValidation({
-          isValid: true,
-          message: "Vị trí đích hợp lệ và sẵn sàng.",
-          warnings: [],
-        });
-      }
+    } catch (err) {
+      setSlotValidation({ isValid: false, message: "Không kiểm tra được vị trí. Vui lòng thử lại.", warnings: [] });
+      showToast(err?.response?.data?.message || "Không kiểm tra được vị trí đích.", "error");
     } finally {
       setValidatingSlot(false);
     }
@@ -799,6 +752,11 @@ export default function YardMovementOperations() {
       return;
     }
 
+    if (!destinationSelected || !newFromLocation || !availableContainers.some(c => c.containerNo === newContainerNo.trim().toUpperCase())) {
+      showToast("Vui lòng chọn container đang trong bãi và chọn ô đích trên sơ đồ.", "error");
+      return;
+    }
+    if (isSubmittingTask) return;
     if (slotValidation && !slotValidation.isValid) {
       showToast(`❌ Không thể tạo lệnh: ${slotValidation.message}`, "error");
       return;
@@ -815,8 +773,7 @@ export default function YardMovementOperations() {
         toLocation: computedDestLocation,
         shiftingReason: newShiftingReason,
         priority: newPriority,
-        isBillable: newIsBillable,
-        internalFee: calculatedFee,
+        equipmentId: newEquipmentId || undefined,
         operatorName: newOperatorName,
         notes: newNotes,
       };
@@ -830,6 +787,7 @@ export default function YardMovementOperations() {
       setNewContainerNo("");
       setSlotValidation(null);
       loadTasks();
+      loadAvailableContainers();
     } catch (err) {
       console.error("Error creating relocation task:", err);
       // Không tạo lệnh giả trên giao diện: báo lỗi để người dùng thử lại
@@ -849,6 +807,9 @@ export default function YardMovementOperations() {
       return;
     }
 
+    if (!task.taskId) { showToast("Lệnh chưa được lưu. Vui lòng tải lại danh sách.", "error"); return; }
+    try { await yardTaskService.startLift(task.taskId, { notes: "Bắt đầu chuyển bãi" }); }
+    catch (err) { showToast(err?.response?.data?.message || "Không bắt đầu được lệnh.", "error"); return; }
     const firstAvail =
       equipments.find((e) => e.status === "Sẵn sàng") || equipments[0];
     const updated = {
@@ -863,15 +824,6 @@ export default function YardMovementOperations() {
     setActiveTask(updated);
     setConfirmedPosInput(task.to);
 
-    if (task.taskId) {
-      try {
-        await yardTaskService.startLift(task.taskId, {
-          notes: "Bắt đầu cẩu chuyển block",
-        });
-      } catch (err) {
-        console.warn("API start lift warning:", err);
-      }
-    }
 
     showToast(
       `⚡ BẮT ĐẦU CẨU LỆNH ${task.id} — Container ${task.containerId} đang được cẩu bằng ${updated.equipment?.name || "RTG"}.`,
@@ -993,6 +945,12 @@ export default function YardMovementOperations() {
       endTime: new Date().toISOString(),
     };
 
+    if (!task.taskId) { showToast("Lệnh chưa được lưu. Vui lòng tải lại danh sách.", "error"); return; }
+    try {
+      await yardTaskService.completeLift(task.taskId, { completedLocation: finalPos, notes: `Hoàn tất chuyển sang ${finalPos}.` });
+      loadAvailableContainers();
+    } catch (err) { showToast(err?.response?.data?.message || "Không hoàn tất được lệnh chuyển.", "error"); return; }
+
     // Check if there is a next chained task in a multi-step conflict resolution plan
     const isConflictTask =
       task.notes && task.notes.includes("thuộc kế hoạch gỡ xung đột");
@@ -1032,16 +990,6 @@ export default function YardMovementOperations() {
     setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
     setActiveTask(null);
 
-    if (task.taskId) {
-      try {
-        await yardTaskService.completeLift(task.taskId, {
-          completedLocation: finalPos,
-          notes: `Hoàn tất chuyển sang ${finalPos}. Thời gian: ${duration} phút.`,
-        });
-      } catch (err) {
-        console.warn("API complete lift warning:", err);
-      }
-    }
 
     showToast(
       `✅ HOÀN TẤT LỆNH ${task.id}: Container ${task.containerId} đã hạ an toàn tại [${finalPos}]. Thời gian: ${duration} phút. Đã gửi thông báo cho Operator.`,
@@ -1412,7 +1360,7 @@ export default function YardMovementOperations() {
     if (selectedTaskIds.length === filteredTasks.length) {
       setSelectedTaskIds([]);
     } else {
-      setSelectedTaskIds(filteredTasks.map((t) => t.id));
+      setSelectedTaskIds(pagedTasks.filter(t => ["PENDING", "ASSIGNED", "READY"].includes(t.status)).map((t) => t.id));
     }
   };
 
@@ -1916,7 +1864,7 @@ export default function YardMovementOperations() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredTasks.map((task) => {
+                  {pagedTasks.map((task) => {
                     const isCompleted = task.status === "COMPLETED";
                     const canStart = ["PENDING", "ASSIGNED", "READY"].includes(task.status);
                     return (
@@ -2005,6 +1953,8 @@ export default function YardMovementOperations() {
 
           <div className="text-xs text-slate-500 pt-3 border-t border-slate-100">
             {filteredTasks.length} / {tasks.length} lệnh
+            <Pagination page={visibleTaskPage} pages={taskPages} onChange={setTaskPage} />
+            <label>Số lệnh mỗi trang <select value={taskPageSize} onChange={e => setTaskPageSize(Number(e.target.value))} className="border rounded p-1 ml-2">{[10,20,50].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
           </div>
         </div>
       )}
@@ -2893,8 +2843,10 @@ export default function YardMovementOperations() {
                     Container trong bãi
                   </label>
                 </div>
+                <input aria-label="Tìm container trong bãi" placeholder="Tìm mã cont, vị trí, loại hoặc hãng tàu…" value={containerSearch} onChange={e => setContainerSearch(e.target.value)} className="w-full border rounded-xl px-3 py-2 mb-2" />
+                {loadingContainers ? <p>Đang tải container…</p> : matchingContainers.length === 0 && <p>Không có container phù hợp trong bãi.</p>}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
-                  {availableContainers.map((c) => (
+                  {matchingContainers.slice((visibleContainerPage - 1) * 9, visibleContainerPage * 9).map((c) => (
                     <button
                       key={c.containerNo}
                       type="button"
@@ -2918,6 +2870,7 @@ export default function YardMovementOperations() {
                 </div>
               </div>
 
+              <Pagination page={visibleContainerPage} pages={containerPages} onChange={setContainerPage} />
               {/* Row 1: Container No, Type, Origin Location */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -2987,9 +2940,7 @@ export default function YardMovementOperations() {
                   <input
                     type="text"
                     value={newFromLocation}
-                    onChange={(e) =>
-                      setNewFromLocation(e.target.value.toUpperCase())
-                    }
+                    readOnly
                     placeholder="VD: A01.03.02.2"
                     required
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:border-orange-400 font-sans tabular-nums font-bold text-sm focus:outline-none focus:border-slate-900"
@@ -3008,7 +2959,7 @@ export default function YardMovementOperations() {
                     <div className="text-base font-bold text-slate-900 font-sans tabular-nums mt-0.5">
                       Block {newTargetBlock} · Bay {newTargetBay} · Hàng {newTargetRow} · Tầng {newTargetTier}
                       <span className="ml-2 text-xs text-emerald-800 font-bold">
-                        {computedDestLocation}
+                        {destinationSelected ? computedDestLocation : "Chưa chọn ô đích"}
                       </span>
                     </div>
                   </div>
@@ -3068,7 +3019,7 @@ export default function YardMovementOperations() {
                                 (b.blockCode || "").startsWith(zone.code)
                             );
                             if (firstInZone) {
-                              setNewTargetBlock(firstInZone.blockCode);
+                              setNewTargetBlock(firstInZone.blockCode); setDestinationSelected(false);
                             }
                           }}
                           className={`p-2.5 sm:p-3 rounded-xl border text-left transition flex flex-col justify-between min-h-[78px] cursor-pointer ${
@@ -3149,7 +3100,7 @@ export default function YardMovementOperations() {
                             <button
                               type="button"
                               onClick={() => {
-                                setNewTargetBlock(code);
+                                setNewTargetBlock(code); setDestinationSelected(false);
                                 setPickerBlock(block);
                               }}
                               className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer ${
@@ -3192,26 +3143,7 @@ export default function YardMovementOperations() {
                   </Select>
                 </div>
 
-                {/* Billable & Fee */}
-                <div className="p-3 bg-white border border-slate-200 rounded-xl focus:border-orange-400 flex flex-col justify-between">
-                  <label className="flex items-center gap-2 cursor-pointer text-slate-800 text-xs font-bold">
-                    <input
-                      type="checkbox"
-                      checked={newIsBillable}
-                      onChange={(e) => setNewIsBillable(e.target.checked)}
-                      className="w-4 h-4 accent-orange-500 rounded"
-                    />
-                    <span>Thu phí khách hàng</span>
-                  </label>
-                  <div className="flex justify-between items-center text-xs pt-1 border-t border-slate-200 mt-1">
-                    <span className="text-slate-500 text-[11px]">
-                      Chi phí nội bộ:
-                    </span>
-                    <strong className="text-emerald-800 font-sans tabular-nums font-bold text-sm">
-                      {formatCurrency(calculatedFee)}
-                    </strong>
-                  </div>
-                </div>
+
               </div>
 
               {/* Row 4: RTG Equipment & Operator */}
@@ -3285,7 +3217,7 @@ export default function YardMovementOperations() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingTask}
+                  disabled={isSubmittingTask || !destinationSelected || !newFromLocation || loadingContainers}
                   className="flex-1 h-12 bg-orange-500 hover:bg-orange-600 active:scale-98 text-white font-bold rounded-xl cursor-pointer shadow-md flex items-center justify-center gap-2"
                 >
                   <span className="material-symbols-outlined text-base">
@@ -3309,6 +3241,8 @@ export default function YardMovementOperations() {
           block={pickerBlock}
           booking={modalBooking}
           currentReservation={null}
+          selectionOnly
+          skipAutoSync
           onConfirm={(slotInfo) => {
             const bayStr = String(slotInfo.bay || "02").padStart(2, "0");
             const rowStr = String(slotInfo.row || "01").padStart(2, "0");
@@ -3318,6 +3252,7 @@ export default function YardMovementOperations() {
             setNewTargetBay(bayStr);
             setNewTargetRow(rowStr);
             setNewTargetTier(String(tierNum));
+            setDestinationSelected(true);
             setPickerBlock(null);
           }}
         />
@@ -3377,12 +3312,6 @@ export default function YardMovementOperations() {
                 <span className="text-slate-500">Vị trí đích:</span>
                 <span className="text-emerald-800 font-bold">
                   {jobSheetTask.to}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Cước phí nội bộ:</span>
-                <span className="font-black text-emerald-700">
-                  {formatCurrency(jobSheetTask.internalFee)}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -3704,4 +3633,14 @@ export default function YardMovementOperations() {
       )}
     </div>
   );
+}
+
+function Pagination({ page, pages, onChange }) {
+  return <nav aria-label="Phân trang" className="flex items-center justify-end gap-2 py-3">
+    <button type="button" disabled={page <= 1} onClick={() => onChange(1)} className="border rounded px-2 py-1 disabled:opacity-40">Đầu</button>
+    <button type="button" disabled={page <= 1} onClick={() => onChange(page - 1)} className="border rounded px-2 py-1 disabled:opacity-40">Trước</button>
+    <span aria-live="polite">Trang {page} / {pages}</span>
+    <button type="button" disabled={page >= pages} onClick={() => onChange(page + 1)} className="border rounded px-2 py-1 disabled:opacity-40">Sau</button>
+    <button type="button" disabled={page >= pages} onClick={() => onChange(pages)} className="border rounded px-2 py-1 disabled:opacity-40">Cuối</button>
+  </nav>;
 }
