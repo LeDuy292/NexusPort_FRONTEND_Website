@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { shippingLineApi } from './api/shippingLineApi'
-import { btn, card, PageHeader, StatCard, Pill, EmptyState, inputCls, Pager, thCls, theadCls } from '../../components/Containers/docUi'
+import { btn, card, PageHeader, StatCard, Pill, EmptyState, inputCls, Pager, theadCls } from '../../components/Containers/docUi'
 
 const PAGE_SIZE = 15
 const when = (value) => (value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—')
@@ -69,7 +69,7 @@ export default function ContainerMovementsPage() {
   const inYard = data.importDischarged.filter((r) => r.yardStatus === 'IN_YARD').length
 
   return (
-    <div className="space-y-5">
+    <div className="p-6 md:p-8 w-full font-sans flex flex-col gap-6 bg-slate-50 min-h-screen">
       <PageHeader
         badge="Hãng tàu"
         title="Container xếp tàu & hạ bãi"
@@ -78,7 +78,7 @@ export default function ContainerMovementsPage() {
         </button>}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
         <StatCard label="Đã xếp lên tàu (xuất)" value={data.exportLoaded.length} hint="Chiều xuất" tone="text-blue-700"
           active={isExport} onClick={() => setTab('export')} />
         <StatCard label="Đã hạ bãi (nhập)" value={data.importDischarged.length} hint="Chiều nhập" tone="text-emerald-700"
@@ -87,7 +87,7 @@ export default function ContainerMovementsPage() {
       </div>
 
       <div className={card}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
           <div className="inline-flex rounded-xl bg-fog p-1 border border-chalk">
             {[['export', 'Đã xếp lên tàu (chiều xuất)'], ['import', 'Đã hạ bãi (chiều nhập)']].map(([key, label]) => (
               <button key={key} type="button" onClick={() => setTab(key)}
@@ -116,12 +116,12 @@ export default function ContainerMovementsPage() {
             <div className="overflow-x-auto rounded-xl border border-chalk">
               <table className="w-full text-xs">
                 <thead className={theadCls}>
-                  <tr>{columns.map(([label]) => <th key={label} className={thCls}>{label}</th>)}</tr>
+                  <tr>{columns.map(([label]) => <th key={label} className="py-3.5 px-4 text-left whitespace-nowrap">{label}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-chalk">
                   {visible.map((row, i) => (
                     <tr key={`${row.containerNo}-${i}`} className="hover:bg-fog/60">
-                      {columns.map(([label, render]) => <td key={label} className="py-2.5 px-3 whitespace-nowrap text-graphite">{render(row)}</td>)}
+                      {columns.map(([label, render]) => <td key={label} className="py-3.5 px-4 whitespace-nowrap text-graphite">{render(row)}</td>)}
                     </tr>
                   ))}
                 </tbody>
