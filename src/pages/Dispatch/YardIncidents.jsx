@@ -31,6 +31,15 @@ const authToken = () => {
   return localStorage.getItem('token') || sessionStorage.getItem('token') || null
 }
 
+// Mức phí hư hỏng container chiều nhập theo mức độ (khớp DAMAGE_FEE_BY_SEVERITY ở backend)
+const SEVERITY_FEE = {
+  LOW: { label: 'Nhẹ', amount: 500000 },
+  MEDIUM: { label: 'Trung bình', amount: 1500000 },
+  HIGH: { label: 'Nặng', amount: 3000000 },
+  CRITICAL: { label: 'Nghiêm trọng', amount: 5000000 },
+}
+const money = (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`
+
 export default function YardIncidents() {
   const [data, setData] = useState({ items: [], counts: { new: 0, acknowledged: 0, resolved: 0 } })
   const [tab, setTab] = useState('ALL')
@@ -40,6 +49,24 @@ export default function YardIncidents() {
   const [resolving, setResolving] = useState(null) // { id, note }
   const [lightbox, setLightbox] = useState(null)
   const [flash, setFlash] = useState('')
+  const [chargeForm, setChargeForm] = useState({}) // { [id]: { severity, note } }
+
+  const decideCharge = async (r, decision) => {
+    const form = chargeForm[r.id] || {}
+    setBusyId(r.id)
+    try {
+      await yardIncidentService.decideDamageCharge(r.id, {
+        decision, note: form.note || '',
+        severity: decision === 'APPROVE' ? (form.severity || r.details?.damageCharge?.proposedSeverity || r.severity) : undefined,
+      })
+      setFlash(decision === 'APPROVE' ? `Đã duyệt tính phí hư hỏng cho ${r.containerNo}.` : `Đã ghi nhận không tính phí cho ${r.containerNo}.`)
+      await load()
+    } catch (e) {
+      setError(e?.response?.data?.message || e?.message || 'Không lưu được quyết định phí hư hỏng.')
+    } finally {
+      setBusyId(null)
+    }
+  }
   const flashTimer = useRef(null)
 
   const load = useCallback(async () => {
@@ -175,6 +202,55 @@ export default function YardIncidents() {
                       {r.details.container ? ` · ${[r.details.container.type, r.details.container.line, r.details.container.position && `ô ${r.details.container.position}`, r.details.container.sealNo && `seal ${r.details.container.sealNo}`].filter(Boolean).join(' · ')}` : ''}
                     </p>
                   )}
+
+                  {r.details?.kind === 'CONTAINER_DAMAGE' && r.details?.direction === 'EXPORT' && (
+                    <div className={`rounded-xl border p-3 text-xs ${r.details.loadingHold ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+                      <strong>Chiều xuất · không thu phí.</strong>{' '}
+                      {r.details.loadingHold
+                        ? 'Container hư hỏng mức nặng: cảng đang tạm giữ, không xếp lên tàu. Khi container đã được sửa chữa hoặc đổi, bấm "Đã xử lý xong" để mở lại.'
+                        : 'Đã ghi nhận hư hỏng và thông báo Công ty vận tải, Hãng tàu.'}
+                    </div>
+                  )}
+
+                  {r.details?.kind === 'CONTAINER_DAMAGE' && r.details?.damageCharge && (() => {
+                    const dc = r.details.damageCharge
+                    if (dc.status === 'APPROVED') return (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        <strong>Đã duyệt phí hư hỏng</strong> {dc.chargeCode} · {money(dc.amount)} (mức {SEVERITY_FEE[dc.severity]?.label || dc.severity})
+                        {dc.decidedBy ? ` · bởi ${dc.decidedBy}` : ''}{dc.note ? ` — ${dc.note}` : ''}. Công ty vận tải cần thanh toán trước khi xuất cổng.
+                      </div>
+                    )
+                    if (dc.status === 'REJECTED') return (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                        <strong>Không tính phí hư hỏng</strong>{dc.decidedBy ? ` · ${dc.decidedBy}` : ''}{dc.note ? ` — ${dc.note}` : ''}.
+                      </div>
+                    )
+                    const form = chargeForm[r.id] || {}
+                    const sev = form.severity || dc.proposedSeverity || r.severity
+                    return (
+                      <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-4 space-y-3">
+                        <p className="text-xs text-orange-900">
+                          <strong>Chờ duyệt phí hư hỏng (chiều nhập).</strong> Đề xuất theo báo cáo: mức {SEVERITY_FEE[dc.proposedSeverity]?.label || dc.proposedSeverity} · {money(dc.proposedAmount)}.
+                          Container bị chặn xuất cổng đến khi bạn quyết định.
+                        </p>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <select value={sev} onChange={(e) => setChargeForm((f) => ({ ...f, [r.id]: { ...form, severity: e.target.value } }))}
+                            className="h-10 px-3 bg-white border border-slate-200 rounded-xl text-sm">
+                            {Object.entries(SEVERITY_FEE).map(([k, v]) => <option key={k} value={k}>{v.label} · {money(v.amount)}</option>)}
+                          </select>
+                          <input value={form.note || ''} onChange={(e) => setChargeForm((f) => ({ ...f, [r.id]: { ...form, note: e.target.value } }))} maxLength={500}
+                            placeholder="Ghi chú quyết định (không bắt buộc)"
+                            className="flex-1 h-10 px-3 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-orange-400" />
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" disabled={busyId === r.id} onClick={() => decideCharge(r, 'APPROVE')}
+                            className="px-4 h-10 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer">Duyệt tính phí {money(SEVERITY_FEE[sev]?.amount)}</button>
+                          <button type="button" disabled={busyId === r.id} onClick={() => decideCharge(r, 'REJECT')}
+                            className="px-4 h-10 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold cursor-pointer">Không tính phí</button>
+                        </div>
+                      </div>
+                    )
+                  })()}
 
                   {r.details?.kind === 'SLOT_CONFLICT' && (
                     <div className="rounded-xl border border-orange-200 bg-orange-50/50 p-4 space-y-3">
