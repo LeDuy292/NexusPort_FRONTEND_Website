@@ -34,7 +34,7 @@ export default function CarrierBilling() {
   const [page, setPage] = useState(1)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
-  const { data, isPending, isFetching, error, refetch } = useQuery({ queryKey: ['carrier-billing', user?.id, page], queryFn: () => api.get(`/carrier-billing?page=${page}`), refetchInterval: 30000 })
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['carrier-billing', user?.id, page], queryFn: () => api.get(`/carrier-billing?page=${page}`), refetchInterval: 30000 })
   const hasNext = tab === 'gate' ? data?.paymentHasNext : data?.extraHasNext
   const extra = tab === 'extra'
   const charges = [
