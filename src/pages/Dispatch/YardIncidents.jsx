@@ -207,7 +207,7 @@ export default function YardIncidents() {
                     <div className={`rounded-xl border p-3 text-xs ${r.details.loadingHold ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
                       <strong>Chiều xuất · không thu phí.</strong>{' '}
                       {r.details.loadingHold
-                        ? 'Container hư hỏng mức nặng: cảng đang tạm giữ, không xếp lên tàu. Khi container đã được sửa chữa hoặc đổi, bấm "Đã xử lý xong" để mở lại.'
+                        ? 'Container hư hỏng từ mức vừa trở lên: cảng đang tạm giữ, không xếp lên tàu. Khi container đã được sửa chữa hoặc đổi, bấm "Đã xử lý xong" để mở lại.'
                         : 'Đã ghi nhận hư hỏng và thông báo Công ty vận tải, Hãng tàu.'}
                     </div>
                   )}
