@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import reeferService from '../../services/reeferService';
 import reeferSignalRService from '../../services/reeferSignalRService';
 import Select from '../../components/ui/Select'
+import { Pager } from '../../components/Containers/docUi'
+
+// Số dòng mỗi trang: lưới ổ cắm 4 cột nên lấy bội số của 4
+const PAGE_SIZE = { plugs: 24, sessions: 10, requests: 10, alerts: 10 };
 
 export default function ReeferManagement() {
   const [activeTab, setActiveTab] = useState('plugs'); // 'plugs' | 'sessions' | 'requests' | 'alerts'
@@ -28,6 +32,8 @@ export default function ReeferManagement() {
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
+  const [pages, setPages] = useState({ plugs: 1, sessions: 1, requests: 1, alerts: 1 });
+  const setPage = (tab, page) => setPages((prev) => ({ ...prev, [tab]: page }));
 
   // Trạng thái hộp thoại (Modal)
   const [modalType, setModalType] = useState(null);
@@ -310,6 +316,21 @@ export default function ReeferManagement() {
       return true;
     });
   }, [plugs, searchQuery, filterStatus]);
+
+  // Phân trang: trả về phần tử của trang hiện tại (tự lùi về trang cuối nếu danh sách ngắn lại)
+  const paginate = (tab, list) => {
+    const size = PAGE_SIZE[tab];
+    const pageCount = Math.max(1, Math.ceil(list.length / size));
+    const page = Math.min(pages[tab], pageCount);
+    return { items: list.slice((page - 1) * size, page * size), page, pageCount, total: list.length, size };
+  };
+  const plugPage = paginate('plugs', filteredPlugs);
+  const sessionPage = paginate('sessions', sessions);
+  const requestPage = paginate('requests', requests);
+  const alertPage = paginate('alerts', alerts);
+
+  // Đổi từ khóa / bộ lọc thì về trang 1
+  useEffect(() => { setPages((prev) => ({ ...prev, plugs: 1 })); }, [searchQuery, filterStatus]);
 
   // Mở hộp thoại xử lý
   const openModal = async (type, item = null) => {
@@ -1015,7 +1036,7 @@ export default function ReeferManagement() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
-              {filteredPlugs.map((plug) => {
+              {plugPage.items.map((plug) => {
                 const isRecentlyUpdated = lastUpdatedSessionId && plug.active_session?.id === lastUpdatedSessionId;
                 const isAbnormal = plug.active_session?.is_abnormal || (
                   plug.active_session?.last_temperature != null &&
@@ -1294,6 +1315,7 @@ export default function ReeferManagement() {
               })}
             </div>
           )}
+          <Pager page={plugPage.page} pageCount={plugPage.pageCount} total={plugPage.total} pageSize={plugPage.size} onChange={(p) => setPage('plugs', p)} />
         </div>
       )}
 
@@ -1320,7 +1342,7 @@ export default function ReeferManagement() {
                     </td>
                   </tr>
                 ) : (
-                  sessions.map((ses) => (
+                  sessionPage.items.map((ses) => (
                     <tr key={ses.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-3 px-4 font-mono font-bold text-slate-900">
                         {ses.container_no || ses.container_id}
@@ -1458,6 +1480,7 @@ export default function ReeferManagement() {
               </tbody>
             </table>
           </div>
+          <div className="px-4 pb-3"><Pager page={sessionPage.page} pageCount={sessionPage.pageCount} total={sessionPage.total} pageSize={sessionPage.size} onChange={(p) => setPage('sessions', p)} /></div>
         </div>
       )}
 
@@ -1485,7 +1508,7 @@ export default function ReeferManagement() {
                     </td>
                   </tr>
                 ) : (
-                  requests.map((req) => (
+                  requestPage.items.map((req) => (
                     <tr key={req.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-3 px-4 font-mono font-medium text-slate-900">
                         {req.request_no}
@@ -1537,6 +1560,7 @@ export default function ReeferManagement() {
               </tbody>
             </table>
           </div>
+          <div className="px-4 pb-3"><Pager page={requestPage.page} pageCount={requestPage.pageCount} total={requestPage.total} pageSize={requestPage.size} onChange={(p) => setPage('requests', p)} /></div>
         </div>
       )}
 
@@ -1548,7 +1572,7 @@ export default function ReeferManagement() {
               Không có sự cố nào. Tất cả container lạnh đang duy trì nhiệt độ an toàn.
             </div>
           ) : (
-            alerts.map((al) => (
+            alertPage.items.map((al) => (
               <div
                 key={al.id}
                 className={`bg-white rounded-xl border p-4 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all ${
@@ -1617,6 +1641,7 @@ export default function ReeferManagement() {
               </div>
             ))
           )}
+          <Pager page={alertPage.page} pageCount={alertPage.pageCount} total={alertPage.total} pageSize={alertPage.size} onChange={(p) => setPage('alerts', p)} />
         </div>
       )}
 
