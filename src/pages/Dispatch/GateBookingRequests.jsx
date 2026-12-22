@@ -3813,6 +3813,63 @@ export default function GateBookingRequests() {
         orderId={customsReviewTarget?.id || null}
         orderNumberHint={customsReviewTarget?.number || ''}
         onClose={() => setCustomsReviewTarget(null)}
+        onApproved={async (updatedReview, wasAlreadyApproved) => {
+          const targetId = customsReviewTarget?.id
+          const ver = updatedReview?.verification
+          showToast(
+            wasAlreadyApproved
+              ? '🔵 Đã cập nhật xác nhận Hải quan! Chuyển sang đối chiếu & duyệt cont.'
+              : '🟢 Đã xác nhận giấy tờ Hải quan hợp lệ! Chuyển sang đối chiếu & duyệt cont.'
+          )
+          setCustomsReviewTarget(null)
+          if (!targetId) return
+          let orderDetail = eportDetail?.id === targetId
+            ? { ...eportDetail, customsVerification: { ...(eportDetail.customsVerification || {}), ...(ver || {}) } }
+            : eportListItems.find(o => o.id === targetId) || null
+          try {
+            const refreshed = await serviceOrdersApi.get(targetId)
+            orderDetail = ver
+              ? { ...refreshed, customsVerification: { ...(refreshed.customsVerification || {}), ...ver } }
+              : refreshed
+          } catch { }
+          if (!orderDetail) return
+          setEportDetail(orderDetail)
+          setEportOrders(prev => (prev.some(o => o.id === targetId) ? prev.map(o => (o.id === targetId ? orderDetail : o)) : [orderDetail, ...prev]))
+          if (!showEportSyncPopup || !selectedBooking) {
+            const allGates = [...manifestGeneratedBookings, ...bookings]
+            const validation = eportValidationMap[orderDetail.id] || eportValidationMap[String(orderDetail.id)]
+            const dConts = (orderDetail.containers || []).map((x) => String(x.containerNumber || '').toUpperCase())
+            const dBl = String(orderDetail.content?.source?.blNumber || orderDetail.sourceSnapshot?.blNumber || '').toUpperCase()
+            const dBk = String(orderDetail.content?.source?.bookingNumber || orderDetail.sourceSnapshot?.bookingNumber || '').toUpperCase()
+            const dRef = String(orderDetail.sourceLabel || orderDetail.content?.source?.referenceNumber || '').toUpperCase()
+            const gate =
+              (validation?.bookingId ? allGates.find((b) => b.id === validation.bookingId) : null) ||
+              allGates.find((b) => {
+                const c = String(b.containerId || '').toUpperCase()
+                const bl = String(b.cargoDeclarationId || b.billOfLading || '').toUpperCase()
+                const bid = String(b.id || '').toUpperCase()
+                return (
+                  (c && dConts.includes(c)) ||
+                  (bl && bl !== 'N/A' && (bl === dBl || dRef.includes(bl))) ||
+                  (bid && (bid === dBk || dRef.includes(bid)))
+                )
+              }) ||
+              selectedBooking ||
+              {
+                id: validation?.bookingId || 'CHUA-CO-BOOKING-CONG',
+                containerId: dConts[0] || 'Chưa có Cont cổng',
+                bookingType: orderDetail.flow === 'IMPORT' ? 'Import' : 'Export',
+                billOfLading: 'Chưa có trên Lịch Hẹn Cổng',
+                bookingNumber: 'Chưa có trên Lịch Hẹn Cổng',
+                company: 'Chưa có Lịch Hẹn Cổng khớp',
+                status: 'Pending',
+                _noGateBooking: true
+              }
+            setSelectedBooking(gate)
+            setShowContainerDetailModal(false)
+            setShowEportSyncPopup(true)
+          }
+        }}
         onUpdated={async (updatedReview) => {
           const targetId = customsReviewTarget?.id
           const ver = updatedReview?.verification
