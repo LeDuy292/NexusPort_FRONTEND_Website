@@ -42,7 +42,9 @@ export default function CarrierBilling() {
     ...(data?.shifting || []).map(x => ({
       ...x,
       kind: 'shifting',
-      title: (x.chargeKind === 'damage' || String(x.code || '').startsWith('HH-')) ? 'Phí hư hỏng container' : 'Đảo container',
+      title: (x.chargeKind === 'power' || String(x.code || '').startsWith('DN-'))
+        ? 'Phí điện container lạnh'
+        : (x.chargeKind === 'damage' || String(x.code || '').startsWith('HH-')) ? 'Phí hư hỏng container' : 'Đảo container',
     })),
   ]
   useEffect(() => {
