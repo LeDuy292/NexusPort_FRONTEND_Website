@@ -4,4 +4,9 @@ export const truckColor = (bookingType) => (String(bookingType || '').toLowerCas
 export const truckPosition = (t) => (t?.block && t?.bay && t?.row
   ? `${t.block}.${String(t.bay).padStart(2, '0')}.${String(t.row).padStart(2, '0')}.${t.tier || 1}`
   : '')
-export const truckTitle = (t) => `Xe ${t.vehiclePlate}${t.driverName ? ` · ${t.driverName}` : ''} · ${isDropoffTruck(t) ? 'hạ' : 'lấy'} cont ${t.containerNo || '—'}${truckPosition(t) ? ` tại ${truckPosition(t)}` : ''}`
+export const truckTitle = (t) => `Xe ${t.vehiclePlate}${t.driverName ? ` · ${t.driverName}` : ''} · ${isDropoffTruck(t) ? 'hạ' : 'lấy'} cont ${t.containerNo || '—'}${t?.stage === 'DONE' ? ` · đã ${isDropoffTruck(t) ? 'hạ' : 'nhận'} cont, chờ ra cổng` : truckPosition(t) ? ` tại ${truckPosition(t)}` : ''}`
+// Xe đã nhận cont (lấy) hoặc đã hạ cont xong, đang chờ ra cổng
+export const isTruckDone = (t) => t?.stage === 'DONE'
+export const truckStatusText = (t) => (isTruckDone(t)
+  ? `đã ${isDropoffTruck(t) ? 'hạ' : 'nhận'} cont, chờ ra cổng`
+  : (truckPosition(t) || 'chưa có vị trí bãi'))
