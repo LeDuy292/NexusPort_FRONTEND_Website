@@ -22,6 +22,28 @@ const MAX_PHOTOS = 6
 
 const inputCls = 'w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100'
 
+// Kiểm tra số container theo ISO 6346: 3 chữ chủ sở hữu + U/J/Z + 6 số + 1 số kiểm tra
+const ISO_LETTER_VALUES = (() => {
+  const map = {}
+  let v = 10
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    if (v % 11 === 0) v += 1
+    map[ch] = v
+    v += 1
+  }
+  return map
+})()
+function isIso6346(no) {
+  if (!/^[A-Z]{3}[UJZ]\d{7}$/.test(no)) return false
+  let sum = 0
+  for (let i = 0; i < 10; i += 1) {
+    const ch = no[i]
+    const val = /\d/.test(ch) ? Number(ch) : ISO_LETTER_VALUES[ch]
+    sum += val * 2 ** i
+  }
+  return (sum % 11) % 10 === Number(no[10])
+}
+
 export default function DamageReport() {
   const navigate = useNavigate()
   const [yardContainers, setYardContainers] = useState([])
@@ -113,7 +135,9 @@ export default function DamageReport() {
 
   const submit = async () => {
     if (busy) return
-    // Mã container không bắt buộc: vẫn gửi báo cáo cho Dispatcher khi chưa biết mã container
+    // Mã container bắt buộc, đúng chuẩn ISO 6346 (4 chữ + 7 số, số cuối là số kiểm tra)
+    if (!containerNo) { setError('Vui lòng nhập mã container.'); return }
+    if (!isIso6346(containerNo)) { setError('Mã container không hợp lệ: cần 4 chữ cái + 7 chữ số theo chuẩn ISO 6346 (ví dụ TGHU9350075).'); return }
     if (description.trim().length < 5) { setError('Mô tả chi tiết hư hỏng (ít nhất vài từ).'); return }
     setBusy(true)
     setError('')
@@ -191,13 +215,15 @@ export default function DamageReport() {
       {/* Cột trái: container + mức độ + mô tả */}
       <div className="w-full lg:w-1/3 flex flex-col gap-4">
         <section className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative">
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã container <span className="text-slate-400 font-normal">(không bắt buộc)</span></label>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã container <span className="text-red-500">*</span></label>
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value.toUpperCase())}
             placeholder="Nhập mã container (ví dụ TGHU9350075)"
             maxLength={13}
+            required
+            aria-required="true"
             className={`${inputCls} tabular-nums uppercase placeholder:normal-case`}
           />
           {suggestions.length > 0 && (
