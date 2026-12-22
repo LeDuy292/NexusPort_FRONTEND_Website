@@ -8,9 +8,10 @@ import { callState, compareCalls } from './callPriority'
 import { matchesCallView, terminalView } from './callWorkflow'
 import { pageWindow } from './pageWindow'
 import { rememberTerminalCall, preloadTerminalCall } from './terminalNavigation'
+import { terminalStatusLabel } from './containerPresentation'
 
 export const Icon = ({ name, spinning = false, ...props }) => <span aria-hidden="true" className={`material-symbols-outlined${spinning ? ' tvo-spin-icon' : ''}`} {...props}>{name}</span>
-export const Status = ({ status }) => <span className={`tvo-pill tvo-${status.toLowerCase()}`}>{({ SCHEDULED: 'Chờ cập cảng', OPERATING: 'Đang khai thác', DEPARTED: 'Đã rời cảng', READY: 'Sẵn sàng xếp', BLOCKED: 'Chưa đủ điều kiện', LOADED: 'Đã xếp tàu', CANCELLED_NO_ARRIVAL: 'Đã hủy — chưa vào cảng', RETAINED_AT_PORT: 'Chưa xếp tàu — còn tại cảng', EXCLUDED: 'Đã đóng kế hoạch cũ' })[status] || status}</span>
+export const Status = ({ status }) => <span className={`tvo-pill tvo-${String(status || '').toLowerCase()}`}>{terminalStatusLabel(status)}</span>
 export function DataState({ error, reload }) {
   return <div className="tvo-data-state" role={error ? 'alert' : 'status'}>{error ? <Icon name="cloud_off" /> : <span className="tvo-spinner" aria-hidden="true" />}<strong>{error || 'Đang tải dữ liệu khai thác…'}</strong>{error && <button className="tvo-button" onClick={reload}>Thử lại</button>}</div>
 }
@@ -55,7 +56,7 @@ function CallList({ calls, outgoing, search, view, query }) {
         <div className="tvo-call-meta"><span><Icon name="schedule" />{outgoing ? 'ETD' : 'ETA'}: {timeVn(outgoing ? c.etd : c.eta)}</span></div>
         <div className="tvo-actual">{(outgoing ? c.departedAt : c.arrivedAt) ? `Thực tế: ${timeVn(outgoing ? c.departedAt : c.arrivedAt)}` : '\u00a0'}</div>
         {total > 0 ? <><div className="tvo-card-progress"><span>{outgoing ? 'Đã xếp tàu' : 'Đã hạ bãi'}</span><strong>{count(done)} <small>/ {count(total)} cont</small></strong></div><Progress done={done} total={total} orange={outgoing} /></> : <div className="tvo-card-progress"><span>{outgoing ? c.counts.imports > 0 ? 'Chuyến nhập khẩu' : 'Không có hàng xuất' : c.counts.exports > 0 ? 'Chuyến xuất khẩu' : 'Không có hàng nhập'}</span></div>}
-        <div className="tvo-card-footer"><span>{total > 0 && (outgoing ? `${count(c.counts.exports-c.counts.loaded-c.counts.excluded)} chờ xếp · ${count(c.counts.excluded)} không xếp` : `${count(c.counts.allocated)} đã phân bổ bãi`)}</span><strong>{total === 0 ? 'Chi tiết chuyến' : outgoing ? 'Kế hoạch xếp hàng' : 'Kế hoạch dỡ hàng'} <Icon name="arrow_forward" /></strong></div>
+        <div className="tvo-card-footer"><span>{total > 0 && (outgoing ? `${count(c.counts.exports-c.counts.loaded)} ${c.departed ? 'chưa xếp tàu' : 'chờ xếp'}` : `${count(c.counts.allocated)} đã phân bổ bãi`)}</span><strong>{total === 0 ? 'Chi tiết chuyến' : outgoing ? 'Kế hoạch xếp hàng' : 'Kế hoạch dỡ hàng'} <Icon name="arrow_forward" /></strong></div>
       </Link>
     })}</div>
     <Pagination total={list.length} size={5} page={page} onChange={setPage} label={outgoing ? 'Danh sách tàu rời cảng' : 'Danh sách tàu cập cảng'} />
@@ -69,14 +70,14 @@ export default function TerminalOverview() {
   const query = `?${new URLSearchParams({ date, q: search, view })}`
   const t = data?.totals
   return <div className="tvo-page">
-    <header className="tvo-header"><div><span className="tvo-eyebrow">ĐIỀU PHỐI KHAI THÁC</span><h1>Điều độ tàu & bãi</h1></div><div className="tvo-header-actions"><button className="tvo-button" disabled={loading} onClick={reload} aria-label="Tải lại dữ liệu"><Icon name="refresh" spinning={loading} /></button><button className="tvo-button" onClick={() => update('date',todayVn())}>Hôm nay</button><input aria-label="Ngày khai thác" className="tvo-input" type="date" value={date} onChange={e => e.target.value && update('date',e.target.value)} /></div></header>
+    <header className="tvo-header"><div><span className="tvo-eyebrow">ĐIỀU PHỐI KHAI THÁC</span><h1>Điều độ tàu & bãi</h1></div><div className="tvo-header-actions"><Link className="tvo-button" to="/departure-outcomes"><Icon name="inventory_2" />Container chưa xếp tàu</Link><button className="tvo-button" disabled={loading} onClick={reload} aria-label="Tải lại dữ liệu"><Icon name="refresh" spinning={loading} /></button><button className="tvo-button" onClick={() => update('date',todayVn())}>Hôm nay</button><input aria-label="Ngày khai thác" className="tvo-input" type="date" value={date} onChange={e => e.target.value && update('date',e.target.value)} /></div></header>
     {error && data && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
     {(!data && (loading || error)) ? <DataState {...{ loading, error, reload }} /> : data && <>
       <div className="tvo-kpis">{[
         ['directions_boat','Tàu cập cảng',t.arrivals,`${count(t.arrived)} đã cập · ${count(t.arrivals-t.arrived)} còn chờ`,'blue'],
         ['sailing','Tàu rời cảng',t.departures,`${count(t.departed)} đã rời · ${count(t.departures-t.departed)} còn chờ`,'orange'],
         ['move_to_inbox','Container nhập',t.imports,`${count(t.inYard)} đã hạ bãi · ${count(t.imports-t.inYard)} còn lại`,'blue'],
-        ['outbox','Container xuất',t.exports,`${count(t.loaded)} đã xếp tàu · ${count(t.exports-t.loaded-t.excluded)} còn lại · ${count(t.excluded)} không xếp`,'orange'],
+        ['outbox','Container xuất',t.exports,`${count(t.loaded)} đã xếp tàu · ${count(t.exports-t.loaded)} chưa xếp`,'orange'],
       ].map(([icon,label,value,note,color]) => <article className="tvo-kpi" key={label}><div className="tvo-kpi-title"><span>{label}</span><div className={`tvo-icon ${color}`}><Icon name={icon} /></div></div><strong>{count(value)}</strong><p>{note}</p></article>)}</div>
       <FlowDrawing totals={t} />
       {data.berths && <div className="tvo-call-meta" role="status"><Icon name="anchor" /><span>Tàu tại bến: <strong>{data.berths.occupied}/{data.berths.capacity}</strong></span></div>}
