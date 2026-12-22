@@ -34,6 +34,41 @@ async function fetchJson(url = '', method = 'GET', body = null) {
   return resp.status === 204 ? null : resp.json();
 }
 
+function sameValue(a, b) {
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+// Gộp các lần ghi dồn dập vào cùng một khóa: chỉ gửi giá trị cuối cùng sau một khoảng nghỉ ngắn.
+const WRITE_DELAY_MS = 300;
+const pendingWrites = new Map();
+
+function scheduleWrite(key) {
+  const existing = pendingWrites.get(key);
+  if (existing) {
+    clearTimeout(existing.timer);
+  }
+  const entry = existing || {};
+  if (!existing) {
+    entry.promise = new Promise((resolve) => { entry.resolve = resolve; });
+  }
+  entry.timer = setTimeout(() => {
+    pendingWrites.delete(key);
+    const value = memoryCache.get(key);
+    fetchJson(`/${encodeURIComponent(key)}`, 'PUT', { value })
+      .catch((err) => {
+        console.warn(`[remoteStateStore] Save "${key}" warning:`, err.message);
+        return null;
+      })
+      .then(entry.resolve);
+  }, WRITE_DELAY_MS);
+  pendingWrites.set(key, entry);
+  return entry.promise;
+}
+
 function notifyUpdated(key) {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('nexusport:remote_state_updated', { detail: { key } }));
@@ -79,15 +114,18 @@ export const remoteStateStore = {
 
   set: (key, value) => {
     const copy = cloneValue(value);
+    // Giá trị không đổi: không ghi lên server và không phát sự kiện (tránh vòng lặp đồng bộ -> ghi -> sự kiện -> đồng bộ)
+    if (memoryCache.has(key) && sameValue(memoryCache.get(key), copy)) {
+      return pendingWrites.get(key)?.promise || Promise.resolve(null);
+    }
     memoryCache.set(key, copy);
     notifyUpdated(key);
-    return fetchJson(`/${encodeURIComponent(key)}`, 'PUT', { value: copy }).catch((err) => {
-      console.warn(`[remoteStateStore] Save "${key}" warning:`, err.message);
-      return null;
-    });
+    return scheduleWrite(key);
   },
 
   remove: (key) => {
+    const pending = pendingWrites.get(key);
+    if (pending) { clearTimeout(pending.timer); pendingWrites.delete(key); pending.resolve(null); }
     memoryCache.delete(key);
     notifyUpdated(key);
     return fetchJson(`/${encodeURIComponent(key)}`, 'DELETE').catch((err) => {
@@ -97,6 +135,8 @@ export const remoteStateStore = {
   },
 
   clearAll: () => {
+    pendingWrites.forEach((p) => { clearTimeout(p.timer); p.resolve(null); });
+    pendingWrites.clear();
     memoryCache.clear();
     notifyUpdated('*');
     return fetchJson('', 'DELETE').catch((err) => {
