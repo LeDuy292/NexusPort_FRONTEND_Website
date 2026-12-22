@@ -233,7 +233,7 @@ const sidebarItems = [
   },
   {
     path: '/shipping-line/container-movements',
-    label: 'Cont Xếp Tàu & Hạ Bãi',
+    label: 'Cont Theo Chuyến Tàu',
     icon: 'swap_vert',
     roles: [ROLES.SHIPPING_LINE],
   },
