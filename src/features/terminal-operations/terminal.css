@@ -93,3 +93,14 @@
 .tvo-rollover-history ul{margin-top:8px;padding-left:18px;display:grid;gap:4px}
 .tvo-danger{color:#b91c1c;font-weight:600;font-size:13px}
 @media (max-width:900px){.tvo-rollover-body,.tvo-rollover-choices{grid-template-columns:1fr}.tvo-outcome-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.tvo-outcome-search{max-width:none;margin-left:0}}
+/* Lệnh lấy cont của nhánh lấy hàng về */
+.tvo-takeback{display:grid;gap:12px;margin:0 20px 20px;padding:16px;border:1px solid #f6d9c2;border-radius:12px;background:#fffaf5}
+.tvo-takeback-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tvo-takeback-head h3{font-size:14px;font-weight:700;color:#24394a}
+.tvo-takeback-note{font-size:12px;color:#6b4a2f;line-height:1.6}
+.tvo-takeback-booking{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
+.tvo-takeback-booking dt{font-size:11px;color:#718190;margin-bottom:4px}
+.tvo-takeback-booking dd{margin:0;font-size:13px;font-weight:650;color:#24394a}
+.tvo-takeback-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tvo-takeback-form .tvo-rollover-actions{grid-column:1/-1}
+@media (max-width:900px){.tvo-takeback-booking,.tvo-takeback-form{grid-template-columns:1fr}}
