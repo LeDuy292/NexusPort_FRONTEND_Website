@@ -102,6 +102,8 @@ export default function TienSaMap({
   const viewport = useRef(null),
     drag = useRef(null);
   const drawing = design;
+  // Xe không đứng ở ô nào trong bãi thì vẽ ở cổng
+  const gateTrucks = (trucks || []).filter((t) => t.stage === 'DONE' || !(t.block && t.bay > 0 && t.row > 0));
   const assignedRoute =
     navigation?.status === "available" &&
     navigation?.map?.terminalPlan?.version === operationalPlan.version
@@ -689,6 +691,43 @@ export default function TienSaMap({
                   </text>
                 </g>
               ))}
+              {/* Xe trong cảng chưa đứng ở ô nào (đã nhận/hạ cont xong chờ ra cổng, hoặc chưa xác định ô): chấm cạnh cổng */}
+              {gateTrucks.length > 0 && drawing.accessPoints[0] && (() => {
+                const gate = drawing.accessPoints[0];
+                const shown = gateTrucks.slice(0, 8);
+                return (
+                  <g data-gate-trucks={gateTrucks.length}>
+                    {shown.map((t, i) => {
+                      const cx = gate.x - 14 - i * 13;
+                      const cy = gate.y + (gate.width || 0) / 2 + 12;
+                      const color = truckColor(t.bookingType);
+                      return (
+                        <g key={`gate-truck-${t.vehiclePlate}-${t.containerNo}`} data-truck-dot={t.vehiclePlate}>
+                          <title>{truckTitle(t)}</title>
+                          <circle cx={cx} cy={cy} r="5" fill="none" stroke={color} strokeWidth="2">
+                            <animate attributeName="r" values="5;11" dur="1.6s" repeatCount="indefinite" />
+                            <animate attributeName="opacity" values="0.9;0" dur="1.6s" repeatCount="indefinite" />
+                          </circle>
+                          <circle cx={cx} cy={cy} r="5" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+                        </g>
+                      );
+                    })}
+                    {gateTrucks.length > shown.length && (
+                      <text
+                        transform={upright(gate.x - 14 - shown.length * 13, gate.y + (gate.width || 0) / 2 + 15)}
+                        x={gate.x - 14 - shown.length * 13}
+                        y={gate.y + (gate.width || 0) / 2 + 15}
+                        textAnchor="end"
+                        fontSize="9"
+                        fontWeight="800"
+                        fill="#334155"
+                      >
+                        +{gateTrucks.length - shown.length}
+                      </text>
+                    )}
+                  </g>
+                );
+              })()}
             </g>
         </svg>
       </div>
