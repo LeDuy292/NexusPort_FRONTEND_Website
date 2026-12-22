@@ -11,6 +11,7 @@ import Pagination from './Pagination'
 import { pageWindow } from './pageWindow'
 import './terminal.css'
 import { exportContainerLocation } from './containerPresentation'
+import { committedTerminalCall } from './terminalMutation'
 const YardOperationsDashboard = lazy(() => import('../../pages/Yard/YardOperationsDashboard'))
 
 function ConfirmDialog({ confirmation, busy, error, onClose, onSubmit, call }) {
@@ -68,7 +69,8 @@ export default function TerminalCall({ discharge = false }) {
       const result = await terminalService.act(body)
       // Use the committed version immediately; the history refresh must not leave
       // a window in which a rapid next action submits the previous version.
-      setData(previous => ({ ...result.call, history: previous?.history || [] }))
+      const committed = committedTerminalCall(result, call)
+      setData(previous => committedTerminalCall(result, previous))
       setNotice(({
         arrive: 'Đã xác nhận tàu cập cảng.',
         load: `Đã xác nhận xếp ${body.containerIds.length} container.`,
@@ -81,8 +83,10 @@ export default function TerminalCall({ discharge = false }) {
           detail: { voyageNumber: result.call.voyageNumber, vesselStatus: mappedVesselStatus },
         }))
       }
-      setConfirmation(null); setSelected([]); reload()
-      window.dispatchEvent(new CustomEvent('terminal-operations-updated'))
+      setConfirmation(null); setSelected([])
+      window.dispatchEvent(new CustomEvent('terminal-operations-updated', {
+        detail: { call: committed, historyIncluded: !!result.event },
+      }))
     } catch (e) {
       setActionError(terminalError(e))
       if (e.response?.status === 409) { setConfirmation(null); setSelected([]); reload() }
