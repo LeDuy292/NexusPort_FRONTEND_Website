@@ -12,6 +12,7 @@ import yardDischargeService from '../../services/yardDischargeService'
 import { renderableYardSlots } from '../../features/yard-design/positions'
 import { readYardView, writeYardView } from '../../features/yard-design/yardViewState'
 import { computeBlockDensity, getMergedYardSlotsForBlock } from '../../services/yardPlanningRules'
+import { isDropoffTruck, truckColor, truckPosition, truckTitle } from '../../features/yard-design/truckMarkers'
 import '../../features/yard-design/YardDesignPreview.css'
 
 const blockFromPosition = value => /^([A-G]\d{2})(?:[.\-]|$)/i.exec(String(value || '').replace(/^Block\s*/i, '').trim())?.[1]?.toUpperCase() || ''
@@ -52,6 +53,31 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
   // Đồng bộ danh sách giữ chỗ từ Gate Booking sang Sơ đồ bãi Tiên Sa
   const [localReservations, setLocalReservations] = useState(() => yardReservationStore.getReservations())
   const [inYardMap, setInYardMap] = useState(new Map())
+  const [trucks, setTrucks] = useState([])
+
+  // Xe đang trong cảng và ô xe đang lấy/hạ cont: dữ liệu nhỏ, làm mới 15s/lần khi tab đang hiển thị
+  useEffect(() => {
+    if (previewOnly) return undefined
+    let active = true
+    const loadTrucks = async () => {
+      if (document.hidden) return
+      try {
+        const list = await expressApiClient.get('/yard/trucks-in-yard')
+        if (active) setTrucks(Array.isArray(list) ? list : (list?.data || []))
+      } catch {
+        // giữ danh sách cũ nếu lỗi tạm thời
+      }
+    }
+    void loadTrucks()
+    const timer = setInterval(loadTrucks, 15000)
+    const onVisible = () => { if (!document.hidden) void loadTrucks() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [previewOnly])
 
   useEffect(() => {
     let active = true
@@ -237,6 +263,33 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
               <p className="yard-page-message" role="alert">{inventoryError}</p>
             )}
 
+            {!previewOnly && (
+              <div className="yard-truck-strip flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" aria-live="polite">
+                <strong className="flex items-center gap-1 text-slate-700">
+                  <span className="material-symbols-outlined text-base">local_shipping</span>
+                  Xe trong cảng: {trucks.length}
+                </strong>
+                <span className="flex items-center gap-1 text-slate-500"><i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: truckColor('pickup') }} /> Lấy cont</span>
+                <span className="flex items-center gap-1 text-slate-500"><i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: truckColor('dropoff') }} /> Hạ cont</span>
+                {trucks.map((t) => {
+                  const area = t.block ? layout.areas.find((a) => a.code === t.block) : null
+                  return (
+                    <button
+                      type="button"
+                      key={`${t.vehiclePlate}-${t.containerNo}`}
+                      title={truckTitle(t)}
+                      disabled={!area}
+                      onClick={() => area && choose(area)}
+                      className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 enabled:hover:bg-slate-100 enabled:cursor-pointer disabled:opacity-70"
+                    >
+                      <i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: truckColor(t.bookingType) }} />
+                      {t.vehiclePlate} · {isDropoffTruck(t) ? 'hạ' : 'lấy'} {t.containerNo || '—'} · {truckPosition(t) || 'chưa có vị trí bãi'}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <div hidden={detail}>
               <TienSaMap
                 layout={sourceLayout}
@@ -244,6 +297,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 onSelectArea={choose}
                 blockDensity={blockDensity}
                 autoLoadInventory={false}
+                trucks={trucks}
                 movement={activeMovement ? { fromBlock: blockFromPosition(activeMovement.from), toBlock: blockFromPosition(activeMovement.to) } : undefined}
               />
             </div>
@@ -263,6 +317,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 initialView={embedded ? undefined : urlView?.selection}
                 onViewChange={rememberPosition}
                 inventorySlots={mergedInventorySlots}
+                trucks={trucks.filter((t) => t.block === selected.code)}
                 density={blockDensity?.[selected.code]}
                 focusPosition={
                   blockFromPosition(activeMovement?.from) === selected.code
