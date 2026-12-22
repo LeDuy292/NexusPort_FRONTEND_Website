@@ -842,7 +842,9 @@ export default function ServiceOrderDetail({ orderId, initialTab = 'information'
             const remainingActive = await Promise.all(
               remainingCandidates.map(async (o) => (!o?.content?.delivery?.trips && o?.id ? await serviceOrdersApi.get(o.id).catch(() => o) : o))
             )
-            await manifestPortSyncService.unassignRejectedOrderFromGateBookings(result || order, remainingActive)
+            await manifestPortSyncService.unassignRejectedOrderFromGateBookings(result || order, remainingActive, {
+              releaseYardSlots: value.kind === 'CANCEL' && result?.status === 'CANCELLED',
+            })
           } catch {}
         }
       }
