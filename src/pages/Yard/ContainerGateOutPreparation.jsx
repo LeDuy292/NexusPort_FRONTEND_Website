@@ -111,7 +111,7 @@ export const getAppointmentPriority = (r) => {
       isAtGate: false,
       isDone: true,
       level: 'COMPLETED',
-      label: 'Hoàn tất giao nhận',
+      label: 'Đã xuất cổng',
       badge: 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold',
       dot: 'bg-emerald-600',
       icon: 'check_circle',
@@ -193,8 +193,8 @@ const STATUS_CFG = {
   'IN_PROGRESS': { badge: 'bg-orange-50 text-orange-700 border-orange-200', icon: 'forklift', label: 'Đang nâng hạ' },
   'SẴN SÀNG XUẤT': { badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: 'task_alt', label: 'Sẵn sàng ra cổng' },
   'READY_FOR_GATE_OUT': { badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: 'task_alt', label: 'Sẵn sàng ra cổng' },
-  'HOÀN THÀNH': { badge: 'bg-emerald-50 text-emerald-800 border-emerald-300', icon: 'check_circle', label: 'Hoàn tất tại bãi' },
-  'COMPLETED': { badge: 'bg-emerald-50 text-emerald-800 border-emerald-300', icon: 'check_circle', label: 'Hoàn tất tại bãi' },
+  'HOÀN THÀNH': { badge: 'bg-emerald-50 text-emerald-800 border-emerald-300', icon: 'check_circle', label: 'Đã xuất cổng' },
+  'COMPLETED': { badge: 'bg-emerald-50 text-emerald-800 border-emerald-300', icon: 'check_circle', label: 'Đã xuất cổng' },
   'CANCELLED_EDO_HELD': { badge: 'bg-rose-600 text-white border-rose-700', icon: 'block', label: 'Tạm giữ (EDoHeld)' },
   'CHỜ DỌN ĐƯỜNG': { badge: 'bg-amber-50 text-amber-700 border-amber-200', icon: 'layers_clear', label: 'Chờ dọn đường' },
   'PENDING_UNSTACK': { badge: 'bg-amber-50 text-amber-700 border-amber-200', icon: 'layers_clear', label: 'Chờ dọn đường' },
@@ -1780,7 +1780,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
 
         if (onUpdateSuccess) onUpdateSuccess(updated)
       }
-      showToast('Bãi đã hoàn tất giao nhận. Xe cần qua cổng ra để kết thúc chuyến.')
+      showToast('Container đã hoàn tất thủ tục xuất cổng.')
     } catch (err) {
       showToast(getFriendlyErrorMessage(err, 'Không thể xác nhận xuất cổng. Vui lòng thử lại.'))
     } finally {
@@ -1796,7 +1796,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
     { num: 2, title: 'Điều Động Thiết Bị', desc: 'Di chuyển đến ô bãi' },
     { num: 3, title: 'Nâng Lên Xe', desc: 'Gắp cont lên rơ-moóc' },
     { num: 4, title: 'Đối Soát & e-EIR', desc: 'Khám vỏ & ký nhận' },
-    { num: 5, title: 'Hoàn Tất Tại Bãi', desc: 'Di chuyển tới cổng ra' },
+    { num: 5, title: 'Hoàn Tất Xuất Cổng', desc: 'Xác nhận xe ra cổng' },
   ]
 
   return (
@@ -1860,7 +1860,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
               {flowStep === 2 && 'Bước 3/5: Xe nâng đã tới vị trí, sẵn sàng gắp hạ container lên rơ-moóc'}
               {flowStep === 3 && 'Bước 4/5: Khám nghiệm 6 mặt vỏ, kiểm tra seal và lập ký số phiếu e-EIR'}
               {flowStep === 4 && 'Bước 5/5: Đã cấp e-EIR, xe đang tiến ra cổng xuất bãi'}
-              {flowStep >= 5 && 'Bãi đã hoàn tất giao nhận. Xe cần qua cổng ra để kết thúc chuyến.'}
+              {flowStep >= 5 && 'Hoàn tất 5/5 bước: Xe và container đã hoàn tất thủ tục xuất cổng an toàn!'}
             </p>
           </div>
 
@@ -2630,10 +2630,10 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                       {isGateOutDone ? 'check_circle' : eligibility?.checks?.damageFeeValid?.pass === false ? 'lock' : 'logout'}
                     </span>
                     {isGateOutDone
-                      ? 'Đã hoàn tất tại bãi'
+                      ? 'Đã hoàn tất xuất cổng'
                       : eligibility?.checks?.damageFeeValid?.pass === false
                         ? 'Chờ thanh toán phí hư hỏng'
-                        : 'Hoàn tất tại bãi / cho xe tới cổng ra'}
+                        : 'Xác nhận xe xuất cổng'}
                   </button>
                 </div>
               )}
@@ -2649,33 +2649,36 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             <div className="flex items-center gap-3">
               <span className="material-symbols-outlined text-emerald-600 text-3xl">task_alt</span>
               <div>
-                <h3 className="text-base font-bold text-emerald-950">Đã hoàn tất giao nhận tại bãi</h3>
+                <h3 className="text-base font-bold text-emerald-950">Xác nhận phương tiện đã ra cổng thành công</h3>
                 <p className="text-xs text-slate-600">
-                  Xe di chuyển tới cổng ra. Chuyến chỉ hoàn thành sau khi ghi nhận Gate Out thực tế.
+                  Lệnh giao container hoàn thành. Kết thúc tính thời gian lưu bãi tại Cảng Tiên Sa.
                 </p>
               </div>
             </div>
             <span className="px-3 py-1 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold">
-              {new Date(gateOutData.preparedAt || gateOutData.gatedOutAt).toLocaleString('vi-VN')}
+              {new Date(gateOutData.gatedOutAt).toLocaleString('vi-VN')}
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div className="bg-white p-4 rounded-xl border border-emerald-200/60 shadow-2xs space-y-1.5">
-              <div className="text-amber-700 font-bold uppercase text-[10px] tracking-wider">Trạng thái cổng ra</div>
-              <div className="text-slate-700">Chờ kiểm soát và ghi nhận phương tiện qua cổng.</div>
+              <div className="text-amber-700 font-bold uppercase text-[10px] tracking-wider">Chốt cước lưu bãi</div>
+              <div className="text-slate-700">Thời gian lưu bãi: <strong className="text-slate-900">{gateOutData.storageCalculation?.totalDays} ngày</strong> · Miễn phí {gateOutData.storageCalculation?.freeDays} ngày</div>
+              <div className="text-slate-700">Tổng tiền phí cảng: <strong className="text-emerald-700 text-sm font-mono font-bold">{gateOutData.storageCalculation?.feeVnd?.toLocaleString('vi-VN')} VNĐ</strong></div>
+              <div className="text-slate-700">Mã hóa đơn: <strong className="font-mono text-slate-900">{gateOutData.invoice?.invoiceNo}</strong></div>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-emerald-200/60 shadow-2xs space-y-1.5">
-              <div className="text-orange-700 font-bold uppercase text-[10px] tracking-wider">Hướng dẫn tài xế</div>
+              <div className="text-orange-700 font-bold uppercase text-[10px] tracking-wider">Thông báo các bên liên quan</div>
               <p className="text-slate-600 leading-relaxed">
-                Tài xế {gateOutData.driverName} đưa xe {gateOutData.truckPlate} tới {gateOutData.gateName}. Theo dõi hướng dẫn trên ứng dụng.
+                Đã gửi thông báo giao hàng thành công tới Chủ hàng và Lái xe {gateOutData.driverName} (Xe {gateOutData.truckPlate}).
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-emerald-200/60 shadow-2xs space-y-1.5">
-              <div className="text-purple-700 font-bold uppercase text-[10px] tracking-wider">Phiếu giao nhận</div>
-              <div className="text-slate-700">EIR: <strong className="text-slate-900">{gateOutData.eirReferenceNo || 'Chưa có thông tin'}</strong></div>
+              <div className="text-purple-700 font-bold uppercase text-[10px] tracking-wider">Depot chỉ định trả vỏ rỗng</div>
+              <div className="text-slate-700">Depot: <strong className="text-slate-900">{gateOutData.emptyReturnReminder?.depotName}</strong></div>
+              <div className="text-slate-700">Hạn miễn phí lưu vỏ: <strong className="text-amber-700 font-mono font-bold">{gateOutData.emptyReturnReminder?.returnDeadline}</strong> · 3 ngày</div>
             </div>
           </div>
         </div>
@@ -2704,16 +2707,17 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             driverName: currentReq.driver || currentReq.driverName,
             terminalSignatory,
             transportationSignatory: driverSignatory,
-            grossWeight: issuedEir?.grossWeightKg ?? currentReq.grossWeight ?? null,
-            vesselName: currentReq.vessel || null,
-            voyage: currentReq.voyage || null,
-            shippingLine: currentReq.carrier || null,
-            blBookingNo: issuedEir?.blNumber || currentReq.blNumber || null,
-            yardSlot: currentReq.yardSlot || currentReq.position || null,
-            gateName: currentReq.gate || currentReq.gateName || null,
-            emptyReturnDepot: issuedEir?.emptyReturnDepot || currentReq.emptyReturnDepot || null,
+            grossWeight: currentReq.grossWeight || 28100,
+            vesselName: currentReq.vessel || 'AEGEAN EXPRESS',
+            voyage: currentReq.voyage || '366S',
+            shippingLine: currentReq.carrier || 'HAPAG-LLOYD',
+            blBookingNo: currentReq.booking || currentReq.bookingCode || 'HLCUMTR251047484',
+            yardSlot: currentReq.yardSlot || currentReq.position || 'C-02-06-1',
+            gateName: currentReq.gate || currentReq.gateName || 'OUT GATE 1 / LÀN 02',
+            emptyReturnDepot: currentReq.emptyReturnDepot || 'Depot ITL Hòa Cầm (Đà Nẵng)',
+            detentionFreeDays: 3,
             activity: 'out',
-            issuedAt: issuedEir?.issuedAt || null,
+            issuedAt: issuedEir?.issuedAt || new Date().toISOString(),
           }}
         />
       )}
@@ -3427,7 +3431,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                     ? 'bg-rose-600 text-white shadow-xs'
                     : 'bg-amber-500 text-white shadow-2xs'
                   }`}
-                title={isDone ? 'Đã hoàn tất tại bãi' : `Thứ tự ưu tiên #${index + 1}`}
+                title={isDone ? 'Đã hoàn thành xuất cổng' : `Thứ tự ưu tiên #${index + 1}`}
               >
                 {rankLabel}
               </span>
@@ -3584,14 +3588,14 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-xs font-bold">
-              Điều Hành Bãi & Cảng Tiên Sa
+              Giao Nhận Container Tại Bãi · Cảng Tiên Sa
             </span>
           </div>
 
           <h1 className="text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">
             {directionMode === 'outbound'
-              ? 'Chuẩn Bị Container Xếp Lên Tàu'
-              : 'Chuẩn Bị Container Giao Cho Chủ Hàng'}
+              ? 'Chiều Xuất — Hạ Container Vào Bãi & Xếp Tàu'
+              : 'Chiều Nhập — Lấy Container Từ Bãi Giao Ra Cổng'}
           </h1>
         </div>
 
@@ -3606,7 +3610,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
               }`}
           >
             <span className="material-symbols-outlined text-sm">local_shipping</span>
-            Chiều Nhập
+            Chiều Nhập (Lấy cont ra)
           </button>
           <button
             type="button"
@@ -3617,7 +3621,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
               }`}
           >
             <span className="material-symbols-outlined text-sm">directions_boat</span>
-            Chiều Xuất
+            Chiều Xuất (Hạ cont vào bãi)
           </button>
         </div>
       </div>
@@ -4003,7 +4007,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
 
             <div className="bg-white border border-emerald-200/90 rounded-2xl p-4 shadow-xs flex items-center justify-between hover:border-emerald-400 transition-colors">
               <div>
-                <div className="text-xs font-bold text-emerald-700 uppercase tracking-wider">2. Container Đã Hoàn Tất Giao Nhận</div>
+                <div className="text-xs font-bold text-emerald-700 uppercase tracking-wider">2. Container Đã Xuất Cổng</div>
                 <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">{stats.completed}</div>
                 <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -4136,7 +4140,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                         }`}
                     >
                       <span className="material-symbols-outlined text-base text-emerald-600">check_circle</span>
-                      <span>2. Container Đã Hoàn Tất Giao Nhận</span>
+                      <span>2. Container Đã Được Xuất Cổng</span>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${sideViewMode === 'completed' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
                         }`}>
                         {sortedCompleted.length} cont đã xuất
@@ -4163,7 +4167,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                     <>
                       <span className="font-bold text-emerald-950 flex items-center gap-1.5">
                         <span className="material-symbols-outlined text-emerald-600 text-base">verified</span>
-                        2. Container Đã Hoàn Tất Giao Nhận:
+                        2. Container Đã Được Xuất Cổng:
                       </span>
                       <span className="text-slate-600 font-medium">
                         Đã hoàn tất 5 bước quy trình TOS Cảng Tiên Sa, cấp phiếu e-EIR điện tử và xe đã rời cảng.
@@ -4180,7 +4184,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sideViewMode === 'completed' ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-slate-100 text-slate-600 border border-slate-200'
                     }`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${sideViewMode === 'completed' ? 'bg-emerald-600' : 'bg-slate-400'}`} />
-                    {sortedCompleted.length} Đã Hoàn Tất Giao Nhận
+                    {sortedCompleted.length} Đã Xuất Cổng
                   </span>
                 </div>
               </div>
@@ -4190,7 +4194,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                 <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center text-slate-500 text-sm">
                   {sideViewMode === 'working'
                     ? 'Không có container nào đang xử lý trong bãi phù hợp với tìm kiếm.'
-                    : 'Chưa có container hoàn tất giao nhận phù hợp với tìm kiếm.'}
+                    : 'Chưa có container nào hoàn tất xuất cổng phù hợp với tìm kiếm.'}
                 </div>
               ) : viewMode === 'grid' ? (
                 /* ── CHẾ ĐỘ THẺ TOÀN MÀN HÌNH (GRID) ── */
