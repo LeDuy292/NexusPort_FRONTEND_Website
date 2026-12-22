@@ -18,8 +18,18 @@ export function resolveYardRoute(navigation, target) {
       previous.edges.some(e => e.restricted || e.congestion > 0)) {
     return unavailable("Điều kiện đường đã thay đổi. Vui lòng chờ điều phối cập nhật tuyến trên mặt bằng mới.");
   }
+  return routeOnPlan(navigation, navigation.origin?.id, target, unavailable, "Đã cập nhật đường đi theo mặt bằng mới.");
+}
+
+// Lộ trình dự kiến cho xe chưa vào bãi: từ cổng vào (mặc định GATE-01) đến ô/khu đích, tính trên đồ thị đường hiện tại.
+export function planYardRoute(target, originId = "gate:GATE-01") {
+  const unavailable = (message) => ({ status: "unavailable", waypoints: [], message });
+  return routeOnPlan({ status: "available" }, originId, target, unavailable, "Lộ trình dự kiến từ cổng vào đến vị trí bãi.");
+}
+
+function routeOnPlan(navigation, originId, target, unavailable, message) {
   const nodes = new Map(plan.nodes.map(n => [n.id, n]));
-  const origin = nodes.get(navigation.origin?.id);
+  const origin = nodes.get(originId);
   const area = plan.areas.find(a => a.code === (target?.block || target?.location));
   const bay = target?.bay ?? 1;
   const validSlot = area && Number.isInteger(bay) && bay >= 1 && bay < area.planning.bayModules * 2 &&
@@ -65,6 +75,6 @@ export function resolveYardRoute(navigation, target) {
     ...navigation, map: { ...plan, terminalPlan: { version: plan.version } },
     mapVersion: plan.version, origin, destinationNode: destination, waypoints, segments,
     distanceMeters: null, estimatedSeconds: null,
-    message: "Đã cập nhật đường đi theo mặt bằng mới.",
+    message,
   };
 }
