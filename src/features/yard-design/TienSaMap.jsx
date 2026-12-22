@@ -13,6 +13,7 @@ import {
 } from "./geometry";
 import "./TienSaMap.css";
 import { getDensityTheme, formatDensityPercent } from './density';
+import { truckColor, truckTitle } from './truckMarkers';
 
 // Cache ngắn 15s dùng chung cho mọi modal/màn hình gọi TienSaMap mà không truyền sẵn blockDensity
 let sharedYardSnapshot = null;
@@ -76,6 +77,7 @@ export default function TienSaMap({
   blockDensity = null,
   inventory = null,
   autoLoadInventory = true,
+  trucks = null,
 }) {
   const design = useMemo(() => cleanDesign(layout), [layout]);
   const [autoInventory, setAutoInventory] = useState(() => sharedYardSnapshot);
@@ -431,6 +433,7 @@ export default function TienSaMap({
                 const divisions = area.planning.bayModules,
                   rows = area.planning.rows;
                 const activeCells = !movementFrom && !movementTo ? (densityInfo?.cells || []) : [];
+                const areaTrucks = trucks ? trucks.filter((t) => t.block === area.code && t.bay > 0 && t.row > 0 && t.row <= rows) : [];
                 return (
                   <g
                     key={area.code}
@@ -527,6 +530,22 @@ export default function TienSaMap({
                         pointerEvents="none"
                       />
                     )}
+                    {areaTrucks.map((t) => {
+                      const is40 = t.bay % 2 === 0;
+                      const startMod = is40 ? t.bay / 2 - 1 : (t.bay - 1) / 2;
+                      const [cx, cy] = pointInArea(area, (startMod + (is40 ? 1 : 0.5)) / divisions, (t.row - 0.5) / rows);
+                      const color = truckColor(t.bookingType);
+                      return (
+                        <g key={`truck-${t.vehiclePlate}-${t.containerNo}`} data-truck-dot={t.vehiclePlate} pointerEvents="visiblePainted">
+                          <title>{truckTitle(t)}</title>
+                          <circle cx={cx} cy={cy} r="5" fill="none" stroke={color} strokeWidth="2">
+                            <animate attributeName="r" values="5;11" dur="1.6s" repeatCount="indefinite" />
+                            <animate attributeName="opacity" values="0.9;0" dur="1.6s" repeatCount="indefinite" />
+                          </circle>
+                          <circle cx={cx} cy={cy} r="5" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+                        </g>
+                      );
+                    })}
                     <g transform={upright(...center)}>
                       <rect
                         x={center[0] - 16}
