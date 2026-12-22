@@ -152,7 +152,7 @@ function DetailView({ container: c, onBack }) {
           </Link>
           <Link to="/yard-staff/gate-out-preparation" className="px-4 h-10 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold flex items-center gap-2 transition-colors">
             <span className="material-symbols-outlined text-base">local_shipping</span>
-            Chuẩn bị xuất cổng
+            Giao nhận container tại bãi
           </Link>
         </div>
       </div>

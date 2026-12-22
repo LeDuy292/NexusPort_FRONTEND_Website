@@ -124,7 +124,7 @@ const sidebarItems = [
   },
   {
     path: '/yard-staff/gate-out-preparation',
-    label: 'Chuẩn Bị Xuất Cổng',
+    label: 'Giao Nhận Container Tại Bãi',
     icon: 'output',
     roles: [ROLES.YARD_OPERATOR],
   },
