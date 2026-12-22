@@ -1360,7 +1360,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             slotStatus: 'Available',
             eirReferenceNo: data?.eirReferenceNo || prev.eirReferenceNo,
           }))
-          showToast(`Container ${currentReq.containerId} đã gắp lên xe & sẵn sàng xuất cổng!`)
+          showToast((currentReq.isDropoff || currentReq.bookingType === 'dropoff') ? `Container ${currentReq.containerId} đã hạ vào bãi, xe rỗng sẵn sàng ra cổng!` : `Container ${currentReq.containerId} đã gắp lên xe & sẵn sàng xuất cổng!`)
         }
       },
       onContainerGatedOut: (data) => {
@@ -1564,7 +1564,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
         setFlowStep(2)
       }
       setStepError('')
-      showToast(`Thiết bị đã đến vị trí ${currentReq.position}. Bắt đầu nâng container.`)
+      showToast((currentReq.isDropoff || currentReq.bookingType === 'dropoff') ? 'Thiết bị đã đến chỗ xe đỗ. Bắt đầu hạ container vào bãi.' : `Thiết bị đã đến vị trí ${currentReq.position}. Bắt đầu nâng container.`)
     } catch (err) {
       const message = getFriendlyErrorMessage(err, 'Không thể cập nhật vị trí thiết bị.')
       setStepError(message)
@@ -1791,7 +1791,15 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
   // Máy chủ trả 'COMPLETED', còn thao tác tại trang và realtime đặt 'HOÀN THÀNH'
   const isGateOutDone = currentReq.status === 'COMPLETED' || currentReq.status === 'HOÀN THÀNH' || flowStep >= 5
 
-  const STEPS = [
+  // Chiều xuất (dropoff): HẠ cont từ xe xuống ô bãi; chiều nhập (pickup): NÂNG cont từ ô bãi lên xe
+  const isDropoff = currentReq.isDropoff === true || currentReq.bookingType === 'dropoff'
+  const STEPS = isDropoff ? [
+    { num: 1, title: 'Kiểm Tra Cổng', desc: 'Điều kiện nhận cont' },
+    { num: 2, title: 'Điều Động Thiết Bị', desc: 'Đến chỗ xe đỗ' },
+    { num: 3, title: 'Hạ Cont Vào Bãi', desc: 'Gắp cont xuống ô bãi' },
+    { num: 4, title: 'Đối Soát & e-EIR', desc: 'Khám vỏ & ký nhận' },
+    { num: 5, title: 'Xe Rỗng Ra Cổng', desc: 'Xác nhận xe ra cổng' },
+  ] : [
     { num: 1, title: 'Kiểm Tra Cổng', desc: 'Điều kiện giao cont' },
     { num: 2, title: 'Điều Động Thiết Bị', desc: 'Di chuyển đến ô bãi' },
     { num: 3, title: 'Nâng Lên Xe', desc: 'Gắp cont lên rơ-moóc' },
@@ -1856,11 +1864,11 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             </div>
             <p className="text-xs text-slate-500 mt-1">
               {flowStep === 0 && 'Bước 1/5: Đang kiểm tra 5 điều kiện cổng vào & tính hợp lệ của lệnh giao nhận'}
-              {flowStep === 1 && 'Bước 2/5: Điều động thiết bị nâng RTG/RS di chuyển tiếp cận ô bãi chỉ định'}
-              {flowStep === 2 && 'Bước 3/5: Xe nâng đã tới vị trí, sẵn sàng gắp hạ container lên rơ-moóc'}
+              {flowStep === 1 && (isDropoff ? 'Bước 2/5: Điều động thiết bị nâng RTG/RS đến chỗ xe đỗ để nhận container' : 'Bước 2/5: Điều động thiết bị nâng RTG/RS di chuyển tiếp cận ô bãi chỉ định')}
+              {flowStep === 2 && (isDropoff ? 'Bước 3/5: Thiết bị đã tới, sẵn sàng gắp container từ rơ-moóc hạ xuống ô bãi' : 'Bước 3/5: Xe nâng đã tới vị trí, sẵn sàng gắp hạ container lên rơ-moóc')}
               {flowStep === 3 && 'Bước 4/5: Khám nghiệm 6 mặt vỏ, kiểm tra seal và lập ký số phiếu e-EIR'}
-              {flowStep === 4 && 'Bước 5/5: Đã cấp e-EIR, xe đang tiến ra cổng xuất bãi'}
-              {flowStep >= 5 && 'Hoàn tất 5/5 bước: Xe và container đã hoàn tất thủ tục xuất cổng an toàn!'}
+              {flowStep === 4 && (isDropoff ? 'Bước 5/5: Đã cấp e-EIR, container nằm trong bãi, xe rỗng đang ra cổng' : 'Bước 5/5: Đã cấp e-EIR, xe đang tiến ra cổng xuất bãi')}
+              {flowStep >= 5 && (isDropoff ? 'Hoàn tất 5/5 bước: Container đã hạ vào bãi, xe rỗng đã ra cổng!' : 'Hoàn tất 5/5 bước: Xe và container đã hoàn tất thủ tục xuất cổng an toàn!')}
             </p>
           </div>
 
@@ -2275,7 +2283,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             {flowStep >= 4 && (
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-center text-xs font-semibold text-emerald-900 flex items-center justify-center gap-2">
                 <span className="material-symbols-outlined text-base text-emerald-600">task_alt</span>
-                Đã hoàn thành nâng container lên rơ-moóc và phát hành e-EIR
+                {isDropoff ? 'Đã hạ container vào ô bãi và phát hành e-EIR' : 'Đã hoàn thành nâng container lên rơ-moóc và phát hành e-EIR'}
               </div>
             )}
           </div>
@@ -2622,7 +2630,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                   className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-lg">receipt_long</span>
-                  {submitting ? 'Đang phát hành e-EIR...' : 'Xác nhận nâng lên xe và ký phát hành e-EIR'}
+                  {submitting ? 'Đang phát hành e-EIR...' : (isDropoff ? 'Xác nhận hạ cont vào bãi và ký phát hành e-EIR' : 'Xác nhận nâng lên xe và ký phát hành e-EIR')}
                 </button>
                 {!canIssueEir && (
                   <p className="text-[11px] text-rose-600 font-medium">
@@ -2656,7 +2664,7 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                         ? 'Chờ thanh toán phí hư hỏng'
                         : eligibility?.checks?.powerFeeValid?.pass === false
                           ? 'Chờ thanh toán phí điện'
-                          : 'Xác nhận xe xuất cổng'}
+                          : (isDropoff ? 'Xác nhận xe rỗng ra cổng' : 'Xác nhận xe xuất cổng')}
                   </button>
                 </div>
               )}
@@ -2922,9 +2930,9 @@ function PaginationBar({ currentPage, totalItems, pageSize, onPageChange, onPage
 function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) {
   const [directionMode, setDirectionMode] = useState('inbound') // 'inbound' | 'outbound'
   const [outboundRequests, setOutboundRequests] = useState([])
-  const [vesselFilter, setVesselFilter] = useState('ALL')
+  const vesselFilter = 'ALL' // Đã bỏ thanh lọc chuyến tàu: luôn hiển thị tất cả
   const [cargoTypeFilter, setCargoTypeFilter] = useState('ALL') // 'ALL' | 'REEFER' | 'IMO' | 'DRY'
-  const [outboundSortBy, setOutboundSortBy] = useState('LOADING_SEQ') // 'LOADING_SEQ' | 'URGENCY' | 'BLOCKING' | 'POD'
+  const outboundSortBy = 'LOADING_SEQ' // Đã bỏ ô sắp xếp: luôn theo thứ tự xếp tàu (Bay Plan)
   const [activeTab, setActiveTab] = useState('dispatch') // 'dispatch' | 'eir_ledger'
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'table'
   const [search, setSearch] = useState('')
@@ -3080,12 +3088,6 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
     }
   }, [outboundRequests])
 
-  // Danh sách các chuyến tàu thực tế có container trong CSDL
-  const outboundVessels = useMemo(() => {
-    const list = Array.from(new Set(outboundRequests.map(r => r.vessel).filter(Boolean)))
-    return ['ALL', ...list]
-  }, [outboundRequests])
-
   // Số lượng theo từng loại container (Cont Lạnh, IMO, Khô/Thường)
   const outboundCargoCounts = useMemo(() => {
     const vList = vesselFilter === 'ALL' ? outboundRequests : outboundRequests.filter(r => r.vessel === vesselFilter)
@@ -3154,13 +3156,10 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
     }
   }, [showToast])
 
+  // Hai chiều dùng chung danh sách lượt xe tại bãi (lọc theo chiều ở directionRequests)
   useEffect(() => {
-    if (directionMode === 'outbound') {
-      fetchOutbound()
-    } else {
-      if (onRefresh) onRefresh()
-    }
-  }, [directionMode, fetchOutbound, onRefresh])
+    if (onRefresh) onRefresh()
+  }, [directionMode, onRefresh])
 
   // Thao tác nghiệp vụ Chiều Xuất (Tích hợp API và DB thực tế)
   const handleUnstackMove = async (id) => {
@@ -3272,8 +3271,14 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
   }
 
   // Đồng bộ vị trí bãi thực tế từ Bản Đồ Bãi Tiên Sa (Yard Map & Reservations)
+  // Chiều nhập = lượt NÂNG cont từ bãi lên xe (pickup); chiều xuất = lượt HẠ cont từ xe vào bãi (dropoff)
+  const directionRequests = useMemo(
+    () => requests.filter(r => (directionMode === 'outbound') === (r.isDropoff === true || r.bookingType === 'dropoff')),
+    [requests, directionMode],
+  )
+
   const enrichedRequests = useMemo(() => {
-    return requests.map(r => {
+    return directionRequests.map(r => {
       const matchRes = yardReservations.find(res => {
         const resCont = (res.containerNo || res.containerId || '').trim().toUpperCase()
         const rCont = (r.containerId || '').trim().toUpperCase()
@@ -3297,7 +3302,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
       }
       return r
     })
-  }, [requests, yardReservations])
+  }, [directionRequests, yardReservations])
 
   // 1. Phân loại BÊN 1: Container Đang Làm trong bãi (Chờ tiếp nhận, Đang nâng hạ, Sẵn sàng xuất cổng)
   const workingRequests = useMemo(() => {
@@ -3391,8 +3396,8 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
 
   // Dữ liệu và phân trang Sổ cái e-EIR (Tab 3): CHỈ hiển thị các lệnh đã thực sự có mã e-EIR
   const eirList = useMemo(() => {
-    return requests.filter(r => Boolean(r.eirReferenceNo || r.eir_reference_no))
-  }, [requests])
+    return directionRequests.filter(r => Boolean(r.eirReferenceNo || r.eir_reference_no))
+  }, [directionRequests])
 
   const paginatedEir = useMemo(() => {
     const start = (eirPage - 1) * eirPageSize
@@ -3617,7 +3622,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
 
           <h1 className="text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">
             {directionMode === 'outbound'
-              ? 'Chiều Xuất — Hạ Container Vào Bãi & Xếp Tàu'
+              ? 'Chiều Xuất — Hạ Container Từ Xe Vào Bãi'
               : 'Chiều Nhập — Lấy Container Từ Bãi Giao Ra Cổng'}
           </h1>
         </div>
@@ -3650,338 +3655,8 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
       </div>
 
       {/* ── GIAO DIỆN CHÍNH THEO CHIỀU LÀM HÀNG ── */}
-      {directionMode === 'outbound' ? (
-        <div className="space-y-6">
-          {/* KPI Metrics Chiều Xuất */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between hover:border-amber-300 transition-colors">
-              <div>
-                <div className="text-xs font-semibold text-slate-500">Chờ dọn đường</div>
-                <div className="text-2xl font-black text-amber-600 font-mono mt-0.5">{outboundStats.pending}</div>
-                <div className="text-[11px] text-amber-700 font-semibold flex items-center gap-1 mt-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  Cần đảo chuyển tầng trên
-                </div>
-              </div>
-              <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-2xl">layers_clear</span>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between hover:border-orange-300 transition-colors">
-              <div>
-                <div className="text-xs font-semibold text-slate-500">Đang đảo chuyển ô tạm</div>
-                <div className="text-2xl font-black text-orange-600 font-mono mt-0.5">{outboundStats.inProgress}</div>
-                <div className="text-[11px] text-orange-700 font-semibold flex items-center gap-1 mt-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                  Cẩu bãi nhấc sang ô tạm
-                </div>
-              </div>
-              <div className="w-11 h-11 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-2xl">forklift</span>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between hover:border-indigo-300 transition-colors">
-              <div>
-                <div className="text-xs font-semibold text-slate-500">Đã giữ chỗ ô tạm</div>
-                <div className="text-2xl font-black text-indigo-600 font-mono mt-0.5">{outboundStats.reserved}</div>
-                <div className="text-[11px] text-indigo-700 font-semibold flex items-center gap-1 mt-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                  SlotReservation bảo vệ
-                </div>
-              </div>
-              <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-2xl">lock_clock</span>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between hover:border-emerald-300 transition-colors">
-              <div>
-                <div className="text-xs font-semibold text-slate-500">Sẵn sàng xếp tàu</div>
-                <div className="text-2xl font-black text-emerald-600 font-mono mt-0.5">{outboundStats.ready}</div>
-                <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Đủ 5 điều kiện · Sẵn sàng kéo
-                </div>
-              </div>
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-2xl">directions_boat</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quy chuẩn & Bộ lọc Chiều Xuất (Vessel & Container Type Filters) */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">
-            {/* Hàng 1: Lọc Chuyến Tàu Động & Sắp Xếp */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                  <span className="material-symbols-outlined text-sm text-orange-600">directions_boat</span>
-                  Chuyến tàu:
-                </span>
-                {outboundVessels.map(v => {
-                  const count = v === 'ALL'
-                    ? outboundRequests.length
-                    : outboundRequests.filter(r => r.vessel === v).length
-                  const isActive = vesselFilter === v
-                  return (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setVesselFilter(v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${isActive
-                        ? 'bg-orange-500 text-white shadow-2xs font-bold'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                    >
-                      <span>{v === 'ALL' ? 'Tất cả chuyến tàu' : v}</span>
-                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${isActive ? 'bg-orange-600 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>
-                        {count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/* Sắp xếp theo thứ tự làm hàng */}
-              <div className="flex items-center gap-2 self-start lg:self-auto">
-                <span className="text-xs font-semibold text-slate-500">Sắp xếp:</span>
-                <Select
-                  value={outboundSortBy}
-                  onChange={e => setOutboundSortBy(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-orange-500 cursor-pointer"
-                >
-                  <option value="LOADING_SEQ">⚓ Thứ tự xếp tàu (Đáy hầm lên trên - Bay Plan)</option>
-                  <option value="URGENCY">⚡ Mức độ ưu tiên dọn đường (Lead time 180m trước)</option>
-                  <option value="BLOCKING">📦 Cont bị đè nhiều nhất (Cần giải phóng sớm)</option>
-                  <option value="POD">🌐 Cảng dỡ hàng (POD)</option>
-                </Select>
-              </div>
-            </div>
-
-            {/* Hàng 2: Lọc Loại Container */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                  <span className="material-symbols-outlined text-sm text-orange-600">tune</span>
-                  Loại container:
-                </span>
-                {[
-                  { id: 'ALL', label: 'Tất cả loại cont', icon: 'apps', count: outboundCargoCounts.all },
-                  { id: 'REEFER', label: 'Cont Lạnh (Reefer)', icon: 'ac_unit', color: 'text-cyan-600', count: outboundCargoCounts.reefer },
-                  { id: 'IMO', label: 'Hàng Nguy Hiểm (IMO/DG)', icon: 'warning', color: 'text-rose-600', count: outboundCargoCounts.imo },
-                  { id: 'DRY', label: 'Cont Khô / Thường (Dry)', icon: 'inventory_2', color: 'text-amber-700', count: outboundCargoCounts.dry },
-                ].map(cat => {
-                  const isActive = cargoTypeFilter === cat.id
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setCargoTypeFilter(cat.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${isActive
-                        ? 'bg-slate-900 text-white shadow-2xs font-bold'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                    >
-                      <span className={`material-symbols-outlined text-sm ${isActive ? 'text-white' : cat.color}`}>
-                        {cat.icon}
-                      </span>
-                      <span>{cat.label}</span>
-                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${isActive ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}>
-                        {cat.count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Danh sách container chiều xuất */}
-          {outboundLoading ? (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-12 text-center shadow-xs">
-              <span className="material-symbols-outlined text-4xl text-orange-600 animate-spin mb-2">progress_activity</span>
-              <p className="text-xs text-slate-500 font-semibold">Đang tải danh sách container xuất tàu từ cơ sở dữ liệu...</p>
-            </div>
-          ) : filteredOutbound.length === 0 ? (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-12 text-center shadow-xs">
-              <span className="material-symbols-outlined text-4xl text-slate-400 mb-2">directions_boat</span>
-              <p className="text-sm font-bold text-slate-700">Chưa có container nào trong danh sách chuẩn bị xếp tàu</p>
-              <p className="text-xs text-slate-400 mt-1">Toàn bộ dữ liệu được đối soát trực tiếp từ danh sách xếp tàu Load List và sơ đồ Bay Plan thực tế.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {paginatedOutbound.map((item, index) => {
-                  const statusCfg = STATUS_CFG[item.status] || { badge: 'bg-slate-100 text-slate-700 border-slate-200', icon: 'info', label: item.status }
-                  const isReady = item.statusCode === 'READY_FOR_LOADING'
-                  const isReefer = item.reefer
-                  const unplugPercent = isReefer ? Math.min(100, Math.round((item.unpluggedMinutes / item.maxUnplugMinutes) * 100)) : 0
-                  const globalRank = (outboundPage - 1) * outboundPageSize + index + 1
-
-                  return (
-                    <div key={item.id} className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
-                      <div className="space-y-4">
-                        {/* Header card: Tàu, Thứ tự xếp cẩu, Trạng thái */}
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-md text-[11px] font-mono font-black bg-orange-500 text-white shadow-2xs" title={`Thứ tự thực hiện #${globalRank}`}>
-                                #{globalRank}
-                              </span>
-                              <span className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-orange-50 text-orange-700 border border-orange-200">
-                                {item.vessel} · {item.voyage}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
-                                Lượt cẩu #{item.loadingSequence}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-semibold mt-1">
-                              Cẩu bờ: <strong className="text-slate-800">{item.quayCrane}</strong> · {item.stowagePosition}
-                            </div>
-                          </div>
-
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${statusCfg.badge}`}>
-                            <span className="material-symbols-outlined text-sm">{statusCfg.icon}</span>
-                            {statusCfg.label}
-                          </span>
-                        </div>
-
-                        {/* Container ID & loại hàng */}
-                        <div className="border-t border-slate-100 pt-3">
-                          <div className="flex items-baseline justify-between flex-wrap gap-1">
-                            <span className="text-xl font-extrabold font-mono text-slate-900 tracking-tight">{item.containerId}</span>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {isReefer && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
-                                  <span className="material-symbols-outlined text-xs">ac_unit</span> Cont Lạnh
-                                </span>
-                              )}
-                              {(item.cargoType?.toLowerCase().includes('nguy hiểm') || item.cargo_type === 'dangerous') && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                  <span className="material-symbols-outlined text-xs">warning</span> IMO/DG
-                                </span>
-                              )}
-                              <span className="text-xs font-bold text-slate-700 px-2 py-0.5 bg-slate-100 rounded-md font-mono">{item.containerType}</span>
-                            </div>
-                          </div>
-                          <div className="text-xs text-slate-600 font-medium mt-0.5">{item.cargoType} · Cảng dỡ: <strong className="text-orange-700">{item.pod}</strong></div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">Hãng tàu: {item.carrier} · Số chì: {item.sealNumber}</div>
-                        </div>
-
-                        {/* Vị trí bãi & độ sâu stack */}
-                        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs space-y-1.5">
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500 font-medium">Vị trí bãi:</span>
-                            <span className="font-mono font-bold text-slate-900">{item.position} · Tầng {item.stackLevel}</span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500 font-medium">Container chắn trên:</span>
-                            <span className={`font-bold ${item.blockingContainers > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                              {item.blockingContainers > 0 ? `${item.blockingContainers} cont · Lead time ${item.plannedLeadTimeMinutes}m` : '0 cont · Mặt trên cùng'}
-                            </span>
-                          </div>
-                          {item.tempSlotReserved && (
-                            <div className="flex justify-between items-center text-[11px]">
-                              <span className="text-slate-500 font-medium">Ô tạm giữ chỗ:</span>
-                              <span className="font-mono font-bold text-indigo-700">{item.tempSlotReserved}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Bộ 5 điều kiện tiên quyết (Checklist Vàng) */}
-                        <div className="space-y-1 text-xs border-t border-slate-100 pt-3">
-                          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Đối soát 5 điều kiện xuất cảng:</div>
-                          <div className="grid grid-cols-2 gap-1 text-[11px]">
-                            <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                              <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span> 1. Đã hạ bãi
-                            </span>
-                            <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                              <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span> 2. Khớp Load List
-                            </span>
-                            <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                              <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span> 3. VGM: {item.vgmWeight}
-                            </span>
-                            <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                              <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span> 4. Hải quan thông quan
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 pt-0.5">
-                            <span className="material-symbols-outlined text-sm text-emerald-600">check_circle</span> 5. Không có cờ giữ
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="pt-4 border-t border-slate-100 flex items-center gap-2 mt-auto">
-                        {item.blockingContainers > 0 && item.statusCode !== 'READY_FOR_LOADING' && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleOpenUnstackModal(item, e)}
-                            className="flex-1 py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors cursor-pointer text-center"
-                          >
-                            Đảo cont chắn sang ô tạm
-                          </button>
-                        )}
-
-                        {!isReady ? (
-                          <button
-                            type="button"
-                            onClick={(e) => handleOpenReadyLoadingModal(item, e)}
-                            className="flex-1 py-2 px-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer text-center"
-                          >
-                            Chốt Sẵn Sàng Xếp Tàu
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => handleOpenDispatchTruckModal(item, e)}
-                            className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
-                          >
-                            <span className="material-symbols-outlined text-sm">local_shipping</span>
-                            Gọi Xe Kéo Ra Chân Cẩu
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={(e) => handleOpenEirReceipt(item, e)}
-                          className="p-2 rounded-xl text-slate-500 hover:text-orange-600 hover:bg-orange-50 border border-slate-200 hover:border-orange-200 transition-colors cursor-pointer"
-                          title="Xem phiếu giao nhận container điện tử (e-EIR) chuẩn Cảng Tiên Sa"
-                        >
-                          <span className="material-symbols-outlined text-sm">receipt_long</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => handleOpenHoldModal(item, e)}
-                          className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-colors"
-                          title="Áp cờ giữ (Hold) hoặc báo hãng tàu cắt rớt tàu (Shut-Out) — Tự động hủy & giải phóng ô tạm"
-                        >
-                          <span className="material-symbols-outlined text-sm">flag</span>
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
-              {/* THANH PHÂN TRANG CHIỀU XUẤT */}
-              {filteredOutbound.length > 0 && (
-                <PaginationBar
-                  currentPage={outboundPage}
-                  totalItems={filteredOutbound.length}
-                  pageSize={outboundPageSize}
-                  onPageChange={setOutboundPage}
-                  onPageSizeChange={setOutboundPageSize}
-                  pageSizeOptions={[6, 9, 12, 24]}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
+      {/* Chiều nhập và chiều xuất dùng chung một bảng điều độ; dữ liệu lọc theo chiều làm hàng */}
+      {(
 
         <>
           {/* ── KPI METRICS BAR CHUẨN DOANH NGHIỆP: ĐỐI SOÁT 2 BÊN VỚI BẢN ĐỒ BÃI ── */}
@@ -4030,7 +3705,7 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
 
             <div className="bg-white border border-emerald-200/90 rounded-2xl p-4 shadow-xs flex items-center justify-between hover:border-emerald-400 transition-colors">
               <div>
-                <div className="text-xs font-bold text-emerald-700 uppercase tracking-wider">2. Container Đã Xuất Cổng</div>
+                <div className="text-xs font-bold text-emerald-700 uppercase tracking-wider">{directionMode === 'outbound' ? '2. Đã Hạ Bãi & Xe Ra Cổng' : '2. Container Đã Xuất Cổng'}</div>
                 <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">{stats.completed}</div>
                 <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -4047,8 +3722,8 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-2">
             <div className="flex items-center gap-2">
               {[
-                { id: 'dispatch', label: 'Bảng Điều Độ Giao Nhận', icon: 'view_kanban', count: requests.length },
-                { id: 'eir_ledger', label: 'Sổ Cái Biên Bản e-EIR', icon: 'menu_book', count: requests.filter(r => Boolean(r.eirReferenceNo || r.eir_reference_no)).length },
+                { id: 'dispatch', label: 'Bảng Điều Độ Giao Nhận', icon: 'view_kanban', count: directionRequests.length },
+                { id: 'eir_ledger', label: 'Sổ Cái Biên Bản e-EIR', icon: 'menu_book', count: directionRequests.filter(r => Boolean(r.eirReferenceNo || r.eir_reference_no)).length },
               ].map(tab => {
                 const isActive = activeTab === tab.id
                 return (
@@ -4163,10 +3838,10 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                         }`}
                     >
                       <span className="material-symbols-outlined text-base text-emerald-600">check_circle</span>
-                      <span>2. Container Đã Được Xuất Cổng</span>
+                      <span>{directionMode === 'outbound' ? '2. Đã Hạ Bãi & Xe Ra Cổng' : '2. Container Đã Được Xuất Cổng'}</span>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${sideViewMode === 'completed' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
                         }`}>
-                        {sortedCompleted.length} cont đã xuất
+                        {sortedCompleted.length} {directionMode === 'outbound' ? 'cont đã hạ bãi' : 'cont đã xuất'}
                       </span>
                     </button>
                   </div>
@@ -4190,10 +3865,12 @@ function GateOutListView({ requests, loading, onSelect, onRefresh, showToast }) 
                     <>
                       <span className="font-bold text-emerald-950 flex items-center gap-1.5">
                         <span className="material-symbols-outlined text-emerald-600 text-base">verified</span>
-                        2. Container Đã Được Xuất Cổng:
+                        {directionMode === 'outbound' ? '2. Đã Hạ Bãi & Xe Ra Cổng:' : '2. Container Đã Được Xuất Cổng:'}
                       </span>
                       <span className="text-slate-600 font-medium">
-                        Đã hoàn tất 5 bước quy trình TOS Cảng Tiên Sa, cấp phiếu e-EIR điện tử và xe đã rời cảng.
+                        {directionMode === 'outbound'
+                          ? 'Container đã hạ vào ô bãi, cấp phiếu e-EIR và xe rỗng đã rời cảng.'
+                          : 'Đã hoàn tất 5 bước quy trình TOS Cảng Tiên Sa, cấp phiếu e-EIR điện tử và xe đã rời cảng.'}
                       </span>
                     </>
                   )}
