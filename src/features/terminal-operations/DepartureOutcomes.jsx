@@ -7,6 +7,9 @@ import Pagination from './Pagination'
 import { pageWindow } from './pageWindow'
 import DetailDialog from './DetailDialog'
 import { searchDepartureOutcomes } from './departureRows'
+import RolloverPanel from './RolloverPanel'
+import { rolloverSummary } from './rolloverPresentation'
+import useAuth from '../../hooks/useAuth'
 import './terminal.css'
 
 const money = value => value == null ? 'Chờ xác định' : `${Number(value).toLocaleString('vi-VN')} đ`
@@ -21,6 +24,7 @@ function Facts({ fields }) {
 }
 
 function OutcomeDetail({ outcomeId, onClose }) {
+  const { user } = useAuth()
   const { data: item, error, loading, reload } = useTerminalData(() => apiClient.get(`/node-api/terminal-departure-outcomes/${encodeURIComponent(outcomeId)}`).then(response => response.data.data), `departure-detail:${outcomeId}`, { autoRefresh: false })
   const cargo = item?.cargo || {}, voyage = item?.voyage || {}
   return <DetailDialog title={item ? `${item.containerNumber} · ${item.bookingNumber}` : 'Chi tiết booking rớt tàu'} onClose={onClose}>
@@ -33,6 +37,7 @@ function OutcomeDetail({ outcomeId, onClose }) {
           ['Vị trí hiện tại của lượt bãi', yardLocation(item)], ['Lý do', item.reason],
         ]} />
       </section>
+      <RolloverPanel item={item} role={user?.role} onChanged={reload} />
       <section className="tvo-panel"><div className="tvo-panel-heading"><h2>Thông tin hàng hóa của booking</h2></div>
         <Facts fields={[
           ['Mô tả hàng', cargo.commodity], ['Cỡ / loại container', cargo.type], ['Loại hàng', cargoNames[cargo.cargoType] || cargo.cargoType],
@@ -93,7 +98,7 @@ export default function DepartureOutcomes({ title = 'Cont rớt tàu' }) {
         <label className="tvo-search"><Icon name="search" /><input aria-label="Tìm container chưa xếp tàu" placeholder="Container, tàu, chuyến, booking…" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></label>
         <label className="tvo-arrival-filter">Tình trạng vào cảng<select className="tvo-input" aria-label="Tình trạng vào cảng" value={arrival} onChange={e => { setArrival(e.target.value); setPage(1) }}><option value="arrived">Đã vào cảng</option><option value="not-arrived">Chưa vào cảng</option><option value="all">Tất cả</option></select></label>
       </div>
-      <div className="tvo-table-scroll"><table className="tvo-table"><thead><tr><th>Container</th><th>Tàu / Chuyến</th><th>Booking</th><th>Trạng thái</th><th>Vị trí hiện tại</th><th>Ghi nhận</th><th /></tr></thead><tbody>{visible.slice(start, end).map(item => <tr key={item.id}><td><strong className="tvo-mono">{item.containerNumber}</strong></td><td>{item.vesselName}<small>{item.voyageNumber}</small></td><td>{item.bookingNumber}</td><td><Status status={item.outcome} /></td><td>{yardLocation(item)}</td><td>{time(item.recordedAt)}</td><td><button className="tvo-button" onClick={() => setSelected(item.id)}>Chi tiết</button></td></tr>)}</tbody></table></div>
+      <div className="tvo-table-scroll"><table className="tvo-table"><thead><tr><th>Container</th><th>Tàu / Chuyến</th><th>Booking</th><th>Trạng thái</th><th>Vị trí hiện tại</th><th>Ghi nhận</th><th>Hướng xử lý</th><th /></tr></thead><tbody>{visible.slice(start, end).map(item => <tr key={item.id}><td><strong className="tvo-mono">{item.containerNumber}</strong></td><td>{item.vesselName}<small>{item.voyageNumber}</small></td><td>{item.bookingNumber}</td><td><Status status={item.outcome} /></td><td>{yardLocation(item)}</td><td>{time(item.recordedAt)}</td><td>{rolloverSummary(item)}</td><td><button className="tvo-button" onClick={() => setSelected(item.id)}>Chi tiết</button></td></tr>)}</tbody></table></div>
       {!visible.length && <div className="tvo-empty"><Icon name="inventory_2" /><strong>Không có container phù hợp</strong></div>}
       <Pagination total={visible.length} size={10} page={page} onChange={setPage} label="Container chưa xếp tàu" />
     </section>}
