@@ -106,11 +106,6 @@ export default function CarrierBilling() {
     finally { setBusy(false) }
   }
   return <main className="carrier-billing-page">
-    <header className="carrier-billing-heading">
-      <div><h1>Chi phí &amp; thanh toán</h1><p>Theo dõi giao dịch, chi phí phát sinh và phiếu thanh toán theo từng lần.</p></div>
-      <button type="button" className="carrier-billing-button" disabled={isFetching || busy} onClick={() => void refetch()}><Icon name="refresh" className={isFetching ? 'animate-spin' : ''} />Làm mới</button>
-    </header>
-
     <div className="carrier-billing-overview">
       <section className="carrier-billing-balance" aria-label="Phí quá giờ chưa thanh toán">
         <div className="carrier-billing-card-label"><span>Quá giờ chưa thanh toán</span><span className="carrier-billing-icon"><Icon name="account_balance_wallet" /></span></div>
