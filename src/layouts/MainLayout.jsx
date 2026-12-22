@@ -300,6 +300,12 @@ const sidebarItems = [
     roles: [ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF],
   },
   {
+    path: '/carrier-eir',
+    label: 'Phiếu e-EIR',
+    icon: 'description',
+    roles: [ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF],
+  },
+  {
     path: '/drivers',
     label: 'Tài Xế & Phương Tiện',
     icon: 'local_shipping',
