@@ -325,7 +325,6 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                 initialView={embedded ? undefined : urlView?.selection}
                 onViewChange={rememberPosition}
                 inventorySlots={mergedInventorySlots}
-                trucks={trucks.filter((t) => t.block === selected.code)}
                 density={blockDensity?.[selected.code]}
                 focusPosition={
                   blockFromPosition(activeMovement?.from) === selected.code
