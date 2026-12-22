@@ -43,6 +43,7 @@ const YardOperations = lazy(() => import('./pages/Yard/YardOperations'))
 const YardOperationsDashboard = lazy(() => import('./pages/Yard/YardOperationsDashboard'))
 const TerminalOverview = lazy(() => import('./features/terminal-operations/TerminalOverview'))
 const TerminalCall = lazy(() => import('./features/terminal-operations/TerminalCall'))
+const DepartureOutcomes = lazy(() => import('./features/terminal-operations/DepartureOutcomes'))
 const YardMovementOperations = lazy(() => import('./pages/Yard/YardMovementOperations'))
 const ContainerGateOutPreparation = lazy(() => import('./pages/Yard/ContainerGateOutPreparation'))
 const ContainerDetail = lazy(() => import('./pages/Yard/ContainerDetail'))
@@ -139,6 +140,10 @@ function App() {
 
         {/* Toàn bộ các trang quản trị dùng chung cấu trúc Sidebar thông qua MainLayout */}
         <Route element={<MainLayout />}>
+          <Route element={<RoleRoute allowedRoles={[...YARD_VISIT_READERS, ROLES.GATE_OFFICER]} />}>
+            <Route path="/departure-outcomes" element={<DepartureOutcomes />} />
+            <Route path="/departure-outcomes/:id" element={<DepartureOutcomes />} />
+          </Route>
           <Route path="/service-orders" element={<Navigate to="/services" replace />} />
           <Route element={<RoleRoute allowedRoles={[ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF, ROLES.ADMINISTRATOR]} />}>
             <Route path="/services" element={<ServiceCatalogPage />} />

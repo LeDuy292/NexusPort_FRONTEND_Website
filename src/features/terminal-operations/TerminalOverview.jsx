@@ -10,7 +10,7 @@ import { pageWindow } from './pageWindow'
 import { rememberTerminalCall, preloadTerminalCall } from './terminalNavigation'
 
 export const Icon = ({ name, spinning = false, ...props }) => <span aria-hidden="true" className={`material-symbols-outlined${spinning ? ' tvo-spin-icon' : ''}`} {...props}>{name}</span>
-export const Status = ({ status }) => <span className={`tvo-pill tvo-${status.toLowerCase()}`}>{({ SCHEDULED: 'Chờ cập cảng', OPERATING: 'Đang khai thác', DEPARTED: 'Đã rời cảng', READY: 'Sẵn sàng xếp', BLOCKED: 'Chưa đủ điều kiện', LOADED: 'Đã xếp tàu', EXCLUDED: 'Không xếp chuyến này' })[status] || status}</span>
+export const Status = ({ status }) => <span className={`tvo-pill tvo-${status.toLowerCase()}`}>{({ SCHEDULED: 'Chờ cập cảng', OPERATING: 'Đang khai thác', DEPARTED: 'Đã rời cảng', READY: 'Sẵn sàng xếp', BLOCKED: 'Chưa đủ điều kiện', LOADED: 'Đã xếp tàu', CANCELLED_NO_ARRIVAL: 'Đã hủy — chưa vào cảng', RETAINED_AT_PORT: 'Chưa xếp tàu — còn tại cảng', EXCLUDED: 'Đã đóng kế hoạch cũ' })[status] || status}</span>
 export function DataState({ error, reload }) {
   return <div className="tvo-data-state" role={error ? 'alert' : 'status'}>{error ? <Icon name="cloud_off" /> : <span className="tvo-spinner" aria-hidden="true" />}<strong>{error || 'Đang tải dữ liệu khai thác…'}</strong>{error && <button className="tvo-button" onClick={reload}>Thử lại</button>}</div>
 }

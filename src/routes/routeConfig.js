@@ -19,6 +19,8 @@ export const YARD_VISIT_READERS = [
 export const YARD_VISIT_OPERATORS = [ROLES.ADMINISTRATOR, ROLES.DISPATCHER, ROLES.YARD_OPERATOR, ROLES.GATE_OFFICER]
 
 export const routeConfig = [
+  { path: '/departure-outcomes', allowedRoles: [...YARD_VISIT_READERS, ROLES.GATE_OFFICER] },
+  { path: '/departure-outcomes/:id', allowedRoles: [...YARD_VISIT_READERS, ROLES.GATE_OFFICER] },
   { path: '/dispatcher/terminal-operations', allowedRoles: [ROLES.DISPATCHER, ROLES.ADMINISTRATOR] },
   { path: '/dispatcher/terminal-operations/loading/:callKey', allowedRoles: [ROLES.DISPATCHER, ROLES.ADMINISTRATOR] },
   { path: '/dispatcher/terminal-operations/discharge/:callKey', allowedRoles: [ROLES.DISPATCHER, ROLES.ADMINISTRATOR] },
