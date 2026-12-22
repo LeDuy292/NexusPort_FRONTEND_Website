@@ -6,6 +6,7 @@ import {
   FileSearch,
   FileText,
   Loader2,
+  Lock,
   RotateCw,
   ShieldAlert,
   ShieldCheck,
@@ -42,17 +43,17 @@ const CLEARANCE_OPTIONS = [
 
 const VERDICT_META = {
   AI_PASSED: {
-    label: 'AI Đánh giá: Đạt chuẩn',
+    label: 'Hợp lệ',
     cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     icon: CheckCircle2,
   },
   AI_WARNING: {
-    label: 'AI Đánh giá: Cần kiểm tra kỹ',
+    label: 'Cần kiểm tra',
     cls: 'bg-amber-50 text-amber-800 border-amber-200',
     icon: AlertTriangle,
   },
   AI_FAILED: {
-    label: 'AI Đánh giá: Phát hiện sai lệch',
+    label: 'Sai lệch',
     cls: 'bg-rose-50 text-rose-800 border-rose-200',
     icon: XCircle,
   },
@@ -86,6 +87,7 @@ export default function CustomsVerificationModal({
   orderNumberHint,
   onClose,
   onUpdated,
+  onApproved,
 }) {
   const [loading, setLoading] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -222,6 +224,7 @@ export default function CustomsVerificationModal({
 
   const handleApprove = async () => {
     if (!orderId) return
+    const wasAlreadyApproved = currentStatus === 'CUSTOMS_APPROVED'
     setSubmitting(true)
     setError('')
     setNotice('')
@@ -236,8 +239,11 @@ export default function CustomsVerificationModal({
       setReviewData(data)
       syncFormFromData(data)
       setShowRejectBox(false)
-      setNotice('Đã xác nhận giấy tờ Hải quan hợp lệ! Bạn có thể tiếp tục duyệt lệnh cổng cho đơn này.')
+      setNotice(wasAlreadyApproved
+        ? 'Đã cập nhật xác nhận Hải quan! Đang chuyển sang màn hình đối chiếu & duyệt cont...'
+        : 'Đã xác nhận giấy tờ Hải quan hợp lệ! Đang chuyển sang màn hình đối chiếu & duyệt cont...')
       onUpdated?.(data)
+      onApproved?.(data, wasAlreadyApproved)
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Không thể xác nhận Hải quan.')
     } finally {
@@ -278,34 +284,34 @@ export default function CustomsVerificationModal({
     <div className="fixed inset-0 z-[85] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-xs font-sans">
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 bg-gradient-to-r from-white via-slate-50 to-sky-50/70 border-b border-slate-200 text-slate-900 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-2xs">
               <ShieldCheck size={20} />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm sm:text-base font-bold tracking-tight">
-                  Kiểm Duyệt & Xác Nhận Hải Quan (Azure AI Vision OCR)
+                <h3 className="text-sm sm:text-base font-bold tracking-tight text-slate-900">
+                  Kiểm Duyệt & Xác Nhận Hải Quan (OCR)
                 </h3>
-                <span className="px-2 py-0.5 rounded-md bg-white/10 font-mono text-[11px] font-bold">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-mono text-[11px] font-bold">
                   {reviewData?.orderNumber || orderNumberHint || '—'}
                 </span>
                 {reviewData?.flow && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     reviewData.flow === 'IMPORT'
-                      ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
-                      : 'bg-orange-500/20 text-orange-200 border border-orange-400/30'
+                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                      : 'bg-orange-50 text-orange-700 border-orange-200'
                   }`}>
                     {reviewData.flow === 'IMPORT' ? 'Hàng Nhập (10...)' : 'Hàng Xuất (30...)'}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-300 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {reviewData?.companyName ? `${reviewData.companyName} · ` : ''}
-                Chứng từ nguồn: <strong className="font-mono text-white">{reviewData?.sourceLabel || '—'}</strong>
+                Chứng từ nguồn: <strong className="font-mono text-slate-800">{reviewData?.sourceLabel || '—'}</strong>
                 {reviewData?.expectedContainers?.length > 0 && (
-                  <> · Container: <strong className="font-mono text-white">{reviewData.expectedContainers.join(', ')}</strong></>
+                  <> · Container: <strong className="font-mono text-slate-800">{reviewData.expectedContainers.join(', ')}</strong></>
                 )}
               </p>
             </div>
@@ -319,15 +325,15 @@ export default function CustomsVerificationModal({
               type="button"
               onClick={handleRunOcr}
               disabled={scanning || loading || docsList.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition shadow-2xs"
             >
               {scanning ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-              <span>{scanning ? 'Đang quét OCR...' : verification?.scannedAt ? 'Quét lại OCR AI' : 'Phân tích OCR AI'}</span>
+              <span>{scanning ? 'Đang quét OCR...' : verification?.scannedAt ? 'Quét lại OCR' : 'Phân tích OCR'}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer transition"
+              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer transition"
               aria-label="Đóng"
             >
               <X size={16} />
@@ -492,7 +498,7 @@ export default function CustomsVerificationModal({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <Sparkles size={15} className="text-indigo-600" />
-                    <span className="font-bold text-slate-900">Phân tích tự động Azure AI Vision OCR</span>
+                    <span className="font-bold text-slate-900">Kết quả đối chiếu OCR</span>
                   </div>
                   {verdictMeta ? (
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${verdictMeta.cls}`}>
@@ -500,13 +506,13 @@ export default function CustomsVerificationModal({
                       {verdictMeta.label}
                     </span>
                   ) : (
-                    <span className="text-[11px] text-slate-500">Chưa chạy phân tích OCR</span>
+                    <span className="text-[11px] text-slate-500">Chưa quét OCR</span>
                   )}
                 </div>
 
                 {verification?.scannedAt ? (
                   <>
-                    {/* Kết luận tổng hợp Hợp lệ / Sai lệch chi tiết */}
+                    {/* Kết luận gọn & dễ đọc */}
                     <div className={`rounded-xl border p-3 space-y-2 ${
                       verification.aiVerdict === 'AI_PASSED'
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
@@ -514,38 +520,28 @@ export default function CustomsVerificationModal({
                           ? 'bg-rose-50 border-rose-200 text-rose-950'
                           : 'bg-amber-50 border-amber-200 text-amber-950'
                     }`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="font-bold text-xs leading-snug">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-bold text-xs">
                           {verification.aiVerdict === 'AI_PASSED'
-                            ? '✓ KẾT LUẬN AI: CHỨNG TỪ HẢI QUAN HỢP LỆ'
+                            ? '✓ Hồ sơ Hải quan hợp lệ'
                             : verification.aiVerdict === 'AI_FAILED'
-                              ? '✕ KẾT LUẬN AI: PHÁT HIỆN SAI LỆCH / KHÔNG HỢP LỆ'
-                              : '⚠ KẾT LUẬN AI: CẦN DISPATCHER KIỂM TRA THỦ CÔNG'}
+                              ? '✕ Phát hiện sai lệch'
+                              : '⚠ Cần kiểm tra thủ công'}
                         </div>
-                        <span className="text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-white/80 border border-current/15 shrink-0 font-bold">
-                          {passCount}/{totalChecks} tiêu chí đạt ({matchScore}%)
+                        <span className="text-[10.5px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-white/85 border border-current/15 shrink-0 font-bold">
+                          {passCount}/{totalChecks} đạt ({matchScore}%)
                         </span>
                       </div>
 
-                      {aiSummaryText && (
-                        <p className="text-[11px] leading-relaxed">{aiSummaryText}</p>
-                      )}
-
                       {ocrExt.imageCaption && (
                         <div className="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/75 border border-current/15">
-                          <strong>AI nhìn thấy trong ảnh:</strong> <span className="italic">"{ocrExt.imageCaption}"</span>
-                          {Array.isArray(ocrExt.imageTags) && ocrExt.imageTags.length > 0 && (
-                            <span className="text-[10px] opacity-75"> ({ocrExt.imageTags.slice(0, 6).join(', ')})</span>
-                          )}
+                          <strong>Nội dung ảnh:</strong> <span className="italic">"{ocrExt.imageCaption}"</span>
                         </div>
                       )}
 
                       {aiIssues.length > 0 && (
-                        <div className="space-y-1 pt-1 border-t border-current/10">
-                          <div className="text-[10px] font-bold uppercase tracking-wide opacity-80">
-                            Chi tiết các điểm sai lệch / cần lưu ý ({aiIssues.length}):
-                          </div>
-                          <ul className="space-y-1 text-[11px]">
+                        <div className="space-y-1.5 pt-1.5 border-t border-current/10">
+                          <ul className="space-y-1 text-[11px] leading-snug">
                             {aiIssues.map((iss, idx) => (
                               <li key={`${iss.title}-${idx}`} className="flex items-start gap-1.5">
                                 <span className={`font-bold shrink-0 ${iss.severity === 'FAIL' ? 'text-rose-700' : 'text-amber-700'}`}>
@@ -558,7 +554,7 @@ export default function CustomsVerificationModal({
                             ))}
                           </ul>
                           {verification.aiVerdict === 'AI_FAILED' && reviewData?.canApprove && (
-                            <div className="pt-1.5">
+                            <div className="pt-1">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -570,9 +566,9 @@ export default function CustomsVerificationModal({
                                   setRejectReason(autoReason || aiSummaryText)
                                   setShowRejectBox(true)
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer transition"
+                                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer transition"
                               >
-                                Dùng kết quả sai lệch AI để Từ chối / Yêu cầu bổ sung →
+                                Dùng lý do này để Từ chối →
                               </button>
                             </div>
                           )}
@@ -598,32 +594,32 @@ export default function CustomsVerificationModal({
 
                     {/* Checklist đối chiếu tự động */}
                     {aiChecks.length > 0 && (
-                      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                         <table className="w-full text-left border-collapse text-[11px]">
                           <thead>
-                            <tr className="bg-slate-100/80 text-slate-600 text-[10px] uppercase">
-                              <th className="py-1.5 px-2.5">Tiêu chí</th>
-                              <th className="py-1.5 px-2.5">OCR đọc được</th>
-                              <th className="py-1.5 px-2.5">Đơn ePort</th>
-                              <th className="py-1.5 px-2 text-center">KQ</th>
+                            <tr className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider border-b border-slate-200">
+                              <th className="py-2 px-3">Tiêu chí đối chiếu</th>
+                              <th className="py-2 px-2.5">OCR đọc được</th>
+                              <th className="py-2 px-2.5">Đơn ePort</th>
+                              <th className="py-2 px-2.5 text-center w-14">KQ</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {aiChecks.map((chk) => (
-                              <tr key={chk.key} title={chk.note}>
-                                <td className="py-1.5 px-2.5 font-semibold text-slate-800">
+                              <tr key={chk.key} title={chk.note} className="hover:bg-slate-50/60">
+                                <td className="py-2 px-3 font-semibold text-slate-800">
                                   <div>{chk.label}</div>
-                                  <div className="text-[10px] font-normal text-slate-500">{chk.note}</div>
+                                  <div className="text-[10px] font-normal text-slate-500 leading-snug mt-0.5">{chk.note}</div>
                                 </td>
-                                <td className="py-1.5 px-2.5 font-mono text-slate-800">{chk.ocrValue || '—'}</td>
-                                <td className="py-1.5 px-2.5 font-mono text-slate-600">{chk.expectedValue || '—'}</td>
-                                <td className="py-1.5 px-2 text-center">
+                                <td className="py-2 px-2.5 font-mono text-slate-800">{chk.ocrValue || '—'}</td>
+                                <td className="py-2 px-2.5 font-mono text-slate-500">{chk.expectedValue || '—'}</td>
+                                <td className="py-2 px-2.5 text-center">
                                   {chk.status === 'PASS' ? (
-                                    <span className="inline-flex px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">Đạt</span>
+                                    <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200 text-[10px]">Đạt</span>
                                   ) : chk.status === 'FAIL' ? (
-                                    <span className="inline-flex px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold border border-rose-200">Lệch</span>
+                                    <span className="inline-flex px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200 text-[10px]">Lệch</span>
                                   ) : (
-                                    <span className="inline-flex px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold border border-amber-200">Xem</span>
+                                    <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200 text-[10px]">Xem</span>
                                   )}
                                 </td>
                               </tr>
@@ -634,152 +630,173 @@ export default function CustomsVerificationModal({
                     )}
                   </>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 bg-white p-3 rounded-lg border border-dashed border-indigo-200">
-                    <p className="text-[11px] text-slate-600">
-                      Bấm <strong>Phân tích OCR AI</strong> để Azure AI Vision tự động đọc số tờ khai 12 số, phân luồng, trạng thái thông quan và đối chiếu số container.
-                    </p>
+                  <div className="rounded-xl bg-white p-5 border border-dashed border-indigo-200 text-center space-y-3">
+                    <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 mx-auto flex items-center justify-center border border-indigo-100">
+                      <Sparkles size={20} />
+                    </div>
+                    <div className="space-y-1 max-w-sm mx-auto">
+                      <div className="font-bold text-slate-900 text-xs">Chưa có dữ liệu phân tích OCR AI</div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Bấm <strong>Phân tích OCR AI</strong> để Azure AI Vision tự động trích xuất số tờ khai 12 số, MST, phân luồng, trạng thái thông quan và đối chiếu với đơn ePort. Thông tin trích xuất sẽ hiển thị ở chế độ chỉ đọc ngay sau khi quét.
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={handleRunOcr}
                       disabled={scanning || docsList.length === 0}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer shadow-sm transition"
                     >
-                      {scanning ? 'Đang quét...' : 'Quét ngay'}
+                      {scanning ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                      <span>{scanning ? 'Đang phân tích OCR AI...' : 'Phân tích OCR AI ngay'}</span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Form xác nhận độc lập của Dispatcher */}
-              <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wide">
-                    Thông tin xác nhận Hải quan (Dispatcher)
-                  </h4>
-                  {verification?.verifiedAt && (
-                    <span className="text-[11px] text-slate-500">
-                      Cập nhật bởi <strong>{verification.verifiedByName || 'Dispatcher'}</strong> · {formatDateTime(verification.verifiedAt)}
-                    </span>
-                  )}
-                </div>
+              {/* Thông tin trích xuất từ OCR (CHỈ HIỂN THỊ SAU KHI QUÉT OCR & CHỈ ĐỌC - KHÔNG CHO CHỈNH SỬA) */}
+              {verification?.scannedAt && (() => {
+                const channelLabel = CHANNEL_OPTIONS.find((o) => o.value === customsChannel)?.label || 'Chưa xác định'
+                const channelTone = customsChannel === 'GREEN'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : customsChannel === 'YELLOW'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : customsChannel === 'RED'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                const clearanceLabel = CLEARANCE_OPTIONS.find((o) => o.value === clearanceStatus)?.label || 'Chưa xác định'
+                const clearanceTone = clearanceStatus === 'PENDING_INSPECTION'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : clearanceStatus
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Số tờ khai Hải quan (12 số VNACCS)
-                    </label>
-                    <input
-                      type="text"
-                      value={declarationNumber}
-                      onChange={(e) => setDeclarationNumber(e.target.value)}
-                      placeholder={reviewData?.flow === 'EXPORT' ? 'VD: 306123456789' : 'VD: 106123456789'}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Mã số thuế doanh nghiệp (MST)
-                    </label>
-                    <input
-                      type="text"
-                      value={taxCode}
-                      onChange={(e) => setTaxCode(e.target.value)}
-                      placeholder="VD: 0400123456"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Phân luồng tờ khai
-                    </label>
-                    <select
-                      value={customsChannel}
-                      onChange={(e) => setCustomsChannel(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-indigo-500"
-                    >
-                      {CHANNEL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Trạng thái thông quan
-                    </label>
-                    <select
-                      value={clearanceStatus}
-                      onChange={(e) => setClearanceStatus(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-indigo-500"
-                    >
-                      {CLEARANCE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3.5 shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-bold text-slate-900 text-xs tracking-tight">
+                          Thông tin xác nhận Hải quan (Dispatcher)
+                        </h4>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">
+                          <Lock size={10} />
+                          <span>Từ OCR · Chỉ đọc</span>
+                        </span>
+                      </div>
+                      {verification?.verifiedAt && (
+                        <span className="text-[10.5px] text-slate-500">
+                          Cập nhật bởi <strong className="text-slate-700">{verification.verifiedByName || 'Dispatcher'}</strong> · {formatDateTime(verification.verifiedAt)}
+                        </span>
+                      )}
+                    </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Ghi chú kiểm duyệt Hải quan
-                  </label>
+                    {/* Lưới 4 ô dữ liệu chỉ đọc gọn đẹp */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-3 py-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Số tờ khai Hải quan (12 số VNACCS)
+                        </div>
+                        <div className="mt-1 font-mono tabular-nums text-[13px] font-bold text-slate-900">
+                          {declarationNumber || <span className="text-slate-400 font-sans font-normal text-xs">Chưa trích xuất được</span>}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-3 py-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Mã số thuế doanh nghiệp (MST)
+                        </div>
+                        <div className="mt-1 font-mono tabular-nums text-[13px] font-bold text-slate-900">
+                          {taxCode || <span className="text-slate-400 font-sans font-normal text-xs">Chưa trích xuất được</span>}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-3 py-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Phân luồng tờ khai
+                        </div>
+                        <div className="mt-1.5">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${channelTone}`}>
+                            {channelLabel}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-3 py-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Trạng thái thông quan
+                        </div>
+                        <div className="mt-1.5">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${clearanceTone}`}>
+                            {clearanceLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Ghi chú nội bộ của Dispatcher */}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Ghi chú kiểm duyệt Hải quan <span className="font-normal text-slate-400">(không bắt buộc)</span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={dispatcherNote}
+                        onChange={(e) => setDispatcherNote(e.target.value)}
+                        placeholder="Ghi chú nội bộ khi đối chiếu tờ khai & mã vạch qua khu vực giám sát..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-xs focus:outline-none focus:border-indigo-500 resize-none transition"
+                      />
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {/* Khung nhập lý do từ chối nếu mở (hoạt động cả trước và sau khi quét OCR) */}
+              {showRejectBox && (
+                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-2.5">
+                  <div className="font-bold text-rose-800 text-[11px]">
+                    Chọn hoặc nhập lý do từ chối / yêu cầu bổ sung giấy tờ Hải quan:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REJECT_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setRejectReason(preset)}
+                        className={`px-2 py-1 rounded-md text-[10px] border cursor-pointer text-left transition ${
+                          rejectReason === preset
+                            ? 'bg-rose-600 text-white border-rose-600 font-semibold'
+                            : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-100'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                   <textarea
                     rows={2}
-                    value={dispatcherNote}
-                    onChange={(e) => setDispatcherNote(e.target.value)}
-                    placeholder="Ghi chú nội bộ khi đối chiếu tờ khai & mã vạch qua khu vực giám sát..."
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-indigo-500 resize-none"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Nhập lý do cụ thể gửi về cho Doanh nghiệp vận tải..."
+                    className="w-full px-3 py-2 rounded-lg border border-rose-300 bg-white text-xs focus:outline-none focus:border-rose-500 resize-none"
                   />
-                </div>
-
-                {/* Khung nhập lý do từ chối nếu mở */}
-                {showRejectBox && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
-                    <div className="font-bold text-rose-800 text-[11px]">
-                      Chọn hoặc nhập lý do từ chối / yêu cầu bổ sung giấy tờ Hải quan:
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {REJECT_PRESETS.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setRejectReason(preset)}
-                          className={`px-2 py-1 rounded-md text-[10px] border cursor-pointer text-left transition ${
-                            rejectReason === preset
-                              ? 'bg-rose-600 text-white border-rose-600 font-semibold'
-                              : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-100'
-                          }`}
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
-                      placeholder="Nhập lý do cụ thể gửi về cho Doanh nghiệp vận tải..."
-                      className="w-full px-3 py-2 rounded-lg border border-rose-300 bg-white text-xs focus:outline-none focus:border-rose-500 resize-none"
-                    />
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowRejectBox(false)}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold cursor-pointer"
-                      >
-                        Hủy
-                      </button>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleReject}
-                        className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        {submitting ? 'Đang gửi...' : 'Xác nhận Từ chối Hải quan'}
-                      </button>
-                    </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectBox(false)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleReject}
+                      className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {submitting ? 'Đang gửi...' : 'Xác nhận Từ chối Hải quan'}
+                    </button>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -787,7 +804,9 @@ export default function CustomsVerificationModal({
         {/* Footer Actions */}
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="text-[11px] text-slate-500">
-            Xác nhận Hải quan là bước kiểm duyệt độc lập trước khi duyệt lịch hẹn & cấp lệnh vào cổng.
+            {verification?.scannedAt
+              ? 'Xác nhận Hải quan là bước kiểm duyệt độc lập trước khi duyệt lịch hẹn & cấp lệnh vào cổng.'
+              : 'Vui lòng bấm Phân tích OCR AI để trích xuất thông tin trước khi xác nhận Hải quan hợp lệ.'}
           </div>
           <div className="flex items-center gap-2">
             {reviewData?.canApprove && (
@@ -803,9 +822,14 @@ export default function CustomsVerificationModal({
                 </button>
                 <button
                   type="button"
-                  disabled={submitting || loading}
+                  disabled={submitting || loading || !verification?.scannedAt}
+                  title={!verification?.scannedAt ? 'Vui lòng chạy Phân tích OCR AI trước khi xác nhận Hải quan hợp lệ' : ''}
                   onClick={handleApprove}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm"
+                  className={`px-4 py-2 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold text-xs cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm ${
+                    currentStatus === 'CUSTOMS_APPROVED'
+                      ? 'bg-blue-600 hover:bg-blue-700'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
                 >
                   {submitting ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={15} />}
                   <span>
