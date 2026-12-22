@@ -96,31 +96,6 @@ export default function CarrierEirPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white border border-chalk rounded-2xl p-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-signal-orange text-2xl">receipt_long</span>
-            <h1 className="text-xl font-black text-carbon tracking-tight">
-              Phiếu Giao Nhận Container Điện Tử (e-EIR)
-            </h1>
-          </div>
-          <p className="text-xs text-slate mt-1">
-            Tra cứu, xem bản chuẩn A4 có mã QR và in / tải PDF toàn bộ phiếu e-EIR cảng đã phát hành cho doanh nghiệp của bạn.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => loadDocuments(search)}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-carbon text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer disabled:opacity-50 self-start sm:self-auto"
-        >
-          <span className={`material-symbols-outlined text-sm ${loading ? 'animate-spin' : ''}`}>refresh</span>
-          <span>Làm mới</span>
-        </button>
-      </div>
-
       {/* Filter bar */}
       <div className="bg-white border border-chalk rounded-2xl p-4 flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
         <div className="relative flex-1 max-w-md">
