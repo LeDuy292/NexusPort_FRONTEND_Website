@@ -253,6 +253,7 @@ export default function GateBookingRequests() {
   const [customsReviewTarget, setCustomsReviewTarget] = useState(null)
   const [eportValidationMap, setEportValidationMap] = useState({})
   const processedEportOrderRef = useRef(new Set())
+  const approvingRef = useRef(false)
   const [manifestSyncVersion, setManifestSyncVersion] = useState(0)
   const [yardResVersion, setYardResVersion] = useState(0)
   const [isCompanySectionCollapsed, setIsCompanySectionCollapsed] = useState(false)
@@ -2677,9 +2678,34 @@ export default function GateBookingRequests() {
   }
 
   // Xác nhận Phê duyệt Handler
+  // Duyệt lịch hẹn cổng trong DB theo mã booking (lịch sinh từ bản khai chỉ có mã, id thật nằm ở bảng bookings).
+  const approveGateBookingInDb = async (target) => {
+    const isUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '').trim())
+    let id = [target.realId, target.dbId, target.id].find(isUuid)
+    const code = String(target.bookingCode || target.id || '').trim()
+    if (!id && code) {
+      const page = await bookingService.getBookings({ search: code, pageSize: 10 })
+      const items = Array.isArray(page) ? page : (page?.items || page?.data || [])
+      id = items.find(b => String(b.bookingCode || b.bookingNumber || '').trim().toUpperCase() === code.toUpperCase())?.id
+    }
+    if (!id) throw new Error(`Lịch hẹn ${code} chưa đồng bộ vào hệ thống cổng. Đợi vài giây rồi duyệt lại.`)
+    await bookingService.approveBooking(id)
+    return id
+  }
+  const errorMessage = (error) => {
+    const body = error?.response?.data
+    const details = body?.Errors || body?.errors
+    return (details ? Object.values(details).flat().join(' ') : body?.Message || body?.message || error?.message) || 'Lỗi không xác định'
+  }
+
   const handleConfirmApproval = async (overrideTargets = null) => {
     if (!selectedBooking) return
+    // Chặn bấm lặp khi lần duyệt trước còn đang chạy
+    if (approvingRef.current) { showToast('⏳ Đang duyệt, vui lòng đợi hoàn tất.', 'error'); return }
+    approvingRef.current = true
     setLoading(true)
+    const approvalFailures = []
+    const pendingWrites = []
     try {
       const realId = selectedBooking.realId || selectedBooking.id
 
@@ -2729,6 +2755,7 @@ export default function GateBookingRequests() {
           ? batchApproveList
           : (orderContainersList && orderContainersList.length > 0 ? orderContainersList : [selectedBooking])
 
+      showToast(`⏳ Đang duyệt ${targets.length} container và gửi Bill…`)
       const nowIso = new Date().toISOString()
       const approvedAtStr = new Date().toLocaleString('vi-VN')
       const storedFees = remoteStateStore.get('NEXUSPORT_STORAGE_FEES', {}) || {}
@@ -2836,7 +2863,7 @@ export default function GateBookingRequests() {
             licenseNumber: tLicense,
             phone: tPhone,
           })
-          await manifestPortSyncService.updateGeneratedGateBookingStatus(targetBooking.id, {
+          pendingWrites.push(manifestPortSyncService.updateGeneratedGateBookingStatus(targetBooking.id, {
             status: 'Approved',
             approvedAt: approvedAtStr,
             approvedBy: 'Dispatcher',
@@ -2865,9 +2892,13 @@ export default function GateBookingRequests() {
             ...(tOrderFleet?.documents ? { eportDocuments: tOrderFleet.documents, documents: tOrderFleet.documents } : {}),
             ...(tOrderFleet?.driverSnapshot ? { driverSnapshot: tOrderFleet.driverSnapshot } : {}),
             ...(tOrderFleet?.vehicle ? { vehicleSnapshot: tOrderFleet.vehicle } : {}),
-          })
+          }))
+          // Duyệt thật lịch hẹn cổng trong DB (trước đây chỉ ghi vào bản khai nên lịch kẹt "Chờ điều độ duyệt")
+          pendingWrites.push(approveGateBookingInDb(targetBooking)
+            .catch(err => approvalFailures.push(`${targetBooking.containerId || targetBooking.id}: ${errorMessage(err)}`)))
         } else {
-          await bookingService.approveBooking(targetBooking.realId || targetBooking.id).catch(() => { })
+          pendingWrites.push(approveGateBookingInDb(targetBooking)
+            .catch(err => approvalFailures.push(`${targetBooking.containerId || targetBooking.id}: ${errorMessage(err)}`)))
         }
 
         storedFees[targetBooking.id] = tStorageData
@@ -2942,12 +2973,14 @@ export default function GateBookingRequests() {
               sourceEvidenceReference: selectedBooking.cargoDeclarationId || selectedBooking.id
             })
           } catch (syncErr) {
-            console.warn('Could not push billingResult to eport order', syncErr)
+            approvalFailures.push(`Gửi phí cho đơn ePort ${targetEport.number || targetEport.id}: ${errorMessage(syncErr)}`)
           }
         }
       } catch (e) {
-        console.warn('Could not save storage fee / port bill', e)
+        approvalFailures.push(`Lưu bill/phí lưu bãi: ${errorMessage(e)}`)
       }
+      // Chờ toàn bộ lệnh duyệt/ghi chạy song song hoàn tất trước khi báo kết quả
+      await Promise.all(pendingWrites)
 
       const updatedIds = new Set(enrichedTargets.map(t => t.id))
       const updatedConts = new Set(enrichedTargets.map(t => t.containerId))
@@ -3009,7 +3042,9 @@ export default function GateBookingRequests() {
       }
       void loadAllEportRequests?.()
 
-      showToast(
+      if (approvalFailures.length) {
+        showToast(`⚠️ Chưa duyệt xong: ${approvalFailures.join(' · ')}`, 'error')
+      } else showToast(
         enrichedTargets.length > 1
           ? `🟢 Đã duyệt toàn bộ ${enrichedTargets.length} container trong Booking & Gửi 1 Bill Tổng (${totalBillStr}) sang Đơn vị Vận tải!`
           : `🟢 Đã duyệt Booking ${selectedBooking.id}${assignedPlate ? ` (${assignedPlate}${assignedDriver ? ` · ${assignedDriver}` : ''})` : ''}!`
@@ -3026,6 +3061,7 @@ export default function GateBookingRequests() {
       const reason = details ? Object.values(details).flat().join(' ') : body?.Message || body?.message || error.message
       showToast(`⚠️ ${reason || 'Không thể duyệt booking. Vui lòng thử lại.'}`, 'error')
     } finally {
+      approvingRef.current = false
       setLoading(false)
     }
   }
