@@ -1,40 +1,48 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import apiClient from '../../services/apiClient'
-import { terminalError, timeVn } from './terminalService'
-import { Icon, Status } from './TerminalOverview'
+import { timeVn } from './terminalService'
+import { useTerminalData } from './useTerminalData'
+import { DataState, Icon, Status } from './TerminalOverview'
+import Pagination from './Pagination'
+import { pageWindow } from './pageWindow'
 import './terminal.css'
 
-const money = value => value == null ? 'Chờ cảng xác nhận biểu phí đã đăng ký' : `${Number(value).toLocaleString('vi-VN')} đ`
+const money = value => value == null ? 'Chờ xác định' : `${Number(value).toLocaleString('vi-VN')} đ`
+const yardLocation = item => item.currentYardLocation || (item.outcome === 'CANCELLED_NO_ARRIVAL' ? 'Chưa vào cảng' : 'Chờ xác nhận vị trí bãi')
 export default function DepartureOutcomes() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const container = params.get('exportContainerId')
-  const [items,setItems] = useState([]), [error,setError] = useState(''), [loading,setLoading] = useState(true)
-  useEffect(()=>{
-    const abort=new AbortController()
-    setLoading(true);setError('')
-    apiClient.get(`/node-api/terminal-departure-outcomes${id?`/${encodeURIComponent(id)}`:''}`,{
-      params:container?{exportContainerId:container}:undefined,signal:abort.signal,
-    }).then(response=>setItems(id?[response.data.data]:response.data.data.items))
-      .catch(e=>{if(!abort.signal.aborted)setError(terminalError(e))})
-      .finally(()=>{if(!abort.signal.aborted)setLoading(false)})
-    return ()=>abort.abort()
-  },[id,container])
-  return <div className="tvo-page">
-    <Link className="tvo-back" to="/departure-outcomes"><Icon name="arrow_back" />Container chưa xếp tàu</Link>
-    <header className="tvo-header"><div><span className="tvo-eyebrow">KẾT QUẢ ĐỐI SOÁT TÀU RỜI CẢNG</span><h1>Container chưa được xếp tàu</h1><p>Trạng thái tiếp nhận, hàng lưu tại cảng và phí đăng ký được theo dõi riêng.</p></div></header>
-    {loading && <p role="status">Đang tải kết quả đối soát…</p>}
-    {error && <div className="tvo-alert" role="alert">{error}</div>}
-    {!loading && !error && !items.length && <div className="tvo-empty">Chưa có kết quả phù hợp.</div>}
-    {items.map(item=><article className="tvo-panel" key={item.id}>
-      <div className="tvo-panel-heading"><h2>{item.containerNumber}</h2><Status status={item.outcome} /></div>
-      <p>{item.vesselName} · Chuyến {item.voyageNumber} · Booking {item.bookingNumber}</p>
-      <p>{item.reason}</p><p>Ghi nhận: {timeVn(item.recordedAt)}</p>
-      {item.outcome==='RETAINED_AT_PORT' && <p>Vị trí hiện tại: <strong>{item.currentYardLocation || (item.physicalStatus==='in_yard'?'Cần điều độ đối soát vị trí':'Chưa có vị trí lưu bãi hiện tại')}</strong>{item.recordedYardLocation && ` · Khi đối soát: ${item.recordedYardLocation}`}. Việc tàu rời cảng không kết thúc lượt lưu bãi của container này.</p>}
-      <div className="tvo-alert"><strong>Giữ nguyên toàn bộ phí dịch vụ đã đăng ký.</strong><p>Cả trường hợp chưa vào cảng và đã vào nhưng chưa xếp tàu đều không được tự động miễn hoặc hoàn phí. Các khoản đã thanh toán vẫn được ghi nhận.</p></div>
-      {item.charges?.length ? <div className="tvo-table-scroll"><table className="tvo-table"><thead><tr><th>Đăng ký dịch vụ</th><th>Tổng phí</th><th>Đã thanh toán</th><th>Còn phải trả</th><th /></tr></thead><tbody>{item.charges.map(charge=><tr key={charge.orderId}><td>{charge.number}</td><td>{money(charge.total)}</td><td>{money(charge.paidAmount)}</td><td>{money(charge.amountDue)}</td><td><Link to={`/services?orderId=${encodeURIComponent(charge.orderId)}`}>Xem phí và thanh toán</Link></td></tr>)}</tbody></table></div> : <p>Chưa có đăng ký dịch vụ liên kết để hiển thị số tiền. Nghĩa vụ phí đăng ký vẫn được giữ nguyên.</p>}
-      {!id && <Link className="tvo-button" to={`/departure-outcomes/${item.id}`}>Xem chi tiết</Link>}
-    </article>)}
+  const [search, setSearch] = useState(''), [page, setPage] = useState(1)
+  const { data, error, loading, reload } = useTerminalData(() =>
+    apiClient.get(`/node-api/terminal-departure-outcomes${id ? `/${encodeURIComponent(id)}` : ''}`, {
+      params: container ? { exportContainerId: container } : undefined,
+    }).then(response => ({ items: id ? [response.data.data] : response.data.data.items })),
+    `departure-outcomes:${id || ''}:${container || ''}`)
+  const items = data?.items || []
+  const visible = items.filter(item => `${item.containerNumber} ${item.vesselName} ${item.voyageNumber} ${item.bookingNumber}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
+  const { start, end } = pageWindow(visible.length, 10, page)
+  return <div className="tvo-page tvo-outcomes">
+    {id && <Link className="tvo-back" to="/departure-outcomes"><Icon name="arrow_back" />Container chưa xếp tàu</Link>}
+    <header className="tvo-header"><div><span className="tvo-eyebrow">KẾT QUẢ XẾP TÀU</span><h1>Container chưa xếp tàu</h1></div><button className="tvo-button" onClick={reload} disabled={loading} aria-label="Tải lại kết quả"><Icon name="refresh" spinning={loading} /></button></header>
+    {error && data && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
+    {!data && (loading || error) ? <DataState {...{ error, reload }} /> : <>
+      {!id && <section className="tvo-panel">
+        <div className="tvo-panel-heading"><h2>Container chưa xếp khi tàu rời cảng</h2><span className="tvo-count">{items.length}{items.length === 50 ? ' gần nhất' : ''}</span></div>
+        <div className="tvo-loading-controls"><label className="tvo-search"><Icon name="search" /><input aria-label="Tìm container chưa xếp tàu" placeholder="Container, tàu, chuyến, booking…" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></label></div>
+        <div className="tvo-table-scroll"><table className="tvo-table"><thead><tr><th>Container</th><th>Tàu / Chuyến</th><th>Booking</th><th>Trạng thái</th><th>Vị trí hiện tại</th><th>Ghi nhận</th><th /></tr></thead><tbody>{visible.slice(start, end).map(item => <tr key={item.id}><td><strong className="tvo-mono">{item.containerNumber}</strong></td><td>{item.vesselName}<small>{item.voyageNumber}</small></td><td>{item.bookingNumber}</td><td><Status status={item.outcome} /></td><td>{yardLocation(item)}</td><td>{timeVn(item.recordedAt)}</td><td><Link className="tvo-button" to={`/departure-outcomes/${item.id}`}>Chi tiết</Link></td></tr>)}</tbody></table></div>
+        {!visible.length && <div className="tvo-empty"><Icon name="inventory_2" /><strong>Không có container phù hợp</strong></div>}
+        <Pagination total={visible.length} size={10} page={page} onChange={setPage} label="Container chưa xếp tàu" />
+      </section>}
+      {id && items.map(item => <React.Fragment key={item.id}>
+        <section className="tvo-panel"><div className="tvo-panel-heading"><h2 className="tvo-mono">{item.containerNumber}</h2><Status status={item.outcome} /></div>
+          <dl className="tvo-outcome-facts"><div><dt>Tàu / Chuyến</dt><dd>{item.vesselName}<small>{item.voyageNumber}</small></dd></div><div><dt>Booking</dt><dd>{item.bookingNumber}</dd></div><div><dt>Vị trí hiện tại</dt><dd>{yardLocation(item)}</dd></div><div><dt>Ghi nhận</dt><dd>{timeVn(item.recordedAt)}</dd></div></dl>
+        </section>
+        <section className="tvo-panel"><div className="tvo-panel-heading"><div><h2>Phí dịch vụ</h2><p>Tính đủ phí đã đăng ký.</p></div></div>
+          {item.charges?.length ? <div className="tvo-table-scroll"><table className="tvo-table"><thead><tr><th>Đăng ký dịch vụ</th><th>Tổng phí</th><th>Đã thanh toán</th><th>Còn phải trả</th><th /></tr></thead><tbody>{item.charges.map(charge => <tr key={charge.orderId}><td>{charge.number}</td><td>{money(charge.total)}</td><td>{money(charge.paidAmount)}</td><td>{money(charge.amountDue)}</td><td><Link className="tvo-button" to={`/services?orderId=${encodeURIComponent(charge.orderId)}`}>Xem phí và thanh toán</Link></td></tr>)}</tbody></table></div> : <div className="tvo-empty">Chưa có đăng ký dịch vụ liên kết.</div>}
+        </section>
+      </React.Fragment>)}
+    </>}
   </div>
 }
