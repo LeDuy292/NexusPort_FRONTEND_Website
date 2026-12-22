@@ -5,6 +5,7 @@ import { useTerminalData } from './useTerminalData'
 import './terminal.css'
 import Pagination from './Pagination'
 import { callState, compareCalls } from './callPriority'
+import { matchesCallView, terminalView } from './callWorkflow'
 import { pageWindow } from './pageWindow'
 import { rememberTerminalCall, preloadTerminalCall } from './terminalNavigation'
 
@@ -41,7 +42,7 @@ function CallList({ calls, outgoing, search, view, query }) {
   useEffect(() => { setPage(1) }, [search, view, query])
   // Arrival schedules include vessels coming to load exports, even without imports.
   const list = calls.filter(c => `${c.vesselName} ${c.voyageNumber}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')))
-    .filter(c => view === 'all' || (view === 'done' ? outgoing ? c.departed : c.arrived && c.counts.inYard === c.counts.imports : outgoing ? !c.departed : !c.arrived || c.counts.inYard < c.counts.imports))
+    .filter(c => matchesCallView(c, outgoing, view))
     .sort((a,b) => compareCalls(a,b,outgoing))
   const { start, end } = pageWindow(list.length, 5, page)
   return <section id={outgoing ? 'terminal-departures' : 'terminal-arrivals'} className="tvo-panel">
@@ -62,7 +63,7 @@ function CallList({ calls, outgoing, search, view, query }) {
 }
 export default function TerminalOverview() {
   const [params, setParams] = useSearchParams()
-  const date = params.get('date') || todayVn(), search = params.get('q') || '', view = params.get('view') || 'all'
+  const date = params.get('date') || todayVn(), search = params.get('q') || '', view = terminalView(params.get('view'))
   const update = (key, value) => setParams(prev => { const next = new URLSearchParams(prev); next.set(key,value); return next }, { replace: true })
   const { data, error, loading, reload } = useTerminalData(signal => terminalService.overview(date, signal), date)
   const query = `?${new URLSearchParams({ date, q: search, view })}`
@@ -79,9 +80,9 @@ export default function TerminalOverview() {
       ].map(([icon,label,value,note,color]) => <article className="tvo-kpi" key={label}><div className="tvo-kpi-title"><span>{label}</span><div className={`tvo-icon ${color}`}><Icon name={icon} /></div></div><strong>{count(value)}</strong><p>{note}</p></article>)}</div>
       <FlowDrawing totals={t} />
       {data.berths && <div className="tvo-call-meta" role="status"><Icon name="anchor" /><span>Tàu tại bến: <strong>{data.berths.occupied}/{data.berths.capacity}</strong></span></div>}
-      <div className="tvo-toolbar"><div className="tvo-tabs" aria-label="Lọc tiến độ">{[['all','Tất cả'],['active','Cần xử lý'],['done','Hoàn tất']].map(([key,label]) => <button key={key} className={view===key ? 'active' : ''} aria-pressed={view===key} onClick={() => update('view',key)}>{label}</button>)}</div><label className="tvo-search"><Icon name="search" /><input aria-label="Tìm tàu hoặc số chuyến" placeholder="Tìm tên tàu, số chuyến…" value={search} onChange={e => update('q',e.target.value)} /></label></div>
+      <div className="tvo-toolbar"><div className="tvo-tabs" aria-label="Lọc tiến độ">{[['active','Cần xử lý'],['all','Tất cả'],['done','Hoàn tất']].map(([key,label]) => <button key={key} className={view===key ? 'active' : ''} aria-pressed={view===key} onClick={() => update('view',key)}>{label}</button>)}</div><label className="tvo-search"><Icon name="search" /><input aria-label="Tìm tàu hoặc số chuyến" placeholder="Tìm tên tàu, số chuyến…" value={search} onChange={e => update('q',e.target.value)} /></label></div>
       <div className="tvo-columns"><CallList calls={data.arrivals} outgoing={false} {...{ search, view, query }} /><CallList calls={data.departures} outgoing {...{ search, view, query }} /></div>
-      {data.unscheduled.length > 0 && <section className="tvo-panel tvo-unscheduled"><h2><Icon name="event_busy" /> {data.unscheduled.length} chuyến chưa có lịch tại cảng</h2>{data.unscheduled.map(c => <Link key={c.key} to={`/dispatcher/terminal-operations/${c.exportVoyageId ? 'loading' : 'discharge'}/${encodeURIComponent(c.key)}${query}`}>{c.vesselName} · {c.voyageNumber}<Icon name="arrow_forward" /></Link>)}</section>}
+      {data.unscheduled.length > 0 && <section className="tvo-panel tvo-unscheduled"><h2><Icon name="event_busy" /> {data.unscheduled.length} chuyến chưa có lịch tại cảng</h2>{data.unscheduled.map(c => <Link key={c.key} to={`/dispatcher/terminal-operations/${c.loadingAllowed || c.departed ? 'loading' : 'discharge'}/${encodeURIComponent(c.key)}${query}`}>{c.vesselName} · {c.voyageNumber}<Icon name="arrow_forward" /></Link>)}</section>}
 
     </>}
   </div>
