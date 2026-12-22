@@ -25,6 +25,7 @@ const BookingManagement = lazy(() => import('./pages/Booking/BookingManagement')
 const YardDesignPreview = lazy(() => import('./pages/Yard/YardDesignPreview'))
 const UserRoleManagement = lazy(() => import('./pages/Users/UserRoleManagement'))
 const CarrierPortal = lazy(() => import('./pages/Carrier/CarrierPortal'))
+const CarrierEirPage = lazy(() => import('./pages/Carrier/CarrierEirPage'))
 const CarrierStaffManagement = lazy(() => import('./pages/Carrier/CarrierStaffManagement'))
 const DashboardIndex = lazy(() => import('./pages/Dashboard/DashboardIndex'))
 const GateControl = lazy(() => import('./pages/Gate/GateControl'))
@@ -159,6 +160,7 @@ function App() {
           {/* 1. Nhóm Doanh nghiệp vận tải (Transport Company) */}
           <Route element={<RoleRoute allowedRoles={[ROLES.TRANSPORT_COMPANY, ROLES.CARRIER_STAFF, ROLES.ADMINISTRATOR]} />}>
             <Route path="/carrier-portal" element={<CarrierPortal />} />
+            <Route path="/carrier-eir" element={<CarrierEirPage />} />
             <Route path="/carrier-billing" element={<CarrierBilling />} />
             <Route path="/booking" element={<BookingManagement />} />
             <Route path="/fleet" element={<VehicleManagement />} />

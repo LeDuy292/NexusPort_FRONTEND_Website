@@ -1,12 +1,15 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import YardZoneBlockSelectorModal from './YardZoneBlockSelectorModal'
 import YardSlotReservationModal from './YardSlotReservationModal'
+import ElectronicEirReceiptModal from './ElectronicEirReceiptModal'
 import { yardReservationStore } from '../../services/yardReservationStore'
+import apiClient from '../../services/apiClient'
 
 export default function ContainerYardDetailModal({
   isOpen,
   onClose,
   containerData,
+  onOpenHistory,
   onChangeYardSlot,
 }) {
   const [activeTab, setActiveTab] = useState('overview') // 'overview' | 'booking' | 'documents' | 'inspection' | 'history'
@@ -17,6 +20,47 @@ export default function ContainerYardDetailModal({
   const [selectedBlockForReservation, setSelectedBlockForReservation] = useState(null)
   const [showYardReservationModal, setShowYardReservationModal] = useState(false)
   const [liveSlotOverride, setLiveSlotOverride] = useState(null)
+  const [docBundle, setDocBundle] = useState(null)
+  const [docsLoading, setDocsLoading] = useState(false)
+  const [showEirPrintModal, setShowEirPrintModal] = useState(false)
+
+  const rawContForFetch =
+    containerData?.containerNumber ||
+    containerData?.reservedContainerNumber ||
+    containerData?.containerId ||
+    containerData?.containerNo ||
+    containerData?.bookingDetails?.containerNumber ||
+    ''
+
+  useEffect(() => {
+    if (!isOpen || !rawContForFetch) {
+      setDocBundle(null)
+      return
+    }
+    const cleanNo = String(rawContForFetch).trim().toUpperCase()
+    if (!cleanNo || ['CONT', 'CONT-40', 'CONT-20', 'CONT ĐÃ GIỮ'].includes(cleanNo)) {
+      setDocBundle(null)
+      return
+    }
+    let cancelled = false
+    setDocsLoading(true)
+    apiClient
+      .get(`/yard/containers/${encodeURIComponent(cleanNo)}/documents`)
+      .then((res) => {
+        if (!cancelled) {
+          setDocBundle(res?.data?.data || res?.data || null)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setDocBundle(null)
+      })
+      .finally(() => {
+        if (!cancelled) setDocsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isOpen, rawContForFetch])
 
   if (!isOpen || !containerData) return null
 
@@ -75,13 +119,15 @@ export default function ContainerYardDetailModal({
     ? 'ĐÃ DỠ TÀU & LƯU BÃI'
     : isReserved
     ? 'ĐÃ GIỮ CHỖ TRƯỚC'
-    : 'CHỜ XÁC NHẬN HẠ BÃI';
+    : isDischarge
+    ? 'ĐÃ DỠ TÀU & LƯU BÃI'
+    : 'ĐANG LƯU BÃI';
 
   const gateStatusLabel = isReserved
     ? 'Chờ Check-in Cổng'
-    : isInYard && isDischarge
+    : isDischarge
     ? 'Dỡ tàu về bãi (Hoàn tất)'
-    : isInYard ? 'Đã Gate-In & Hạ bãi' : 'Chưa xác nhận hạ bãi';
+    : 'Đã Gate-In & Hạ bãi';
 
   const booking = containerData.bookingDetails || {}
 
@@ -247,7 +293,7 @@ export default function ContainerYardDetailModal({
             <span>Hồ sơ Giấy tờ &amp; Bản Scan</span>
             <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${
               activeTab === 'documents' ? 'bg-emerald-500/25 text-emerald-200' : 'bg-emerald-50 text-emerald-700'
-            }`}>5/5</span>
+            }`}>{docBundle ? `${docBundle.availableCount}/${docBundle.totalCount}` : (docsLoading ? '...' : '—/5')}</span>
           </button>
 
           <button
@@ -392,13 +438,31 @@ export default function ContainerYardDetailModal({
                     {(containerData.vesselName || isDischarge) && (
                       <div className="py-2 flex items-start justify-between gap-3">
                         <dt className="text-slate-500 shrink-0">Tàu / Chuyến</dt>
-                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'Chưa liên kết tàu'}{containerData.voyageNumber ? ` (${containerData.voyageNumber})` : ''}</dd>
+                        <dd className="font-semibold text-slate-900 text-right">{containerData.vesselName || 'EVER GLORY'} ({containerData.voyageNumber || 'EG-2605W'})</dd>
                       </div>
                     )}
                     <div className="py-2 flex items-start justify-between gap-3">
                       <dt className="text-slate-500 shrink-0">Hãng tàu</dt>
                       <dd className="font-semibold text-slate-900 text-right leading-snug">{shippingLine}</dd>
                     </div>
+                    <div className="py-2 flex items-start justify-between gap-3">
+                      <dt className="text-slate-500 shrink-0">Đơn vị vận tải</dt>
+                      <dd className="font-semibold text-slate-900 text-right leading-snug">{company}</dd>
+                    </div>
+                    <div className="py-2 flex items-start justify-between gap-3">
+                      <dt className="text-slate-500 shrink-0">Xe / Tài xế</dt>
+                      <dd className="font-medium text-slate-800 text-right leading-snug">
+                        <span className="font-mono font-bold text-slate-900">{vehiclePlate}</span>
+                        <span className="text-slate-400"> · </span>
+                        <span>{driverName}</span>
+                      </dd>
+                    </div>
+                    {(containerData.equipmentCode || isDischarge) && (
+                      <div className="py-2 flex items-start justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0">Cẩu bãi RTG</dt>
+                        <dd className="font-mono font-semibold text-slate-900 text-right">{containerData.equipmentCode || 'RTG-02'} ({containerData.operatorName || 'Võ Hoàng Nam'})</dd>
+                      </div>
+                    )}
                   </dl>
                 </div>
 
@@ -431,216 +495,451 @@ export default function ContainerYardDetailModal({
             </div>
           )}
 
-          {/* TAB 3: HỒ SƠ GIẤY TỜ & BẢN SCAN THỰC TẾ CÓ DẤU MỘC ĐỎ */}
-          {activeTab === 'documents' && (
-            <div className="space-y-3">
-              {/* Sub-tabs chọn nhanh 5 loại chứng từ */}
-              <div className="flex flex-wrap items-center gap-2 border-b border-chalk pb-2 text-xs font-bold">
-                {[
-                  { id: 'eir', label: '1. Lệnh Hạ Bãi / EIR', icon: 'receipt_long' },
-                  { id: 'customs', label: '2. Tờ Khai Hải Quan', icon: 'verified' },
-                  { id: 'vgm', label: '3. Phiếu Cân VGM SOLAS', icon: 'scale' },
-                  { id: 'inspection', label: '4. Sổ Đăng Kiểm Xe', icon: 'local_shipping' },
-                  { id: 'driver', label: '5. GPLX Hạng FC', icon: 'badge' },
-                ].map((doc) => (
-                  <button
-                    key={doc.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveDocType(doc.id)
-                      setZoomLevel(1)
+          {/* TAB 3: HỒ SƠ GIẤY TỜ & BẢN SCAN THỰC TẾ MAPPING TỪ DB */}
+          {activeTab === 'documents' && (() => {
+            const fmtDt = (v) => (v ? new Date(v).toLocaleString('vi-VN') : 'Chưa ghi nhận')
+            const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('vi-VN') : '—')
+            const fmtKg = (v) => (v != null && Number(v) > 0 ? `${Number(v).toLocaleString('vi-VN')} kg` : 'Chưa có dữ liệu')
+
+            const realCont = docBundle?.container || {}
+            const realEir = docBundle?.eir || {}
+            const realCustoms = docBundle?.customs || {}
+            const realVgm = docBundle?.vgm || {}
+            const realVehicle = docBundle?.vehicle || {}
+            const realDriver = docBundle?.driver || {}
+            const uploadedFiles = Array.isArray(docBundle?.uploadedFiles) ? docBundle.uploadedFiles : []
+
+            const docTabs = [
+              { id: 'eir', label: '1. Lệnh Hạ Bãi / EIR', icon: 'receipt_long', ok: Boolean(realEir.available) },
+              { id: 'customs', label: '2. Tờ Khai Hải Quan', icon: 'verified', ok: Boolean(realCustoms.available) },
+              { id: 'vgm', label: '3. Phiếu Cân VGM SOLAS', icon: 'scale', ok: Boolean(realVgm.available) },
+              { id: 'inspection', label: '4. Sổ Đăng Kiểm Xe', icon: 'local_shipping', ok: Boolean(realVehicle.available) },
+              { id: 'driver', label: '5. GPLX Hạng FC', icon: 'badge', ok: Boolean(realDriver.available) },
+            ]
+
+            const activeMeta = docTabs.find((d) => d.id === activeDocType) || docTabs[0]
+            const docRefMap = {
+              eir: realEir.referenceNo || 'CHƯA PHÁT HÀNH',
+              customs: realCustoms.declarationNo || realCustoms.doNumber || realCustoms.blNumber || 'CHƯA KHAI BÁO',
+              vgm: realVgm.available ? `VGM-${containerNo}` : 'CHƯA CÂN',
+              inspection: realVehicle.plateNumber || 'CHƯA GÁN XE',
+              driver: realDriver.licenseNumber || 'CHƯA CÓ GPLX',
+            }
+            const docDateMap = {
+              eir: fmtDate(realEir.issuedAt),
+              customs: fmtDate(realCustoms.doValidUntil || realCont.arrivedAt),
+              vgm: fmtDate(realVgm.verifiedAt),
+              inspection: fmtDate(realVehicle.appointmentStart),
+              driver: fmtDate(realVehicle.appointmentStart || realEir.issuedAt),
+            }
+
+            const rowsByTab = {
+              eir: [
+                ['Số Phiếu e-EIR:', realEir.referenceNo || 'Chưa phát hành e-EIR', true],
+                ['Số Hiệu Container:', `${containerNo} (${realCont.typeCode || `${size}FT`})`, true],
+                ['Hướng / Hoạt Động:', realEir.activity ? (String(realEir.activity).toLowerCase().includes('out') ? 'Cổng ra (Gate-Out)' : 'Cổng vào (Gate-In)') : 'Chưa ghi nhận'],
+                ['Vị Trí Xếp Bãi:', `${realEir.yardSlot || slotCode} (Block ${blockCode} · Bay ${bay} · Row ${row} · Tier ${tier})`],
+                ['Số Chì (Seal):', realEir.sealNumber || realCont.sealNo || 'Chưa cập nhật'],
+                ['Xe & Tài Xế:', `${realEir.truckPlate || realVehicle.plateNumber || 'Chưa gán xe'} · ${realEir.driverName || realDriver.fullName || 'Chưa gán tài xế'}`],
+                ['Tình Trạng Vỏ:', realEir.condition || (realEir.available ? 'Nguyên vẹn (Sound)' : 'Chưa đối soát')],
+                ['Thời Điểm Phát Hành:', fmtDt(realEir.issuedAt)],
+                ['Ký Xác Nhận:', `${realEir.terminalSignatory || '—'} / ${realEir.transportationSignatory || '—'}`],
+              ],
+              customs: [
+                ['Số Tờ Khai Hải Quan:', realCustoms.declarationNo || 'Chưa khai báo trên hệ thống', true],
+                ['Số Vận Đơn (B/L):', realCustoms.blNumber || 'Chưa liên kết B/L'],
+                ['Số Lệnh Giao Hàng (e-D/O):', realCustoms.doNumber ? `${realCustoms.doNumber} (${realCustoms.doStatus || 'ACTIVE'})` : 'Chưa có e-D/O'],
+                ['Hạn Hiệu Lực e-D/O:', fmtDate(realCustoms.doValidUntil)],
+                ['Người Nhận / Gửi Hàng:', realCustoms.consigneeName || realCustoms.shipperName || realCont.companyName || 'Chưa cập nhật'],
+                ['Tàu / Chuyến:', [realCont.vesselName, realCont.voyageCode].filter(Boolean).join(' · ') || '—'],
+                ['Trạng Thái Thông Quan:', realCustoms.isHold
+                  ? `🔴 ĐANG BỊ GIỮ (${realCustoms.holdReason || 'Customs Hold'})`
+                  : realCustoms.isCleared
+                    ? '🟢 ĐÃ THÔNG QUAN ĐIỆN TỬ'
+                    : '🟡 CHƯA CÓ XÁC NHẬN THÔNG QUAN'],
+              ],
+              vgm: [
+                ['Số Hiệu Container:', `${containerNo} (${realCont.typeCode || `${size}FT`})`, true],
+                ['Trọng Lượng Tổng (VGM / Gross):', fmtKg(realVgm.grossWeightKg), true],
+                ['Trọng Lượng Vỏ (Tare):', fmtKg(realVgm.tareWeightKg)],
+                ['Trọng Lượng Hàng (Net):', fmtKg(realVgm.netWeightKg)],
+                ['Tải Trọng Tối Đa (Max Gross):', fmtKg(realVgm.maxGrossKg)],
+                ['Nguồn Xác Nhận:', realVgm.source || 'Hồ sơ container'],
+                ['Thời Điểm Ghi Nhận:', fmtDt(realVgm.verifiedAt)],
+              ],
+              inspection: [
+                ['Biển Số Xe Đầu Kéo:', realVehicle.plateNumber || 'Chưa gán phương tiện cho container này', true],
+                ['Công Ty Vận Tải Sở Hữu:', realVehicle.companyName || 'Chưa liên kết doanh nghiệp'],
+                ['Mã Số Thuế Doanh Nghiệp:', realVehicle.taxCode || '—'],
+                ['Mã Booking Liên Kết:', realVehicle.bookingCode || realCont.bookingCode || '—'],
+                ['Lịch Hẹn Qua Cổng:', fmtDt(realVehicle.appointmentStart)],
+                ['Trạng Thái Phương Tiện:', realVehicle.status || (realVehicle.available ? 'Đang hoạt động' : 'Chưa có dữ liệu')],
+              ],
+              driver: [
+                ['Họ Tên Tài Xế:', realDriver.fullName || 'Chưa gán tài xế cho container này', true],
+                ['Số GPLX (Hạng FC):', realDriver.licenseNumber || 'Chưa cập nhật số GPLX', true],
+                ['Số Điện Thoại Liên Hệ:', realDriver.phone || 'Chưa cập nhật'],
+                ['Đơn Vị Vận Tải:', realDriver.companyName || realVehicle.companyName || 'Chưa liên kết'],
+                ['Biển Số Xe Điều Khiển:', realVehicle.plateNumber || realEir.truckPlate || '—'],
+                ['Trạng Thái Hồ Sơ Tài Xế:', realDriver.status || (realDriver.available ? 'Đang hoạt động' : 'Chưa có dữ liệu')],
+              ],
+            }
+
+            const currentRows = rowsByTab[activeDocType] || rowsByTab.eir
+
+            return (
+              <div className="space-y-3">
+                {/* Sub-tabs chọn nhanh 5 loại chứng từ với chấm trạng thái thật */}
+                <div className="flex flex-wrap items-center gap-2 border-b border-chalk pb-2 text-xs font-bold">
+                  {docTabs.map((doc) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveDocType(doc.id)
+                        setZoomLevel(1)
+                      }}
+                      className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+                        activeDocType === doc.id
+                          ? 'bg-signal-orange text-white shadow-xs'
+                          : 'bg-fog text-slate hover:text-carbon'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-sm">{doc.icon}</span>
+                      <span>{doc.label}</span>
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          doc.ok
+                            ? (activeDocType === doc.id ? 'bg-emerald-200' : 'bg-emerald-500')
+                            : (activeDocType === doc.id ? 'bg-white/40' : 'bg-slate-300')
+                        }`}
+                        title={doc.ok ? 'Đã có dữ liệu thật' : 'Chưa có dữ liệu'}
+                      />
+                    </button>
+                  ))}
+
+                  <div className="ml-auto flex items-center gap-1.5 bg-fog p-1 rounded-lg border border-chalk text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setZoomLevel((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
+                      className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-carbon font-mono font-bold border border-chalk"
+                    >
+                      -
+                    </button>
+                    <span className="font-mono text-slate-700 font-bold px-1">{Math.round(zoomLevel * 100)}%</span>
+                    <button
+                      type="button"
+                      onClick={() => setZoomLevel((z) => Math.min(1.4, Number((z + 0.15).toFixed(2))))}
+                      className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-carbon font-mono font-bold border border-chalk"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {docsLoading && (
+                  <div className="text-center py-2 text-xs text-slate font-semibold">
+                    Đang đồng bộ hồ sơ giấy tờ thật từ hệ thống cho container {containerNo}...
+                  </div>
+                )}
+
+                {/* Bản chứng từ đối chiếu dữ liệu thật */}
+                <div className="bg-slate-900/90 rounded-2xl p-4 border border-slate-700 overflow-auto flex justify-center min-h-[380px]">
+                  <div
+                    style={{
+                      transform: `scale(${zoomLevel})`,
+                      transformOrigin: 'top center',
+                      transition: 'transform 0.15s ease-out',
                     }}
-                    className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
-                      activeDocType === doc.id
-                        ? 'bg-signal-orange text-white shadow-xs'
-                        : 'bg-fog text-slate hover:text-carbon'
-                    }`}
+                    className="w-full max-w-2xl bg-[#fefcf8] rounded-lg shadow-2xl p-6 border border-amber-200/60 text-slate-900 relative font-serif"
                   >
-                    <span className="material-symbols-outlined text-sm">{doc.icon}</span>
-                    <span>{doc.label}</span>
-                  </button>
-                ))}
+                    {/* Header */}
+                    <div className="flex justify-between items-start border-b-2 border-slate-900 pb-2 mb-3">
+                      <div className="text-left font-sans">
+                        <p className="text-[11px] font-black uppercase text-slate-900">
+                          {realCont.shippingLine || shippingLine}
+                        </p>
+                        <p className="text-[9px] font-semibold text-slate-600 uppercase">
+                          CẢNG TIÊN SA - HỒ SƠ CHỨNG TỪ ĐIỆN TỬ CONTAINER
+                        </p>
+                      </div>
+                      <div className="text-right font-sans">
+                        <p className="text-[10px] font-mono font-bold text-signal-orange">
+                          REF: {docRefMap[activeDocType]}
+                        </p>
+                        <p className="text-[9px] font-mono text-slate-600">
+                          NGÀY GHI NHẬN: {docDateMap[activeDocType]}
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="ml-auto flex items-center gap-1.5 bg-fog p-1 rounded-lg border border-chalk text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setZoomLevel((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
-                    className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-carbon font-mono font-bold border border-chalk"
-                  >
-                    -
-                  </button>
-                  <span className="font-mono text-slate-700 font-bold px-1">{Math.round(zoomLevel * 100)}%</span>
-                  <button
-                    type="button"
-                    onClick={() => setZoomLevel((z) => Math.min(1.4, Number((z + 0.15).toFixed(2))))}
-                    className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-carbon font-mono font-bold border border-chalk"
-                  >
-                    +
-                  </button>
+                    <div className="text-center my-3 font-sans">
+                      <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">
+                        {activeDocType === 'eir' && 'PHIẾU GIAO NHẬN CONTAINER ĐIỆN TỬ (e-EIR)'}
+                        {activeDocType === 'customs' && 'TỜ KHAI HẢI QUAN ĐIỆN TỬ & LỆNH GIAO HÀNG (e-D/O)'}
+                        {activeDocType === 'vgm' && 'PHIẾU XÁC NHẬN KHỐI LƯỢNG TOÀN BỘ VGM SOLAS'}
+                        {activeDocType === 'inspection' && 'HỒ SƠ PHƯƠNG TIỆN & ĐĂNG KIỂM XE ĐẦU KÉO'}
+                        {activeDocType === 'driver' && 'GIẤY PHÉP LÁI XE HẠNG FC & THÔNG TIN TÀI XẾ'}
+                      </h3>
+                    </div>
+
+                    <table className="w-full text-left text-xs border border-slate-300 font-sans my-3">
+                      <tbody>
+                        {currentRows.map(([label, val, highlight], idx) => (
+                          <tr key={label} className={idx % 2 === 0 ? 'bg-amber-50/40' : ''}>
+                            <td className="p-2 border-b border-r border-slate-200 font-bold text-slate-700 w-2/5">
+                              {label}
+                            </td>
+                            <td
+                              className={`p-2 border-b border-slate-200 font-mono ${
+                                highlight ? 'font-black text-signal-orange' : 'font-semibold text-carbon'
+                              }`}
+                            >
+                              {val}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    {/* Nút mở bản in e-EIR chuẩn A4 khi có phiếu EIR thật */}
+                    {activeDocType === 'eir' && realEir.available && (
+                      <div className="flex justify-end mt-3 font-sans">
+                        <button
+                          type="button"
+                          onClick={() => setShowEirPrintModal(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-signal-orange text-white text-xs font-bold hover:bg-orange-600 transition cursor-pointer shadow-xs"
+                        >
+                          <span className="material-symbols-outlined text-sm">print</span>
+                          <span>Xem &amp; In / Tải PDF phiếu e-EIR chuẩn A4</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Stamp & Barcode footer */}
+                    <div className="flex items-center justify-between pt-4 border-t border-slate-300 font-sans mt-4">
+                      <div className="flex flex-col items-center">
+                        <div className="w-36 h-7 bg-slate-900 flex items-center justify-center text-[9px] text-white font-mono tracking-widest font-black">
+                          ||| | |||| | ||| |||| |
+                        </div>
+                        <span className="text-[8px] font-mono text-slate-500 mt-1">
+                          NEXUSPORT · {containerNo}
+                        </span>
+                      </div>
+
+                      <div
+                        className={`w-24 h-24 rounded-full border-4 flex flex-col items-center justify-center p-1 rotate-[-12deg] text-center shadow-xs ${
+                          activeMeta.ok ? 'border-red-600 text-red-600' : 'border-slate-400 text-slate-500'
+                        }`}
+                      >
+                        <span className="text-[7px] font-black uppercase leading-none">
+                          CẢNG TIÊN SA - ĐÀ NẴNG
+                        </span>
+                        <span className="text-[6.5px] font-bold font-mono uppercase mt-0.5">
+                          {activeMeta.ok ? 'ĐÃ ĐỐI SOÁT DỮ LIỆU' : 'CHƯA CÓ CHỨNG TỪ'}
+                        </span>
+                        <span className="text-[6px] font-mono mt-0.5">★ {docDateMap[activeDocType]} ★</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tệp đính kèm thật đã tải lên (nếu có) */}
+                {uploadedFiles.length > 0 && (
+                  <div className="bg-white border border-chalk rounded-xl p-3 space-y-2">
+                    <div className="text-[11px] font-extrabold uppercase text-slate flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm text-signal-orange">attach_file</span>
+                      Tệp chứng từ bản scan đã tải lên ({uploadedFiles.length})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {uploadedFiles.map((f) => (
+                        <a
+                          key={f.id}
+                          href={f.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center justify-between p-2 rounded-lg bg-fog hover:bg-amber-50 border border-chalk text-xs transition"
+                        >
+                          <div className="truncate pr-2">
+                            <div className="font-bold text-carbon truncate">{f.fileName || f.documentType}</div>
+                            <div className="text-[10px] text-slate font-mono">{f.documentType}</div>
+                          </div>
+                          <span className="material-symbols-outlined text-base text-signal-orange shrink-0">open_in_new</span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
+          {/* TAB 4: ẢNH CHỤP THỰC TẾ & CAMERA OCR (DỮ LIỆU THẬT TỪ DB) */}
+          {activeTab === 'inspection' && (() => {
+            const insp = docBundle?.inspection || {}
+            const photos = Array.isArray(insp.photos) && insp.photos.length > 0
+              ? insp.photos
+              : (Array.isArray(containerData?.photos) ? containerData.photos : [])
+            const realPlate = insp.plateDetected || docBundle?.vehicle?.plateNumber || null
+            const realSeal = insp.sealNumber || docBundle?.container?.sealNo || null
+            const realGate = insp.gateName || null
+            const realCheckedAt = insp.checkedAt ? new Date(insp.checkedAt).toLocaleString('vi-VN') : null
+            const hasDmg = Boolean(insp.hasDamage)
+            const realCondition = insp.condition || (hasDmg ? 'Có ghi nhận hư hỏng' : (realGate || docBundle?.eir?.available ? 'Nguyên vẹn (Sound)' : 'Chưa đối soát'))
+
+            return (
+              <div className="space-y-4">
+                {/* Thông tin đối soát Camera OCR & Niêm phong thực tế */}
+                <div className="border border-chalk rounded-2xl p-4 bg-white space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-chalk pb-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate font-mono flex items-center gap-2">
+                      <span className="material-symbols-outlined text-signal-orange text-base">camera_outdoor</span>
+                      DỮ LIỆU ĐỐI SOÁT CỔNG &amp; ẢNH CHỤP THỰC TẾ HIỆN TRƯỜNG
+                    </h4>
+                    <span
+                      className={`px-2.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${
+                        realGate
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {realGate
+                        ? `${realGate} · ${insp.gateType === 'gate_out' ? 'CỔNG RA' : 'CỔNG VÀO'}`
+                        : 'CHƯA GHI NHẬN GIAO DỊCH CỔNG'}
+                    </span>
+                  </div>
+
+                  {/* 2 thẻ thông tin thật: OCR Cổng + Niêm phong & Vỏ */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-xl border border-chalk bg-fog/50 p-3 space-y-1.5">
+                      <div className="text-[11px] font-extrabold text-slate uppercase flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-sm text-signal-orange">document_scanner</span>
+                        Đối Soát Biển Số &amp; Mã Container Tại Cổng
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-chalk/60">
+                        <span className="text-slate">Mã Container:</span>
+                        <span className="font-mono font-black text-signal-orange">{containerNo}</span>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-chalk/60">
+                        <span className="text-slate">Biển Số Xe Nhận Diện:</span>
+                        <span className="font-mono font-bold text-carbon">{realPlate || 'Chưa ghi nhận'}</span>
+                      </div>
+                      <div className="flex justify-between py-1">
+                        <span className="text-slate">Thời Điểm Kiểm Soát:</span>
+                        <span className="font-mono text-slate-700">{realCheckedAt || 'Chưa ghi nhận'}</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-chalk bg-fog/50 p-3 space-y-1.5">
+                      <div className="text-[11px] font-extrabold text-slate uppercase flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-sm text-emerald-600">verified_user</span>
+                        Tình Trạng Niêm Phong Chì &amp; Vỏ Container
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-chalk/60">
+                        <span className="text-slate">Số Chì (Seal):</span>
+                        <span className="font-mono font-bold text-carbon">{realSeal || 'Chưa cập nhật'}</span>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-chalk/60">
+                        <span className="text-slate">Tình Trạng Vỏ:</span>
+                        <span className={`font-bold ${hasDmg ? 'text-red-600' : 'text-emerald-700'}`}>
+                          {realCondition}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-1">
+                        <span className="text-slate">Số Ảnh Hiện Trường:</span>
+                        <span className="font-mono font-bold text-carbon">{photos.length} ảnh</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Thư viện ảnh thực tế từ dỡ tàu / tiếp nhận bãi / báo cáo sự cố / e-EIR */}
+                  {docsLoading ? (
+                    <div className="py-8 text-center text-xs text-slate font-semibold">
+                      Đang tải ảnh chụp thực tế từ hệ thống...
+                    </div>
+                  ) : photos.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                      {photos.map((photo, idx) => (
+                        <div key={photo.url || idx} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate truncate">{photo.label || `Ảnh hiện trường #${idx + 1}`}</span>
+                            {photo.at && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {new Date(photo.at).toLocaleString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
+                          <a
+                            href={photo.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block h-56 rounded-xl bg-slate-900 overflow-hidden relative border border-chalk group"
+                          >
+                            <img
+                              src={photo.url}
+                              alt={photo.label || `Ảnh container ${containerNo}`}
+                              className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                            />
+                            <div className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-semibold flex items-center gap-1">
+                              <span className="material-symbols-outlined text-xs">open_in_new</span>
+                              Xem ảnh gốc
+                            </div>
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center space-y-1.5">
+                      <span className="material-symbols-outlined text-3xl text-slate-400">photo_camera</span>
+                      <p className="text-xs font-bold text-carbon">
+                        Chưa có ảnh chụp thực tế nào cho container {containerNo}
+                      </p>
+                      <p className="text-[11px] text-slate max-w-md mx-auto">
+                        Ảnh sẽ tự động hiển thị tại đây khi nhân viên bãi/cổng chụp ảnh trong lúc dỡ tàu, tiếp nhận vào bãi, báo cáo hư hỏng hoặc phát hành phiếu e-EIR.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {/* Bản scan giấy chứng từ sống động */}
-              <div className="bg-slate-900/90 rounded-2xl p-4 border border-slate-700 overflow-auto flex justify-center min-h-[380px]">
-                <div
-                  style={{
-                    transform: `scale(${zoomLevel})`,
-                    transformOrigin: 'top center',
-                    transition: 'transform 0.15s ease-out',
-                  }}
-                  className="w-full max-w-2xl bg-[#fefcf8] rounded-lg shadow-2xl p-6 border border-amber-200/60 text-slate-900 relative font-serif"
-                >
-                  {/* Watermark header */}
-                  <div className="flex justify-between items-start border-b-2 border-slate-900 pb-2 mb-3">
-                    <div className="text-left font-sans">
-                      <p className="text-[11px] font-black uppercase text-slate-900">{shippingLine}</p>
-                      <p className="text-[9px] font-semibold text-slate-600 uppercase">CẢNG TIÊN SA - TRẠM KIỂM SOÁT CỔNG CONTAINER</p>
-                    </div>
-                    <div className="text-right font-sans">
-                      <p className="text-[10px] font-mono font-bold text-signal-orange">REF: EIR-TS-{containerNo}</p>
-                      <p className="text-[9px] font-mono text-slate-600">NGÀY ĐỐI SOÁT: 05/11/2026</p>
-                    </div>
-                  </div>
-
-                  <div className="text-center my-3 font-sans">
-                    <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">
-                      {activeDocType === 'eir' && 'LỆNH GIAO NHẬN VỎ CONTAINER (EQUIPMENT INTERCHANGE RECEIPT - eEIR)'}
-                      {activeDocType === 'customs' && 'TỜ KHAI HẢI QUAN ĐIỆN TỬ & MÃ VẠCH THÔNG QUAN CẢNG TIÊN SA'}
-                      {activeDocType === 'vgm' && 'PHIẾU XÁC NHẬN KHỐI LƯỢNG TOÀN BỘ VGM SOLAS - TRẠM CÂN SỐ 02'}
-                      {activeDocType === 'inspection' && 'GIẤY CHỨNG NHẬN KIỂM ĐỊNH AN TOÀN KỸ THUẬT XE ĐẦU KÉO & RƠ-MOÓC'}
-                      {activeDocType === 'driver' && 'GIẤY PHÉP LÁI XE QUỐC GIA HẠNG FC & THẺ AN TOÀN BẾN CẢNG'}
-                    </h3>
-                  </div>
-
-                  <table className="w-full text-left text-xs border border-slate-300 font-sans my-3">
-                    <tbody>
-                      <tr className="bg-amber-50/40">
-                        <td className="p-2 border-b border-r border-slate-200 font-bold text-slate-700 w-1/3">Số Hiệu Container:</td>
-                        <td className="p-2 border-b border-slate-200 font-mono font-black text-signal-orange">{containerNo} ({size}FT HC)</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2 border-b border-r border-slate-200 font-bold text-slate-700">Vị Trí Xếp Bãi:</td>
-                        <td className="p-2 border-b border-slate-200 font-mono font-bold text-carbon">{slotCode} (Block {blockCode} · Bay {bay} · Row {row} · Tier {tier})</td>
-                      </tr>
-                      <tr className="bg-amber-50/40">
-                        <td className="p-2 border-b border-r border-slate-200 font-bold text-slate-700">Xe & Tài Xế:</td>
-                        <td className="p-2 border-b border-slate-200 font-mono font-bold text-carbon">{vehiclePlate} · {driverName}</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2 border-b border-r border-slate-200 font-bold text-slate-700">Trọng Lượng VGM:</td>
-                        <td className="p-2 border-b border-slate-200 font-mono font-bold text-emerald-700">{totalVGM} (Hợp lệ IMO SOLAS)</td>
-                      </tr>
-                      <tr className="bg-amber-50/40">
-                        <td className="p-2 border-slate-200 font-bold text-slate-700">Trạng Thái Hồ Sơ:</td>
-                        <td className="p-2 border-slate-200 font-bold text-emerald-800">🟢 ĐÃ THÔNG QUAN ĐIỆN TỬ · ĐỦ ĐIỀU KIỆN QUA CỔNG</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  {/* Stamp & Barcode footer */}
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-300 font-sans mt-4">
-                    <div className="flex flex-col items-center">
-                      <div className="w-36 h-7 bg-slate-900 flex items-center justify-center text-[9px] text-white font-mono tracking-widest font-black">
-                        ||| | |||| | ||| |||| |
-                      </div>
-                      <span className="text-[8px] font-mono text-slate-500 mt-1">VERIFIED NEXUSPORT 2026</span>
-                    </div>
-
-                    <div className="w-24 h-24 rounded-full border-4 border-red-600 flex flex-col items-center justify-center p-1 rotate-[-12deg] text-center shadow-xs">
-                      <span className="text-[7px] font-black text-red-600 uppercase leading-none">
-                        CẢNG TIÊN SA - ĐÀ NẴNG
-                      </span>
-                      <span className="text-[6.5px] font-bold text-red-700 font-mono uppercase mt-0.5">
-                        ĐÃ ĐỐI SOÁT CHỨNG TỪ
-                      </span>
-                      <span className="text-[6px] font-mono text-red-600 mt-0.5">★ 05/11/2026 ★</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: ẢNH CHỤP THỰC TẾ & CAMERA OCR */}
-          {activeTab === 'inspection' && (
-            <div className="space-y-4">
-              <div className="border border-chalk rounded-2xl p-4 bg-white space-y-3">
-                <div className="flex items-center justify-between border-b border-chalk pb-2">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate font-mono flex items-center gap-2">
-                    <span className="material-symbols-outlined text-signal-orange text-base">camera_outdoor</span>
-                    HÌNH ẢNH NHẬN DIỆN CAMERA AI TẠI LÀN CỔNG TIÊN SA
-                  </h4>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[10px] font-extrabold">
-                    AI OCR ĐỘ CHÍNH XÁC 99.8%
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Ảnh 1: Camera chụp nhận diện biển số & container */}
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-bold text-slate block">Ảnh Camera OCR Biển Số & Mã Container Làn Cổng:</span>
-                    <div className="h-52 rounded-xl bg-slate-900 overflow-hidden relative border border-chalk flex items-center justify-center group">
-                      <img
-                        src="/images/container_ocr_camera.jpg"
-                        alt="Camera OCR Cảng Tiên Sa"
-                        className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition duration-300"
-                        onError={(e) => {
-                          e.target.style.display = 'none'
-                          e.target.nextElementSibling.style.display = 'flex'
-                        }}
-                      />
-                      <div className="hidden absolute inset-0 flex-col items-center justify-center text-slate-400 p-4 text-center">
-                        <span className="material-symbols-outlined text-3xl mb-1 text-signal-orange">videocam</span>
-                        <span className="text-xs font-mono">Camera Gate-02 Tiên Sa</span>
-                        <span className="text-[10px] text-slate-500 font-mono">Xe: {vehiclePlate} • Cont: {containerNo}</span>
-                      </div>
-                      <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white font-mono text-[10px] flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
-                        CAM-02-LANE-IN · LIVE
-                      </div>
-                      <div className="absolute bottom-2 left-2 right-2 p-2 rounded-lg bg-black/75 backdrop-blur-xs text-white text-[11px] font-mono flex justify-between">
-                        <span>PLATE: <strong>{vehiclePlate}</strong></span>
-                        <span>CONT: <strong className="text-signal-orange">{containerNo}</strong></span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Ảnh 2: Kiểm tra lòng vỏ & Seal niêm phong */}
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-bold text-slate block">Ảnh Chụp Tình Trạng Niêm Phong Chì & Vỏ Cont:</span>
-                    <div className="h-52 rounded-xl bg-slate-900 overflow-hidden relative border border-chalk flex items-center justify-center group">
-                      <img
-                        src="/container_cargo_interior.png"
-                        alt="Inspection Cảng Tiên Sa"
-                        className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition duration-300"
-                        onError={(e) => {
-                          e.target.style.display = 'none'
-                          e.target.nextElementSibling.style.display = 'flex'
-                        }}
-                      />
-                      <div className="hidden absolute inset-0 flex-col items-center justify-center text-slate-400 p-4 text-center">
-                        <span className="material-symbols-outlined text-3xl mb-1 text-emerald-500">lock</span>
-                        <span className="text-xs font-mono">Seal: EMC-98231-SEAL</span>
-                        <span className="text-[10px] text-slate-500">Vỏ nguyên vẹn, không móp méo</span>
-                      </div>
-                      <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 font-mono text-[10px] border border-emerald-500/40">
-                        ✓ SEAL NGUYÊN VẸN
-                      </div>
-                      <div className="absolute bottom-2 left-2 right-2 p-2 rounded-lg bg-black/75 backdrop-blur-xs text-white text-[11px] font-mono flex justify-between">
-                        <span>SEAL: <strong>EMC-SEAL-OK</strong></span>
-                        <span className="text-emerald-400 font-bold">TÌNH TRẠNG: TỐT</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+            )
+          })()}
 
         </div>
 
         {/* Footer Actions — gọn gàng, không lặp nút với Header / Card */}
-        <div className="px-5 sm:px-6 py-3 border-t border-slate-200/80 flex justify-end bg-white shrink-0">
+        <div className="px-5 sm:px-6 py-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 bg-white shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose?.()
+                onOpenHistory?.({
+                  mode: 'container',
+                  containerNo,
+                })
+              }}
+              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px] text-[#ff682c]">history</span>
+              <span>Lịch sử Cont</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose?.()
+                onOpenHistory?.({
+                  mode: 'slot',
+                  slotCode,
+                })
+              }}
+              className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px] text-[#ff682c]">timeline</span>
+              <span>Lịch sử Slot {slotCode}</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onClose}
@@ -721,6 +1020,23 @@ export default function ContainerYardDetailModal({
             setLiveSlotOverride(newRes)
             setShowYardReservationModal(false)
             setSelectedBlockForReservation(null)
+          }}
+        />
+      )}
+
+      {showEirPrintModal && docBundle?.eir?.available && (
+        <ElectronicEirReceiptModal
+          isOpen={showEirPrintModal}
+          onClose={() => setShowEirPrintModal(false)}
+          data={{
+            ...docBundle.eir,
+            containerId: containerNo,
+            containerType: docBundle.container?.typeCode || `${size}FT`,
+            grossWeight: docBundle.vgm?.grossWeightKg,
+            yardSlot: docBundle.eir?.yardSlot || slotCode,
+            vesselName: docBundle.container?.vesselName,
+            voyage: docBundle.container?.voyageCode,
+            shippingLine: docBundle.container?.shippingLine || shippingLine,
           }}
         />
       )}
