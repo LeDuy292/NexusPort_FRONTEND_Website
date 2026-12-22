@@ -125,16 +125,14 @@ export default function ManifestContainerNumber({
       <div role="listbox" className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-chalk bg-white shadow-lg">
         <div className="sticky top-0 flex items-center justify-between border-b border-chalk bg-fog/80 px-3 py-1.5 text-[11px] font-semibold text-slate">
           <span>
-            {direction === 'IMPORT'
-              ? 'Container khả dụng đang nằm trong bãi (chiều nhập)'
-              : 'Container khả dụng chưa vào bãi / chưa giữ vị trí (chiều xuất)'}
+            {`Container khả dụng chưa vào bãi / chưa giữ vị trí (${direction === 'IMPORT' ? 'chiều nhập' : 'chiều xuất'})`}
           </span>
           {loadingList && <span>Đang tìm…</span>}
         </div>
         {!loadingList && suggestions.length === 0 ? (
           <p className="px-3 py-2.5 text-xs text-slate">
             {number
-              ? `Không tìm thấy container ${direction === 'IMPORT' ? 'đang nằm trong bãi' : 'chưa vào bãi / chưa giữ vị trí'} khớp "${number}".`
+              ? `Không tìm thấy container chưa vào bãi / chưa giữ vị trí khớp "${number}".`
               : `Chưa có container khả dụng cho chiều ${direction === 'IMPORT' ? 'nhập' : 'xuất'}.`}
           </p>
         ) : (
