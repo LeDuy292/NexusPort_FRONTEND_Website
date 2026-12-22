@@ -28,3 +28,14 @@
 .tvo-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid #edf1f4;font:12px Inter,system-ui,sans-serif;color:#687d8b;background:#fcfdfe}
 .tvo-pagination>span>span{display:block;font-size:10px;color:#93a0ab;margin-top:3px}.tvo-pagination>div{display:flex;gap:10px;align-items:center}.tvo-pagination .tvo-button{min-height:32px;padding:6px 10px}
 .tvo-dialog .tvo-confirm-count{font-size:14px;color:#243747;margin:22px 0 16px}.tvo-confirm-check{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.6}.tvo-confirm-check input{margin:4px 0 0;flex-shrink:0}
+
+/* Hướng xử lý cont rớt tàu */
+.tvo-rollover-current { display: grid; gap: 6px; margin: 4px 0 12px; font-size: 13px; color: #334155; }
+.tvo-rollover-form { display: grid; gap: 10px; margin-top: 8px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.tvo-rollover-choices { display: flex; gap: 18px; font-size: 13px; font-weight: 600; }
+.tvo-rollover-field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: #475569; }
+.tvo-rollover-field select, .tvo-rollover-field input { height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-size: 13px; }
+.tvo-rollover-actions { display: flex; gap: 8px; }
+.tvo-rollover-history { margin-top: 10px; font-size: 12px; color: #475569; }
+.tvo-danger { color: #b91c1c; font-weight: 600; }
+.tvo-primary { background: #ea580c; color: #fff; border-color: #ea580c; }
