@@ -646,7 +646,7 @@ export const manifestPortSyncService = {
    * Gỡ bỏ xe & tài xế khỏi Gate Booking (localStorage + PostgreSQL) khi đơn ePort bị từ chối/hủy
    * và không còn đơn ePort hợp lệ nào khác gán cho container đó.
    */
-  async unassignRejectedOrderFromGateBookings(rejectedOrder, activeOrders = [], { silent = false } = {}) {
+  async unassignRejectedOrderFromGateBookings(rejectedOrder, activeOrders = [], { silent = false, releaseYardSlots = false } = {}) {
     if (!rejectedOrder) return false
 
     const extractOrderContainers = (ord) => {
@@ -717,7 +717,9 @@ export const manifestPortSyncService = {
       this.clearOrderFleet([bCont, b.id, b.bookingCode])
       this.dismissTransportSubmissionAlert(b.id)
 
+      const hasSlotData = releaseYardSlots && Boolean(b.yardSlot || b.autoYardSlot || b.reservedSlot || b.resolvedSlot)
       const needsReset =
+        hasSlotData ||
         b.status !== 'WaitingTransport' ||
         Boolean(b.transportSubmitted) ||
         Boolean(b.licensePlate) ||
@@ -763,8 +765,23 @@ export const manifestPortSyncService = {
         approvedAt: null,
         approvedBy: null,
         timelineStep: 1,
+        ...(releaseYardSlots ? {
+          yardSlot: null,
+          autoYardSlot: null,
+          reservedSlot: null,
+          resolvedSlot: null,
+          allocatedSlot: null,
+          yardReleased: true,
+        } : {}),
       }
     })
+
+    if (releaseYardSlots) {
+      const toClear = [...rejectedConts].filter(c => c && !activeConts.has(c))
+      await Promise.all(
+        toClear.map(c => yardReservationStore.clearContainerReservation(c).catch(() => {}))
+      )
+    }
 
     if (bookingsChanged) {
       try {
