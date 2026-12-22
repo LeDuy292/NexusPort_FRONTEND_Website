@@ -7,6 +7,9 @@ export const yardIncidentService = {
   updateStatus: async (id, status, note = '') => (await apiClient.patch(`/yard/incident-reports/${id}`, { status, note })).data?.data,
   // Dispatcher chấp nhận một ô đề xuất cho báo cáo xung đột vị trí đặt chỗ
   applyProposal: async (id, slot) => (await apiClient.post(`/yard/incident-reports/${id}/apply-proposal`, { slot })).data?.data,
+  // Dispatcher duyệt (decision = 'APPROVE', có thể chỉnh mức độ) hoặc không tính phí (decision = 'REJECT') hư hỏng chiều nhập
+  decideDamageCharge: async (id, { decision, severity, note } = {}) =>
+    (await apiClient.post(`/yard/incident-reports/${id}/damage-charge`, { decision, severity, note })).data?.data,
 }
 
 // Thu nhỏ ảnh chụp từ camera điện thoại (thường vài MB) trước khi gửi: tối đa 1280px, JPEG chất lượng 0.72.

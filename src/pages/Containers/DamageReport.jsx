@@ -187,6 +187,28 @@ export default function DamageReport() {
           <h2 className="text-xl font-bold text-emerald-900">Đã gửi báo cáo hư hỏng tới Dispatcher</h2>
           <p className="text-sm text-emerald-800">Mã báo cáo <strong className="tabular-nums">{sent.code}</strong>{sent.containerNo ? <> · container <strong className="tabular-nums">{sent.containerNo}</strong></> : null}</p>
         </div>
+        {sent.details?.damageCharge?.status === 'PENDING_APPROVAL' && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-1.5 text-sm text-amber-950">
+            <div className="flex items-center gap-2 font-bold text-amber-900">
+              <span className="material-symbols-outlined text-lg text-amber-700">pending_actions</span>
+              <span>Chờ Dispatcher duyệt phí hư hỏng (chiều nhập)</span>
+            </div>
+            <p className="text-xs text-amber-900">
+              Phí đề xuất: <strong className="tabular-nums">{Number(sent.details.damageCharge.proposedAmount || 0).toLocaleString('vi-VN')} đ</strong>.
+              Phí chỉ được tính sau khi Dispatcher duyệt; trong thời gian chờ, container tạm chưa được xuất cổng.
+            </p>
+          </div>
+        )}
+        {sent.details?.direction === 'EXPORT' && (
+          <div className={`rounded-2xl border p-5 space-y-1.5 text-sm ${sent.details.loadingHold ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-slate-200 bg-slate-50 text-slate-800'}`}>
+            <p className="font-bold">Container chiều xuất · không thu phí</p>
+            <p className="text-xs">
+              {sent.details.loadingHold
+                ? 'Hư hỏng mức nặng: cảng tạm giữ container, chưa xếp lên tàu cho đến khi sửa chữa hoặc đổi container. Đã thông báo Công ty vận tải và Hãng tàu.'
+                : 'Đã ghi nhận hư hỏng và thông báo Công ty vận tải, Hãng tàu.'}
+            </p>
+          </div>
+        )}
         {sent.damageCharge && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-1.5 text-sm text-amber-950">
             <div className="flex items-center gap-2 font-bold text-amber-900">
