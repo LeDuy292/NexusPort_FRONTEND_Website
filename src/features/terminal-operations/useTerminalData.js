@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { terminalError } from './terminalService'
 import { getCurrentToken } from '../../services/sessionValidation'
 import { terminalCache } from './terminalCache'
-export function useTerminalData(loader, identity) {
+export function useTerminalData(loader, identity, { autoRefresh = true } = {}) {
   const key = `${getCurrentToken() || 'anonymous'}:${identity}`
   const [data, updateData] = useState(() => terminalCache.peek(key) || null)
   const [error, setError] = useState('')
@@ -29,8 +29,17 @@ export function useTerminalData(loader, identity) {
     return () => { active = false }
   }, [key, refresh])
   useEffect(() => {
+    if (!autoRefresh) return undefined
     const tick = () => { if (document.visibilityState === 'visible') setRefresh(n => n + 1) }
-    const invalidate = () => { terminalCache.clear(); tick() }
+    const invalidate = event => {
+      const committed = event.detail?.call
+      const committedKey = committed?.key ? `${getCurrentToken() || 'anonymous'}:${committed.key}` : null
+      const retained = terminalCache.invalidate(committedKey, committed)
+      if (committedKey === key && event.detail?.historyIncluded) {
+        updateData(previous => previous?.version > retained?.version ? previous : retained)
+        setError('')
+      } else tick()
+    }
     const timer = setInterval(tick, 10000)
     window.addEventListener('focus', tick)
     document.addEventListener('visibilitychange', tick)
@@ -41,6 +50,6 @@ export function useTerminalData(loader, identity) {
       document.removeEventListener('visibilitychange', tick)
       window.removeEventListener('terminal-operations-updated', invalidate)
     }
-  }, [key])
+  }, [key, autoRefresh])
   return { data: previousIdentity.current === key ? data : terminalCache.peek(key) || null, setData, error, loading, reload: useCallback(() => setRefresh(n => n + 1), []) }
 }

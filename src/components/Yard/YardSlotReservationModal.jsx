@@ -33,6 +33,7 @@ export default function YardSlotReservationModal({
   siblingContainers = [],
   manualOverrides = {},
   skipAutoSync = false,
+  selectionOnly = false,
 }) {
   // Toàn bộ các Khu Bãi (Block) chuẩn Cảng Tiên Sa từ Bản đồ thiết kế
   const availableBlocks = useMemo(() => {
@@ -523,6 +524,13 @@ export default function YardSlotReservationModal({
       containerNo: booking?.containerId,
       containerId: booking?.containerId,
     };
+
+    // Relocation chooses a destination; only task completion changes yard data.
+    if (selectionOnly) {
+      onConfirm?.(reservation);
+      onClose?.();
+      return;
+    }
 
     setSuccessNotice(`✅ Đã chọn vị trí: Block ${currentBlockCode} · Bay ${padPosition(primaryBay)} (Hàng ${selection.row} · Tầng ${currentTier}) cho container ${booking?.containerId || ''}!`)
 

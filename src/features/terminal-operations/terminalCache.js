@@ -22,4 +22,12 @@ export const terminalCache = {
     return promise
   },
   clear() { generation += 1; values.clear(); pending.clear() },
+  invalidate(key, committed) {
+    const previous = values.get(key)
+    terminalCache.clear()
+    if (!key || !committed) return null
+    const retained = previous?.version > committed?.version ? previous : committed
+    terminalCache.put(key, retained)
+    return retained
+  },
 }
