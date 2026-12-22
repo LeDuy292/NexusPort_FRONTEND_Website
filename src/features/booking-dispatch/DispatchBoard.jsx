@@ -5,7 +5,7 @@ import { updateDispatch } from './dispatchService'
 import { dateTime as time, displayState, stateOf, statusLabel, vietnamDate } from './dispatchPresentation'
 import './DispatchBoard.css'
 import './dispatchTheme.css'
-import { SmartRouteDetail } from './SmartRouteMonitor'
+import { PlannedRouteDetail, SmartRouteDetail } from './SmartRouteMonitor'
 import DispatchJourney from './JourneyTimeline'
 import { formatPlateNumber } from '../../utils/format'
 import Select from '../../components/ui/Select'
@@ -188,6 +188,7 @@ export default function DispatchBoard() {
         {selected && <>
           <dl className="arrival-facts">
             <div><dt>Giờ hẹn</dt><dd>{time(selected.appointmentStart)} – {time(selected.appointmentEnd)}</dd></div>
+            {(route?.target?.type === 'slot' || selected.description) && <div><dt>Vị trí bãi</dt><dd>{route?.target?.type === 'slot' ? route.target.location : selected.description}</dd></div>}
             {entryOrder?.issuedAt && <div><dt>Gọi vào cổng</dt><dd>{time(entryOrder.issuedAt)}</dd></div>}
             {entryOrder?.revokedAt && <div><dt>Thu hồi lệnh</dt><dd>{time(entryOrder.revokedAt)}</dd></div>}
           </dl>
@@ -198,6 +199,7 @@ export default function DispatchBoard() {
             <p className="arrival-muted">Chưa có lộ trình container cho chuyến này.</p>}
           {routes.length > 1 && <label className="dispatch-container-picker">Container<Select value={route?.containerId || ''} onChange={event => setContainerId(event.target.value)}>{routes.map(item => <option key={item.containerId} value={item.containerId}>{item.containerNumber}</option>)}</Select></label>}
           {route && <SmartRouteDetail selected={route} error={routeError} />}
+          {selected.group === 'queue' && <PlannedRouteDetail booking={selected} />}
           {selected.group === 'queue' && <>
           <div className="arrival-detail-tools"><span className={'arrival-status ' + displayState(selected)}>{statusLabel(selected)}</span>
           </div>
@@ -205,7 +207,6 @@ export default function DispatchBoard() {
             <div><dt>Tài xế</dt><dd>{selected.driverName}</dd></div>
             <div><dt>Xe</dt><dd>{formatPlateNumber(selected.truckPlate) || 'Chưa gán'}</dd></div>
             <div><dt>Công ty</dt><dd>{selected.carrierName}</dd></div>
-            {selected.description && <div><dt>Vị trí bãi</dt><dd>{selected.description}</dd></div>}
             <div><dt>Thao tác tại bãi</dt><dd>{selected.bookingType?.toLowerCase() === 'pickup' ? 'Nhận container' : 'Giao container'}</dd></div>
             {selected.dispatch?.callExpiresAt && <div><dt>Hạn phản hồi</dt><dd>{time(selected.dispatch.callExpiresAt)}</dd></div>}
             {selected.dispatch?.acknowledgedAt && <div><dt>Đã nhận lệnh</dt><dd>{time(selected.dispatch.acknowledgedAt)}</dd></div>}
