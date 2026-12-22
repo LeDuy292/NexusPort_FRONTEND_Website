@@ -78,6 +78,7 @@ export default function TienSaMap({
   inventory = null,
   autoLoadInventory = true,
   trucks = null,
+  routeVehicle = null,
 }) {
   const design = useMemo(() => cleanDesign(layout), [layout]);
   const [autoInventory, setAutoInventory] = useState(() => sharedYardSnapshot);
@@ -647,12 +648,31 @@ export default function TienSaMap({
                     strokeWidth="5"
                     strokeLinejoin="round"
                   />
-                  <circle
-                    cx={assignedRoute[0].x}
-                    cy={assignedRoute[0].y}
-                    r="7"
-                    fill="#276eaa"
-                  />
+                  {/* Vị trí hiện tại của xe (điểm đầu lộ trình) */}
+                  <g data-route-vehicle={routeVehicle?.plate || "vehicle"}>
+                    {routeVehicle && <title>{truckTitle({ vehiclePlate: routeVehicle.plate, bookingType: routeVehicle.bookingType, containerNo: routeVehicle.containerNo, driverName: routeVehicle.driverName })}</title>}
+                    <circle cx={assignedRoute[0].x} cy={assignedRoute[0].y} r="8" fill="none" stroke={truckColor(routeVehicle?.bookingType)} strokeWidth="2.5">
+                      <animate attributeName="r" values="8;18" dur="1.6s" repeatCount="indefinite" />
+                      <animate attributeName="opacity" values="0.9;0" dur="1.6s" repeatCount="indefinite" />
+                    </circle>
+                    <circle cx={assignedRoute[0].x} cy={assignedRoute[0].y} r="8" fill={truckColor(routeVehicle?.bookingType)} stroke="#ffffff" strokeWidth="2" />
+                    {routeVehicle?.plate && (
+                      <text
+                        transform={upright(assignedRoute[0].x, assignedRoute[0].y - 14)}
+                        x={assignedRoute[0].x}
+                        y={assignedRoute[0].y - 14}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontWeight="800"
+                        fill="#0f172a"
+                        stroke="#ffffff"
+                        strokeWidth="3"
+                        paintOrder="stroke"
+                      >
+                        {routeVehicle.plate}
+                      </text>
+                    )}
+                  </g>
                   <circle
                     cx={assignedRoute.at(-1).x}
                     cy={assignedRoute.at(-1).y}

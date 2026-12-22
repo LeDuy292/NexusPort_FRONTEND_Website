@@ -58,7 +58,7 @@ const mapLocalPortBookings = (generated = [], activePaymentCache = {}) => {
       driverName: vDriver,
       appointmentStart: appointmentStartIso,
       appointmentEnd: appointmentEndIso,
-      status: isPaid ? 'Ready' : (p.status || 'Pending'),
+      status: p.departureOutcome==='CANCELLED_NO_ARRIVAL' ? 'Cancelled' : isPaid ? 'Ready' : (p.status || 'Pending'),
       paymentStatus: isPaid ? 'Paid' : 'Unpaid',
       yardSlot: p.yardSlot || p.autoYardSlot?.fullLocation || p.autoYardSlot?.slotName || p.autoYardSlot?.posId,
       autoYardSlot: p.autoYardSlot,

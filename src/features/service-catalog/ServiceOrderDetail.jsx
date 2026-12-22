@@ -380,7 +380,9 @@ function OrderInformation({ order, onRefundUpdated, onCustomsResubmitted }) {
     : `${displayContainers.reduce((acc, c) => acc + (c.fee || 583200), 0).toLocaleString('vi-VN')} VNĐ`
 
   let guidanceText = ''
-  if (['REJECTED', 'CANCELLED'].includes(order.status)) {
+  if (order.fullRegistrationFeeDue) {
+    guidanceText = `Container chưa xếp tàu khi chuyến rời cảng. Nghĩa vụ phí đăng ký được giữ nguyên${order.total!=null ? `: ${money(order.total)}` : '; chờ cảng xác nhận biểu phí'}. ${order.paymentStatus==='PAID' ? 'Khoản đã thanh toán được ghi nhận.' : 'Bạn vẫn cần thanh toán đầy đủ trong mục Thanh toán.'}`
+  } else if (['REJECTED', 'CANCELLED'].includes(order.status)) {
     guidanceText = 'Hồ sơ đã đóng. Xem lý do trong lịch sử xử lý.'
   } else if (isDraft) {
     guidanceText = 'Hồ sơ đang ở dạng Bản nháp (chưa gửi). Vui lòng bấm "Kiểm tra & xác nhận" để hoàn tất và gửi hồ sơ cho Dispatcher tiếp nhận và tính cước.'
@@ -397,6 +399,7 @@ function OrderInformation({ order, onRefundUpdated, onCustomsResubmitted }) {
   return (
     <div className="epo-info-sections">
       <Facts order={order} />
+      {order.departureOutcomes?.length>0 && <section className="epo-panel"><h3>Kết quả đối soát tàu rời cảng</h3>{order.departureOutcomes.map(item=><p key={item.id}><a href={`/departure-outcomes/${item.id}`}>{item.containerNumber}: {item.outcome==='CANCELLED_NO_ARRIVAL'?'Đã hủy — chưa vào cảng':'Chưa xếp tàu — còn tại cảng'}</a></p>)}<p>Giữ nguyên toàn bộ phí dịch vụ đã đăng ký.</p></section>}
       <CustomsStatusPanel order={order} onResubmitted={onCustomsResubmitted} />
       <RefundStatusPanel order={order} onSubmitted={onRefundUpdated} />
       <EmailDeliveryStatus order={order} />
