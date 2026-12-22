@@ -73,6 +73,7 @@ const ShippingDashboard = lazy(() => import('./pages/ShippingLine/ShippingDashbo
 const VesselVoyagePage = lazy(() => import('./pages/ShippingLine/VesselVoyagePage'))
 const ManifestManagementPage = lazy(() => import('./pages/ShippingLine/ManifestManagementPage'))
 const DeliveryOrderPage = lazy(() => import('./pages/ShippingLine/DeliveryOrderPage'))
+const ContainerMovementsPage = lazy(() => import('./pages/ShippingLine/ContainerMovementsPage'))
 const ImportDocumentsPage = lazy(() => import('./pages/ShippingLine/ImportDocumentsPage'))
 const ImportDocumentsCompanyPage = lazy(() => import('./pages/Booking/ImportDocumentsCompanyPage'))
 const MyBillsPage = lazy(() => import('./pages/Booking/MyBillsPage'))
@@ -204,6 +205,7 @@ function App() {
             <Route path="/shipping-line/voyages" element={<VesselVoyagePage />} />
             <Route path="/shipping-line/bills-of-lading" element={<Navigate to="/shipping-line/manifest" replace />} />
             <Route path="/shipping-line/delivery-orders" element={<DeliveryOrderPage />} />
+            <Route path="/shipping-line/container-movements" element={<ContainerMovementsPage />} />
           </Route>
 
           {/* 3. Nhóm Vận hành Bãi (Yard Operator) */}
