@@ -1980,6 +1980,27 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
             ))}
           </div>
 
+          {/* Cảnh báo Phí điện container lạnh (cấp điện quá hạn lưu bãi) chưa thanh toán */}
+          {eligibility.checks?.powerFeeValid?.pass === false && (
+            <div className="mt-4 pt-3 border-t border-sky-200/80 bg-sky-50 -mx-2 px-4 py-3 rounded-xl">
+              <div className="space-y-0.5 text-xs text-sky-900">
+                <div className="font-bold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base text-sky-700">ac_unit</span>
+                  <span>
+                    Tạm khóa xuất cổng — Chưa thanh toán phí điện container lạnh (
+                    {Number(eligibility.checks.powerFeeValid.amount || 0).toLocaleString('vi-VN')} đ)
+                  </span>
+                </div>
+                <p className="text-[11px] text-sky-800">
+                  {eligibility.checks.powerFeeValid.reasons?.join(' · ') || eligibility.checks.powerFeeValid.reason}
+                </p>
+                <p className="text-[11px] text-sky-700">
+                  Phí điện chỉ tính cho thời gian cắm điện sau hạn lưu bãi miễn phí. Yêu cầu thanh toán đã gửi về mục <strong>Hóa đơn / Phí phát sinh</strong> của Công ty vận tải.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Cảnh báo Phí hư hỏng container chiều nhập chưa thanh toán */}
           {eligibility.checks?.damageFeeValid?.pass === false && (
             <div className="mt-4 pt-3 border-t border-rose-200/80 flex items-center justify-between flex-wrap gap-3 bg-rose-100/60 -mx-2 px-4 py-3 rounded-xl">
@@ -2622,18 +2643,20 @@ function GateOutDetailView({ request, onBack, onUpdateSuccess, showToast, allReq
                   <button
                     type="button"
                     onClick={handleConfirmGateOut}
-                    disabled={submitting || isGateOutDone || eligibility?.checks?.damageFeeValid?.pass === false}
-                    title={eligibility?.checks?.damageFeeValid?.pass === false ? eligibility.checks.damageFeeValid.reason : undefined}
+                    disabled={submitting || isGateOutDone || eligibility?.checks?.damageFeeValid?.pass === false || eligibility?.checks?.powerFeeValid?.pass === false}
+                    title={eligibility?.checks?.damageFeeValid?.pass === false ? eligibility.checks.damageFeeValid.reason : (eligibility?.checks?.powerFeeValid?.pass === false ? eligibility.checks.powerFeeValid.reason : undefined)}
                     className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow-xs flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     <span className="material-symbols-outlined text-base">
-                      {isGateOutDone ? 'check_circle' : eligibility?.checks?.damageFeeValid?.pass === false ? 'lock' : 'logout'}
+                      {isGateOutDone ? 'check_circle' : (eligibility?.checks?.damageFeeValid?.pass === false || eligibility?.checks?.powerFeeValid?.pass === false) ? 'lock' : 'logout'}
                     </span>
                     {isGateOutDone
                       ? 'Đã hoàn tất xuất cổng'
                       : eligibility?.checks?.damageFeeValid?.pass === false
                         ? 'Chờ thanh toán phí hư hỏng'
-                        : 'Xác nhận xe xuất cổng'}
+                        : eligibility?.checks?.powerFeeValid?.pass === false
+                          ? 'Chờ thanh toán phí điện'
+                          : 'Xác nhận xe xuất cổng'}
                   </button>
                 </div>
               )}
