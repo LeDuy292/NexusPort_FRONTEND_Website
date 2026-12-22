@@ -173,12 +173,6 @@ const sidebarItems = [
     roles: [ROLES.GATE_OFFICER],
   },
   {
-    path: '/gate/container',
-    label: 'Quét & Đối Soát Cont',
-    icon: 'inventory_2',
-    roles: [ROLES.GATE_OFFICER],
-  },
-  {
     path: '/gate/incidents',
     label: 'Sự Cố Cổng',
     icon: 'warning',
@@ -235,6 +229,12 @@ const sidebarItems = [
     path: '/shipping-line/delivery-orders',
     label: 'Lệnh Giao Hàng (eDO)',
     icon: 'assignment_turned_in',
+    roles: [ROLES.SHIPPING_LINE],
+  },
+  {
+    path: '/shipping-line/container-movements',
+    label: 'Cont Xếp Tàu & Hạ Bãi',
+    icon: 'swap_vert',
     roles: [ROLES.SHIPPING_LINE],
   },
 
@@ -345,7 +345,7 @@ const ROLE_BADGES = {
 
 // Các trang tự dựng đầu trang riêng (kèm nút chức năng) hoặc không cần đầu trang: layout không vẽ khối đầu trang
 const PAGES_WITH_OWN_HEADER = new Set([
-  '/shipping-line/dashboard', '/shipping-line/voyages', '/shipping-line/manifest', '/shipping-line/import-documents', '/shipping-line/delivery-orders',
+  '/shipping-line/dashboard', '/shipping-line/voyages', '/shipping-line/manifest', '/shipping-line/import-documents', '/shipping-line/delivery-orders', '/shipping-line/container-movements',
   '/import-documents', '/my-bills', '/services', '/yard-staff/gate-out-preparation',
   '/gate/dashboard', '/gate/incidents', '/gate/history', '/gate/camera',
   '/dispatch', '/dispatch-history', '/dispatcher/cameras',
