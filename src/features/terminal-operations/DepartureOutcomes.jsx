@@ -68,7 +68,7 @@ function OutcomeDetail({ outcomeId, onClose }) {
   </DetailDialog>
 }
 
-export default function DepartureOutcomes({ title = 'Cont rớt tàu' }) {
+export default function DepartureOutcomes() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -85,7 +85,7 @@ export default function DepartureOutcomes({ title = 'Cont rớt tàu' }) {
   const { start, end } = pageWindow(visible.length, 10, page)
   const selectedId = id || selected
   return <div className="tvo-page tvo-outcomes">
-    <header className="tvo-header"><div><span className="tvo-eyebrow">KẾT QUẢ XẾP TÀU</span><h1>{title}</h1><p>Container rớt tàu, gồm cả container chưa vào cảng. Sắp xếp theo thời điểm ghi nhận từ mới đến cũ.</p></div><button className="tvo-button" onClick={reload} disabled={loading} aria-label="Tải lại kết quả"><Icon name="refresh" spinning={loading} /></button></header>
+    <header className="tvo-header"><div><span className="tvo-eyebrow">KẾT QUẢ XẾP TÀU</span><h1>Cont rớt tàu</h1><p>Container rớt tàu, gồm cả container chưa vào cảng. Sắp xếp theo thời điểm ghi nhận từ mới đến cũ.</p></div><button className="tvo-button" onClick={reload} disabled={loading} aria-label="Tải lại kết quả"><Icon name="refresh" spinning={loading} /></button></header>
     {error && data && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
     {!data ? <DataState error={error} reload={reload} /> : <section className="tvo-panel" aria-busy={loading}>
       <div className="tvo-panel-heading"><h2>Container chưa xếp khi tàu rời cảng</h2><span className="tvo-count">{items.length}{items.length === 50 ? ' gần nhất' : ''}</span></div>
