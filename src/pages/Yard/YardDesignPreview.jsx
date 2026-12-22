@@ -134,12 +134,20 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
         pending = false
       }
     }
-    void refresh()
-    yardReservationStore.getReservationsAsync().then((list) => {
+    const loadReservations = () => yardReservationStore.getReservationsAsync().then((list) => {
       if (active && Array.isArray(list)) setLocalReservations(list)
     }).catch(() => {})
+    void refresh()
+    void loadReservations()
+    // Tồn kho bãi tự làm mới 30s/lần khi tab đang hiển thị (và ngay khi quay lại tab), để ô giữ chỗ/ô có cont
+    // khớp với chấm xe (15s/lần) mà không phải tải lại trang.
+    const timer = setInterval(() => { void refresh(); void loadReservations() }, 30000)
+    const onVisible = () => { if (!document.hidden) { void refresh(); void loadReservations() } }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [previewOnly])
 
