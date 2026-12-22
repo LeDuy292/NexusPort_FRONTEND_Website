@@ -14,7 +14,7 @@ const STATES = {
   NOT_ARRIVED: ['slate', 'Chưa vào cảng'],
   EXCLUDED: ['red', 'Bị loại'],
   IN_YARD: ['green', 'Đang trong bãi'],
-  LEFT_YARD: ['purple', 'Đã hạ bãi, đã rời bãi'],
+  LEFT_YARD: ['purple', 'Đã rời bãi'],
   NOT_DISCHARGED: ['slate', 'Chưa dỡ hạ bãi'],
 }
 const stateKey = (c, isExport) => (isExport && c.state === 'IN_YARD' ? 'IN_YARD_EXPORT' : c.state)
@@ -27,7 +27,8 @@ const EXPORT_COLUMNS = [
   ['Seal', (c) => c.sealNo || '—'],
   ['VGM', (c) => kg(c.vgmKg)],
   ['Vị trí bãi', (c) => c.yardPosition || '—'],
-  ['Thời điểm', (c) => (c.loadedAt ? `Lên tàu ${when(c.loadedAt)}` : c.gateInAt ? `Vào cổng ${when(c.gateInAt)}` : c.exclusionReason || '—')],
+  ['Vào cổng', (c) => when(c.gateInAt)],
+  ['Lên tàu', (c) => (c.loadedAt ? when(c.loadedAt) : c.state === 'EXCLUDED' && c.exclusionReason ? c.exclusionReason : '—')],
 ]
 const IMPORT_COLUMNS = [
   ['Số container', (c) => <span className="font-mono font-bold text-carbon">{c.containerNo}</span>],
@@ -35,7 +36,8 @@ const IMPORT_COLUMNS = [
   ['B/L', (c) => c.blNumber || '—'],
   ['Seal', (c) => c.sealNo || '—'],
   ['Vị trí bãi', (c) => c.yardPosition || '—'],
-  ['Thời điểm', (c) => (c.dischargedAt ? `Hạ bãi ${when(c.dischargedAt)}${c.leftYardAt ? ` · rời bãi ${when(c.leftYardAt)}` : ''}` : '—')],
+  ['Hạ bãi', (c) => when(c.dischargedAt)],
+  ['Rời bãi', (c) => when(c.leftYardAt)],
 ]
 
 function Progress({ done, total, tone }) {
@@ -143,8 +145,8 @@ export default function ContainerMovementsPage() {
             {search ? 'Không có kết quả khớp với từ khóa tìm kiếm.' : null}
           </EmptyState>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-6">
-            <div className="flex flex-col gap-2 xl:max-h-[640px] xl:overflow-y-auto pr-1">
+          <div className="flex flex-col gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 max-h-[460px] overflow-y-auto p-1">
               {voyages.map((v) => {
                 const active = selected?.id === v.id
                 return (
@@ -174,7 +176,7 @@ export default function ContainerMovementsPage() {
             </div>
 
             {selected && (
-              <div className="min-w-0">
+              <div className="min-w-0 border-t border-chalk pt-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div>
                     <h3 className="font-heading text-lg font-extrabold text-carbon">{voyageTitle(selected)}</h3>
@@ -197,8 +199,9 @@ export default function ContainerMovementsPage() {
                     <table className="w-full text-xs">
                       <thead className="bg-fog text-slate font-bold uppercase text-[10px] border-b border-chalk">
                         <tr>
-                          {columns.map(([label]) => <th key={label} className="py-3.5 px-4 text-left whitespace-nowrap">{label}</th>)}
+                          <th className="py-3.5 px-4 text-left whitespace-nowrap">{columns[0][0]}</th>
                           <th className="py-3.5 px-4 text-left whitespace-nowrap">Trạng thái</th>
+                          {columns.slice(1).map(([label]) => <th key={label} className="py-3.5 px-4 text-left whitespace-nowrap">{label}</th>)}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-chalk">
@@ -206,8 +209,9 @@ export default function ContainerMovementsPage() {
                           const [tone, label] = STATES[stateKey(c, isExport)] || ['slate', c.state]
                           return (
                             <tr key={c.containerNo} className={`hover:bg-fog/60 ${c.state === 'EXCLUDED' ? 'opacity-60' : ''}`}>
-                              {columns.map(([col, render]) => <td key={col} className="py-3.5 px-4 whitespace-nowrap text-graphite">{render(c)}</td>)}
+                              <td className="py-3.5 px-4 whitespace-nowrap">{columns[0][1](c)}</td>
                               <td className="py-3.5 px-4 whitespace-nowrap"><Pill tone={tone}>{label}</Pill></td>
+                              {columns.slice(1).map(([col, render]) => <td key={col} className="py-3.5 px-4 whitespace-nowrap text-graphite">{render(c)}</td>)}
                             </tr>
                           )
                         })}
