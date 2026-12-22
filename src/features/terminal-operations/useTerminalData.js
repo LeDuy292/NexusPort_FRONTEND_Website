@@ -31,9 +31,16 @@ export function useTerminalData(loader, identity) {
   useEffect(() => {
     const tick = () => { if (document.visibilityState === 'visible') setRefresh(n => n + 1) }
     const invalidate = () => { terminalCache.clear(); tick() }
-    const timer = setInterval(tick, 60000)
+    const timer = setInterval(tick, 10000)
+    window.addEventListener('focus', tick)
+    document.addEventListener('visibilitychange', tick)
     window.addEventListener('terminal-operations-updated', invalidate)
-    return () => { clearInterval(timer); window.removeEventListener('terminal-operations-updated', invalidate) }
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', tick)
+      document.removeEventListener('visibilitychange', tick)
+      window.removeEventListener('terminal-operations-updated', invalidate)
+    }
   }, [key])
   return { data: previousIdentity.current === key ? data : terminalCache.peek(key) || null, setData, error, loading, reload: useCallback(() => setRefresh(n => n + 1), []) }
 }

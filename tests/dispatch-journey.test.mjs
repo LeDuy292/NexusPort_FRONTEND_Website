@@ -13,7 +13,9 @@ test('no timer or assumed GPS advances a trip beyond its confirmed milestones', 
   route.journey.exitGateCode = 'GATE-02'
   assert.equal(journeyStep(null, route), 4)
   route.navigation = { origin: { gateCode: 'GATE-02' } }
-  assert.equal(journeyStep(null, route), 5)
+  assert.equal(journeyStep(null, route), 4)
   route.journey.gateOutAt = '2026-10-18T10:00:00Z'
-  assert.equal(journeyStep(null, route), 6)
+  assert.equal(journeyStep(null, route), 5)
+  assert.equal(journeyStep({ group: 'exited' }, null), 5)
+  assert.equal(journeyStep(null, { journey: { phase: 'exited' } }), 5)
 })

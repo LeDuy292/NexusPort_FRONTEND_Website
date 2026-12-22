@@ -1,5 +1,5 @@
 export function callState(call, outgoing) {
-  if (call.departed) return { rank: 3, status: 'DEPARTED', label: 'Đã rời cảng' }
+  if (outgoing && call.departed) return { rank: 3, status: 'DEPARTED', label: 'Đã rời cảng' }
   const n = call.counts
   if (!outgoing) {
     if (!call.arrived && n.allocated >= n.imports)
