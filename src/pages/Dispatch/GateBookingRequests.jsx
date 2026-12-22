@@ -271,25 +271,30 @@ export default function GateBookingRequests() {
   const [selectedSlotDetails, setSelectedSlotDetails] = useState(null)
   const [yardInventory, setYardInventory] = useState(null)
 
+  // Tồn kho bãi (/yard/layout, vài MB) chỉ dùng trong popup phân bổ bãi cho tàu: chỉ tải khi popup mở,
+  // làm mới 30s/lần khi tab đang hiển thị. Trước đây trang tải lại mỗi 15s ngay cả khi không mở popup.
+  const yardPopupOpen = Boolean(vesselContainersPopup)
   useEffect(() => {
+    if (!yardPopupOpen) return undefined
     let active = true
     const fetchYardInventory = async () => {
+      if (document.hidden) return
       try {
         const snap = await expressApiClient.get('/yard/layout')
         if (active && snap?.slots) {
           setYardInventory(snap)
         }
-      } catch (err) {
+      } catch {
         // silent fallback
       }
     }
     fetchYardInventory()
-    const timer = setInterval(fetchYardInventory, 15000)
+    const timer = setInterval(fetchYardInventory, 30000)
     return () => {
       active = false
       clearInterval(timer)
     }
-  }, [])
+  }, [yardPopupOpen])
 
   // Cảng phê duyệt / chấp nhận Bản khai Tàu -> Tự động tách ra bảng mới chia theo từng Công ty vận tải để xét duyệt
   const handleApproveVesselManifest = async (manifestId, { skipAutoPreAllocate = false, overrides = {}, containerList = [] } = {}) => {
@@ -1113,12 +1118,16 @@ export default function GateBookingRequests() {
     setLoading(true)
     setScheduleLoading(true)
     try {
-      await manifestPortSyncService.fetchRemoteSyncedManifests().catch(() => { })
-      setManifestSyncVersion(v => v + 1)
+      // Bản khai đồng bộ (~0,5MB) tải song song với danh sách booking, không chặn hiển thị booking
+      const manifestsReady = manifestPortSyncService.fetchRemoteSyncedManifests()
+        .catch(() => { })
+        .then(() => setManifestSyncVersion(v => v + 1))
 
       // Chạy đồng bộ đội xe ePort ở nền (không chặn hiển thị ban đầu để trang load nhanh hơn)
       void (async () => {
         try {
+          // Đồng bộ đội xe sửa trên danh sách booking từ bản khai, nên chờ bản khai tải xong
+          await manifestsReady
           const eportRes = await serviceOrdersApi.list({ pageSize: 20 }).catch(() => ({ items: [] }))
           const allEportItems = eportRes?.items || []
           const ordersToSync = allEportItems

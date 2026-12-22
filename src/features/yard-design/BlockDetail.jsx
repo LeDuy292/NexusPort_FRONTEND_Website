@@ -1,10 +1,11 @@
+import { truckColor, truckTitle } from './truckMarkers'
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {padPosition,slotAddress,renderedSlotCoveringModule,isSelectedYardSlot,slotHasContent} from './positions'
 import Select from '../../components/ui/Select'
 import {computeBlockDensity} from '../../services/yardPlanningRules'
 import {formatDensityPercent,getDensityTheme} from './density'
 
-export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,density,onOpenContainerDetail,focusPosition,initialView,onViewChange}){
+export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,density,onOpenContainerDetail,focusPosition,initialView,onViewChange,trucks=[]}){
  const gridViewport=useRef(null)
  const [cellWidth,setCellWidth]=useState(40)
  useLayoutEffect(()=>{
@@ -262,10 +263,12 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,de
               ? (isDt ? 'ĐT' : 'CONT')
               : (selected ? (size === 40 ? '40' : '20') : '');
 
+            const truckHere = trucks.find(t => Number(t.row) === Number(row) && (Number(t.bay) % 2 === 0 ? Number(t.bay) / 2 - 1 : (Number(t.bay) - 1) / 2) === index)
+
             return <button
               type="button"
               key={index}
-              style={gridStyle}
+              style={truckHere ? { ...gridStyle, position: 'relative', overflow: 'visible' } : gridStyle}
               title={hasContainer ? `${contNumber || 'Container'} · ${stored.containerLengthFt || (span * 20)}ft · ${stored?.status === 'reserved' ? 'Đã giữ vị trí' : 'Đang lưu bãi'} · Bay ${padPosition(displayBay)} Row ${padPosition(row)} Tier ${selection.tier}${stackCount > 1 ? ` (Chồng ${stackCount} tầng)` : ''}` : `Bay ${padPosition(displayBay)} Row ${padPosition(row)} Tier ${selection.tier} (${size}ft - Ô trống)`}
               aria-label={`Bay ${padPosition(displayBay)} Row ${padPosition(row)}`}
               aria-pressed={selected}
@@ -329,6 +332,13 @@ export default function BlockDetail({area,onBack,maxModules=32,inventorySlots,de
               ) : (!hasContainer && (!selected || span === 1)) ? (
                 <span style={{ display: 'block', border: '1px dashed #cfdee4', width: '100%', height: '100%', borderRadius: '2px', opacity: 0.7 }} />
               ) : null}
+              {truckHere && (
+                <span
+                  data-truck-dot={truckHere.vehiclePlate}
+                  title={truckTitle(truckHere)}
+                  style={{ position: 'absolute', top: -4, right: -4, width: 11, height: 11, borderRadius: '50%', background: truckColor(truckHere.bookingType), border: '2px solid #fff', boxShadow: `0 0 0 2px ${truckColor(truckHere.bookingType)}55`, zIndex: 20, pointerEvents: 'auto' }}
+                />
+              )}
             </button>;
           })}
         </div>;
