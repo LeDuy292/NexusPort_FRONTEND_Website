@@ -12,7 +12,7 @@ import yardDischargeService from '../../services/yardDischargeService'
 import { renderableYardSlots } from '../../features/yard-design/positions'
 import { readYardView, writeYardView } from '../../features/yard-design/yardViewState'
 import { computeBlockDensity, getMergedYardSlotsForBlock } from '../../services/yardPlanningRules'
-import { isDropoffTruck, truckColor, truckPosition, truckTitle } from '../../features/yard-design/truckMarkers'
+import { isDropoffTruck, truckColor, truckStatusText, truckTitle } from '../../features/yard-design/truckMarkers'
 import '../../features/yard-design/YardDesignPreview.css'
 
 const blockFromPosition = value => /^([A-G]\d{2})(?:[.\-]|$)/i.exec(String(value || '').replace(/^Block\s*/i, '').trim())?.[1]?.toUpperCase() || ''
@@ -283,7 +283,7 @@ export default function YardDesignPreview({ previewOnly = false, movement: movem
                       className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 enabled:hover:bg-slate-100 enabled:cursor-pointer disabled:opacity-70"
                     >
                       <i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: truckColor(t.bookingType) }} />
-                      {t.vehiclePlate} · {isDropoffTruck(t) ? 'hạ' : 'lấy'} {t.containerNo || '—'} · {truckPosition(t) || 'chưa có vị trí bãi'}
+                      {t.vehiclePlate} · {isDropoffTruck(t) ? 'hạ' : 'lấy'} {t.containerNo || '—'} · {truckStatusText(t)}
                     </button>
                   )
                 })}
