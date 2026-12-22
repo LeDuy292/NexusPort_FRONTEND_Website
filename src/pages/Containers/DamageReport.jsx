@@ -204,7 +204,7 @@ export default function DamageReport() {
             <p className="font-bold">Container chiều xuất · không thu phí</p>
             <p className="text-xs">
               {sent.details.loadingHold
-                ? 'Hư hỏng mức nặng: cảng tạm giữ container, chưa xếp lên tàu cho đến khi sửa chữa hoặc đổi container. Đã thông báo Công ty vận tải và Hãng tàu.'
+                ? 'Hư hỏng từ mức vừa trở lên: cảng tạm giữ container, chưa xếp lên tàu cho đến khi sửa chữa hoặc đổi container. Đã thông báo Công ty vận tải và Hãng tàu.'
                 : 'Đã ghi nhận hư hỏng và thông báo Công ty vận tải, Hãng tàu.'}
             </p>
           </div>
