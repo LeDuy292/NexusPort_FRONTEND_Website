@@ -79,37 +79,7 @@ function OutcomeDetail({ outcomeId, onClose }) {
   </DetailDialog>
 }
 
-const TABS = [
-  { key: 'mine', label: 'Cần tôi xử lý', test: (item, role) => needsMyAction(item, role) },
-  { key: 'all', label: 'Tất cả', test: () => true },
-  { key: 'carrier', label: 'Chờ chủ hàng', test: item => ['AWAIT_CARRIER', 'OVERDUE'].includes(rolloverStage(item)) },
-  { key: 'line', label: 'Chờ hãng tàu', test: item => rolloverStage(item) === 'AWAIT_LINE' },
-  { key: 'done', label: 'Đã duyệt', test: item => ['AWAIT_FEE', 'DONE', 'AWAIT_SCHEDULE', 'PICKUP_OVERDUE', 'PICKUP_SCHEDULED', 'PICKED_UP'].includes(rolloverStage(item)) },
-  { key: 'not-arrived', label: 'Chưa vào cảng', test: item => item.outcome === 'CANCELLED_NO_ARRIVAL' },
-]
-
-function actionLabel(item, role) {
-  if (!needsMyAction(item, role)) return 'Xem chi tiết'
-  const stage = rolloverStage(item)
-  if (stage === 'AWAIT_LINE') return 'Xác nhận'
-  if (stage === 'AWAIT_FEE') return 'Thanh toán phí'
-  if (stage === 'AWAIT_SCHEDULE' || stage === 'PICKUP_OVERDUE') return 'Đặt lịch lấy cont'
-  return 'Chọn hướng xử lý'
-}
-
-function NextStep({ item }) {
-  const r = item.rollover, stage = rolloverStage(item)
-  const open = r && ['PENDING_LINE', 'APPROVED'].includes(r.status)
-  return <div className="tvo-next-step">
-    <span className={`tvo-pill ${STAGES[stage].tone}`}>{STAGES[stage].label}</span>
-    {open && <small>{DECISION[r.decision]}{r.toVoyage ? ` → ${r.toVoyage.voyageNumber}` : ''}{r.status === 'APPROVED' && r.decidedBy?.name ? ` · ${r.decidedBy.name}` : ''}</small>}
-    {(stage === 'AWAIT_CARRIER' || stage === 'OVERDUE') && <small>Hạn {time(item.decisionDeadline)}</small>}
-    {stage === 'AWAIT_FEE' && <small>{unpaidStorage(r).toLocaleString('vi-VN')} đ chưa thanh toán</small>}
-    {['AWAIT_SCHEDULE', 'PICKUP_OVERDUE', 'PICKUP_SCHEDULED'].includes(stage) && r?.takeBack && <small>{r.takeBack.booking ? `${r.takeBack.booking.code} · ${r.takeBack.booking.plate} · ` : ''}Hạn lấy {time(r.takeBack.deadline)}</small>}
-  </div>
-}
-
-export default function DepartureOutcomes({ title = 'Cont rớt tàu' }) {
+export default function DepartureOutcomes() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -133,7 +103,7 @@ export default function DepartureOutcomes({ title = 'Cont rớt tàu' }) {
   const selectedId = id || selected
   const pick = key => { setTab(key); setPage(1) }
   return <div className="tvo-page tvo-outcomes">
-    <header className="tvo-header"><div><span className="tvo-eyebrow">KẾT QUẢ XẾP TÀU</span><h1>{title}</h1><p>Container không được xếp khi tàu rời cảng: chủ hàng chọn đi chuyến sau hoặc lấy hàng về, hãng tàu xác nhận.</p></div><button className="tvo-button" onClick={reload} disabled={loading} aria-label="Tải lại kết quả"><Icon name="refresh" spinning={loading} /></button></header>
+    <header className="tvo-header"><div><span className="tvo-eyebrow">KẾT QUẢ XẾP TÀU</span><h1>Cont rớt tàu</h1><p>Container rớt tàu, gồm cả container chưa vào cảng. Sắp xếp theo thời điểm ghi nhận từ mới đến cũ.</p></div><button className="tvo-button" onClick={reload} disabled={loading} aria-label="Tải lại kết quả"><Icon name="refresh" spinning={loading} /></button></header>
     {error && data && <div className="tvo-alert" role="alert">{error} <button onClick={reload}>Thử lại</button></div>}
     {!data ? <DataState error={error} reload={reload} /> : <>
       <div className="tvo-outcome-stats" role="tablist" aria-label="Lọc theo giai đoạn xử lý">

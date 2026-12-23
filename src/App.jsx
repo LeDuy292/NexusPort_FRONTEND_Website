@@ -140,8 +140,9 @@ function App() {
 
         {/* Toàn bộ các trang quản trị dùng chung cấu trúc Sidebar thông qua MainLayout */}
         <Route element={<MainLayout />}>
-          {/* "Cont tồn kho" đã gộp vào "Cont rớt tàu": giữ đường dẫn cũ để link/bookmark cũ vẫn mở đúng trang */}
-          <Route path="/container-inventory" element={<Navigate to="/departure-outcomes" replace />} />
+          <Route element={<RoleRoute allowedRoles={[ROLES.DISPATCHER, ROLES.YARD_OPERATOR, ROLES.ADMINISTRATOR, ROLES.GATE_OFFICER]} />}>
+            <Route path="/container-inventory" element={<Navigate to="/departure-outcomes" replace />} />
+          </Route>
           <Route element={<RoleRoute allowedRoles={[...YARD_VISIT_READERS, ROLES.GATE_OFFICER]} />}>
             <Route path="/departure-outcomes" element={<DepartureOutcomes />} />
             <Route path="/departure-outcomes/:id" element={<DepartureOutcomes />} />
