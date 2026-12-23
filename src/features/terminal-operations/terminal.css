@@ -35,3 +35,72 @@
 .tvo-arrival-filter select{min-width:180px}.tvo-past-trip{border-top:1px solid #edf1f4;padding-top:18px}.tvo-past-trip h3{padding:0 24px;font-size:14px}
 .tvo-trip-history{list-style:none;margin:0;padding:0 24px 20px;display:grid;gap:12px;font-size:12px}.tvo-trip-history li{display:grid;gap:4px}.tvo-trip-history span{color:#718190}
 @media(max-width:760px){.tvo-detail-heading{padding:14px}.tvo-detail-content{padding:12px}.tvo-outcome-controls .tvo-search{order:0}.tvo-arrival-filter,.tvo-arrival-filter select{width:100%}}
+
+/* Hướng xử lý cont rớt tàu */
+.tvo-outcome-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.tvo-outcome-stat{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 16px;border:1px solid #e3e8ed;border-radius:12px;background:#fff;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.tvo-outcome-stat strong{font-size:24px;font-weight:750;color:#24394a;line-height:1.1}
+.tvo-outcome-stat span{font-size:12px;font-weight:600;color:#718190}
+.tvo-outcome-stat:hover{border-color:#c4cfd9}
+.tvo-outcome-stat.is-active{border-color:#dc6923;box-shadow:0 0 0 3px #dc692322}
+.tvo-outcome-stat.is-urgent strong{color:#dc6923}
+.tvo-outcome-search{margin-left:auto;max-width:340px;min-width:220px!important;flex:0 1 340px!important;order:0!important}
+.tvo-row-attention td{background:#fffaf5}
+.tvo-row-attention td:first-child{box-shadow:inset 3px 0 0 #dc6923}
+.tvo-next-step{display:grid;gap:5px;justify-items:start}
+.tvo-next-step small{color:#718190;font-size:11px}
+.tvo-payer{display:inline-flex;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:650;background:#eef2f6;color:#54708d}
+.tvo-payer.is-carrier{background:#fff1df;color:#9a5718}
+.tvo-outcome-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.tvo-outcome-strip>div{display:grid;gap:6px;align-content:start;padding:14px 16px;border:1px solid #e3e8ed;border-radius:12px;background:#fff}
+.tvo-outcome-strip span{font-size:11px;color:#718190}
+.tvo-outcome-strip strong{font-size:14px;color:#24394a}
+.tvo-rollover-heading{justify-content:space-between}
+.tvo-rollover-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;padding:20px}
+.tvo-rollover-timeline{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.tvo-rollover-timeline li{position:relative;display:flex;gap:12px;padding-bottom:18px}
+.tvo-rollover-timeline li:not(:last-child)::before{content:'';position:absolute;left:13px;top:28px;bottom:2px;width:2px;background:#e3e8ed}
+.tvo-rollover-timeline li.is-done:not(:last-child)::before{background:#9fd4b5}
+.tvo-rollover-dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:750;background:#f0f2f4;color:#8694a0;border:2px solid #e3e8ed}
+.tvo-rollover-timeline li.is-done .tvo-rollover-dot{background:#eaf4ef;color:#2f7a52;border-color:#9fd4b5}
+.tvo-rollover-timeline li.is-current .tvo-rollover-dot{background:#fff4ec;color:#dc6923;border-color:#dc6923}
+.tvo-rollover-timeline strong{display:block;font-size:13px;color:#24394a}
+.tvo-rollover-timeline li.is-todo strong{color:#97a2ac;font-weight:600}
+.tvo-rollover-timeline small{display:block;font-size:12px;color:#718190;margin-top:3px}
+.tvo-rollover-side{display:grid;gap:12px;align-content:start}
+.tvo-rollover-payer{display:grid;gap:4px;padding:14px;border-radius:12px;background:#f3f6f9;border:1px solid #e3e8ed}
+.tvo-rollover-payer span{font-size:11px;color:#718190}
+.tvo-rollover-payer strong{font-size:14px;color:#24394a}
+.tvo-rollover-payer small{font-size:12px;color:#718190}
+.tvo-rollover-payer.is-carrier{background:#fff7ef;border-color:#f6d9c2}
+.tvo-rollover-payer.is-carrier strong{color:#9a5718}
+.tvo-rollover-current{display:grid;gap:8px;font-size:13px;color:#334155}
+.tvo-rollover-current small{display:block;color:#718190;font-size:12px;margin-top:2px}
+.tvo-rollover-form{display:grid;gap:12px;margin:0 20px 20px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}
+.tvo-rollover-form h3{font-size:14px;font-weight:700;color:#24394a}
+.tvo-rollover-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tvo-rollover-choices label{display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:3px;align-items:center;padding:12px 14px;border:1px solid #dce2e8;border-radius:10px;background:#fff;cursor:pointer}
+.tvo-rollover-choices label.is-active{border-color:#dc6923;background:#fff9f4}
+.tvo-rollover-choices input{grid-row:span 2}
+.tvo-rollover-choices strong{font-size:13px;color:#24394a}
+.tvo-rollover-choices small{font-size:11px;color:#718190}
+.tvo-rollover-field{display:grid;gap:4px;font-size:12px;font-weight:600;color:#475569}
+.tvo-rollover-field select,.tvo-rollover-field input{height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:13px}
+.tvo-rollover-estimate{font-size:13px;color:#334155;padding:10px 12px;border-radius:10px;background:#fff7ef}
+.tvo-rollover-actions{display:flex;gap:8px;flex-wrap:wrap}
+.tvo-rollover-pad{margin:0 20px 20px}
+.tvo-rollover-history{margin:0 20px 20px;font-size:12px;color:#475569}
+.tvo-rollover-history ul{margin-top:8px;padding-left:18px;display:grid;gap:4px}
+.tvo-danger{color:#b91c1c;font-weight:600;font-size:13px}
+@media (max-width:900px){.tvo-rollover-body,.tvo-rollover-choices{grid-template-columns:1fr}.tvo-outcome-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.tvo-outcome-search{max-width:none;margin-left:0}}
+/* Lệnh lấy cont của nhánh lấy hàng về */
+.tvo-takeback{display:grid;gap:12px;margin:0 20px 20px;padding:16px;border:1px solid #f6d9c2;border-radius:12px;background:#fffaf5}
+.tvo-takeback-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tvo-takeback-head h3{font-size:14px;font-weight:700;color:#24394a}
+.tvo-takeback-note{font-size:12px;color:#6b4a2f;line-height:1.6}
+.tvo-takeback-booking{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
+.tvo-takeback-booking dt{font-size:11px;color:#718190;margin-bottom:4px}
+.tvo-takeback-booking dd{margin:0;font-size:13px;font-weight:650;color:#24394a}
+.tvo-takeback-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tvo-takeback-form .tvo-rollover-actions{grid-column:1/-1}
+@media (max-width:900px){.tvo-takeback-booking,.tvo-takeback-form{grid-template-columns:1fr}}

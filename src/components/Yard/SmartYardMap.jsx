@@ -6,6 +6,7 @@ export default function SmartYardMap({
   navigation,
   target,
   label = "Sơ đồ đường nội bộ bãi",
+  vehicle = null,
 }) {
   const current = useMemo(() => resolveYardRoute(navigation, target), [navigation, target]);
   return (
@@ -15,7 +16,7 @@ export default function SmartYardMap({
             {current?.message}
           </p>
         )}
-      <TienSaMap navigation={current} operational />
+      <TienSaMap navigation={current} operational routeVehicle={vehicle} />
     </div>
   );
 }

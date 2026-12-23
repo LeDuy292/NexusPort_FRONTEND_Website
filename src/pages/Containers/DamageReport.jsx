@@ -22,6 +22,28 @@ const MAX_PHOTOS = 6
 
 const inputCls = 'w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100'
 
+// Kiểm tra số container theo ISO 6346: 3 chữ chủ sở hữu + U/J/Z + 6 số + 1 số kiểm tra
+const ISO_LETTER_VALUES = (() => {
+  const map = {}
+  let v = 10
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    if (v % 11 === 0) v += 1
+    map[ch] = v
+    v += 1
+  }
+  return map
+})()
+function isIso6346(no) {
+  if (!/^[A-Z]{3}[UJZ]\d{7}$/.test(no)) return false
+  let sum = 0
+  for (let i = 0; i < 10; i += 1) {
+    const ch = no[i]
+    const val = /\d/.test(ch) ? Number(ch) : ISO_LETTER_VALUES[ch]
+    sum += val * 2 ** i
+  }
+  return (sum % 11) % 10 === Number(no[10])
+}
+
 export default function DamageReport() {
   const navigate = useNavigate()
   const [yardContainers, setYardContainers] = useState([])
@@ -113,7 +135,9 @@ export default function DamageReport() {
 
   const submit = async () => {
     if (busy) return
-    // Mã container không bắt buộc: vẫn gửi báo cáo cho Dispatcher khi chưa biết mã container
+    // Mã container bắt buộc, đúng chuẩn ISO 6346 (4 chữ + 7 số, số cuối là số kiểm tra)
+    if (!containerNo) { setError('Vui lòng nhập mã container.'); return }
+    if (!isIso6346(containerNo)) { setError('Mã container không hợp lệ: cần 4 chữ cái + 7 chữ số theo chuẩn ISO 6346 (ví dụ TGHU9350075).'); return }
     if (description.trim().length < 5) { setError('Mô tả chi tiết hư hỏng (ít nhất vài từ).'); return }
     setBusy(true)
     setError('')
@@ -163,6 +187,28 @@ export default function DamageReport() {
           <h2 className="text-xl font-bold text-emerald-900">Đã gửi báo cáo hư hỏng tới Dispatcher</h2>
           <p className="text-sm text-emerald-800">Mã báo cáo <strong className="tabular-nums">{sent.code}</strong>{sent.containerNo ? <> · container <strong className="tabular-nums">{sent.containerNo}</strong></> : null}</p>
         </div>
+        {sent.details?.damageCharge?.status === 'PENDING_APPROVAL' && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-1.5 text-sm text-amber-950">
+            <div className="flex items-center gap-2 font-bold text-amber-900">
+              <span className="material-symbols-outlined text-lg text-amber-700">pending_actions</span>
+              <span>Chờ Dispatcher duyệt phí hư hỏng (chiều nhập)</span>
+            </div>
+            <p className="text-xs text-amber-900">
+              Phí đề xuất: <strong className="tabular-nums">{Number(sent.details.damageCharge.proposedAmount || 0).toLocaleString('vi-VN')} đ</strong>.
+              Phí chỉ được tính sau khi Dispatcher duyệt; trong thời gian chờ, container tạm chưa được xuất cổng.
+            </p>
+          </div>
+        )}
+        {sent.details?.direction === 'EXPORT' && (
+          <div className={`rounded-2xl border p-5 space-y-1.5 text-sm ${sent.details.loadingHold ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-slate-200 bg-slate-50 text-slate-800'}`}>
+            <p className="font-bold">Container chiều xuất · không thu phí</p>
+            <p className="text-xs">
+              {sent.details.loadingHold
+                ? 'Hư hỏng từ mức vừa trở lên: cảng tạm giữ container, chưa xếp lên tàu cho đến khi sửa chữa hoặc đổi container. Đã thông báo Công ty vận tải và Hãng tàu.'
+                : 'Đã ghi nhận hư hỏng và thông báo Công ty vận tải, Hãng tàu.'}
+            </p>
+          </div>
+        )}
         {sent.damageCharge && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-1.5 text-sm text-amber-950">
             <div className="flex items-center gap-2 font-bold text-amber-900">
@@ -191,13 +237,15 @@ export default function DamageReport() {
       {/* Cột trái: container + mức độ + mô tả */}
       <div className="w-full lg:w-1/3 flex flex-col gap-4">
         <section className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative">
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã container <span className="text-slate-400 font-normal">(không bắt buộc)</span></label>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã container <span className="text-red-500">*</span></label>
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value.toUpperCase())}
             placeholder="Nhập mã container (ví dụ TGHU9350075)"
             maxLength={13}
+            required
+            aria-required="true"
             className={`${inputCls} tabular-nums uppercase placeholder:normal-case`}
           />
           {suggestions.length > 0 && (
