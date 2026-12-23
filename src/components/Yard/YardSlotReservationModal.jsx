@@ -7,6 +7,7 @@ import tienSaLayout from '../../features/yard-design/tienSaLayout.json'
 import Select from '../ui/Select'
 import { allowedBlocksFor, zoneViolation } from '../../features/yard-design/zoneRules'
 import apiClient from '../../services/apiClient'
+import { relocationSlotAtModule } from '../../features/yard-design/relocationSlots'
 
 // Helper tính mảng module (0-indexed) mà container chiếm dụng dựa trên Bay & Size
 function getModulesForBay(bayNum, size) {
@@ -57,6 +58,7 @@ export default function YardSlotReservationModal({
 
   // Hiện trạng bãi THẬT: bắt buộc tải xong dữ liệu bãi thành công rồi mới hiển thị lưới đặt chỗ
   const [liveSlots, setLiveSlots] = useState([])
+  const [configuredSlots, setConfiguredSlots] = useState([])
   const [storeReservations, setStoreReservations] = useState(() => yardReservationStore.getReservationsSync() || [])
   const [yardStatus, setYardStatus] = useState('loading') // 'loading' | 'ready' | 'error'
   const [yardLoadError, setYardLoadError] = useState('')
@@ -88,12 +90,14 @@ export default function YardSlotReservationModal({
             Boolean(s.containerNumber || s.containerId || s.reservedContainerNumber)
         )
         setLiveSlots(occ)
+        setConfiguredSlots(raw)
         if (Array.isArray(fetchedRes)) setStoreReservations(fetchedRes)
         setYardStatus('ready')
       })
       .catch((err) => {
         if (!alive) return
         setLiveSlots([])
+        setConfiguredSlots([])
         setYardLoadError(err?.message || 'Không thể tải dữ liệu mặt bằng bãi. Vui lòng thử lại.')
         setYardStatus('error')
       })
@@ -248,16 +252,16 @@ export default function YardSlotReservationModal({
           const rBook = (r.bookingCode || r.booking?.id || '').trim().toUpperCase()
           return (currentContId && rCont === currentContId) || (currentBookId && rBook === currentBookId)
         })
-        const existingRes =
+        const existingRes = selectionOnly ? null : (
           storeRes ||
           currentReservation ||
           booking?.autoYardSlot ||
           booking?.reservedSlot ||
-          booking?.slotInfo
+          booking?.slotInfo)
 
         setExistingReservation(existingRes || null)
 
-        const initialSize = existingRes?.size ? Number(existingRes.size) : (isDefault40 ? 40 : 20)
+        const initialSize = !selectionOnly && existingRes?.size ? Number(existingRes.size) : (isDefault40 ? 40 : 20)
         setSize(initialSize)
 
         const isReservedInThisBlock = Boolean(
@@ -289,7 +293,7 @@ export default function YardSlotReservationModal({
     } else {
       prevOpenRef.current = false
     }
-  }, [isOpen, currentBlockCode, currentContId, currentBookId, isDefault40, bayModules, currentReservation, maxRows])
+  }, [isOpen, currentBlockCode, currentContId, currentBookId, isDefault40, bayModules, currentReservation, maxRows, selectionOnly])
 
   // Tọa độ gốc nơi container đang thực sự nằm trong Block này (nếu có)
   const originCellInThisBlock = useMemo(() => {
@@ -342,6 +346,10 @@ export default function YardSlotReservationModal({
 
   const posCode = selection ? `${currentBlockCode}.${padPosition(primaryBay)}.${padPosition(selection.row)}.${currentTier}` : ''
   const posId = selection ? `${currentBlockCode}-${padPosition(primaryBay)}-R${padPosition(selection.row)}-T${currentTier}` : ''
+  const configuredDestination = selectionOnly && selection
+    ? relocationSlotAtModule(configuredSlots, currentBlockCode, selection.module, selection.row, currentTier, size) : null
+  const unconfiguredDestination = selectionOnly && (!configuredDestination ||
+    Number(configuredDestination.bay) !== primaryBay || configuredDestination.status !== 'empty')
 
   // Kiểm tra xem vị trí đang chọn có bị va chạm với container nào không
   const conflictContainer = useMemo(() => {
@@ -358,6 +366,14 @@ export default function YardSlotReservationModal({
   // Xử lý khi click vào ô trên mặt bằng
   const handleCellClick = (moduleIndex, row) => {
     setWarningMessage('')
+    if (selectionOnly) {
+      const configured = relocationSlotAtModule(configuredSlots, currentBlockCode, moduleIndex, row, currentTier, size)
+      if (!configured || configured.status !== 'empty') {
+        setWarningMessage('Ô này chưa được cấu hình cho đúng cỡ container hoặc hiện không còn trống. Vui lòng chọn ô khác.')
+        return
+      }
+      moduleIndex = Math.floor((Number(configured.bay) - 1) / 2)
+    }
 
     // 1. Kiểm tra xem ô được click có chứa container đang lưu/giữ chỗ khác không
     const clickedBusy = findExistingContainerAt(moduleIndex, row, currentTier)
@@ -455,7 +471,7 @@ export default function YardSlotReservationModal({
   }
 
   const handleConfirmReservation = () => {
-    if (!selection || conflictContainer) return
+    if (!selection || conflictContainer || unconfiguredDestination || yardStatus !== 'ready') return
 
     const wrongZone = zoneViolation(booking, currentBlockCode)
     if (wrongZone) {
@@ -978,6 +994,14 @@ export default function YardSlotReservationModal({
                       }
 
                       // 3. Ô TRỐNG
+                      if (selectionOnly) {
+                        const configured = relocationSlotAtModule(configuredSlots, currentBlockCode, moduleIdx, row, currentTier, size)
+                        if (!configured || configured.status !== 'empty') return <button
+                          key={`cell-${moduleIdx}-${row}`} type="button" disabled
+                          title="Ô chưa được cấu hình cho cỡ container này hoặc không còn trống"
+                          className="h-9 border border-dashed border-slate-200 bg-slate-100 rounded-xl cursor-not-allowed opacity-50"
+                          aria-label="Ô không khả dụng" />
+                      }
                       if (currentTier > 1) {
                         const lowerCont = findExistingContainerAt(moduleIdx, row, currentTier - 1)
                         if (!lowerCont) {
@@ -1109,10 +1133,10 @@ export default function YardSlotReservationModal({
             </button>
             <button
               type="button"
-              disabled={!selection || Boolean(conflictContainer)}
+              disabled={!selection || Boolean(conflictContainer) || unconfiguredDestination || yardStatus !== 'ready'}
               onClick={handleConfirmReservation}
               className={`px-6 py-2.5 rounded-xl text-xs font-black transition flex items-center gap-2 ${
-                !selection || conflictContainer
+                !selection || conflictContainer || unconfiguredDestination || yardStatus !== 'ready'
                   ? 'bg-slate-200/90 text-slate-400 cursor-not-allowed shadow-none'
                   : 'bg-orange-500 hover:bg-orange-600 text-white shadow-md cursor-pointer'
               }`}

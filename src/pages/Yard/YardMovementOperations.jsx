@@ -1,5 +1,5 @@
 import { formatYardPosition } from '../../utils/yardPosition'
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import yardTaskService from "../../services/yardTaskService";
 import yardRestackService from "../../services/yardRestackService";
 import { useNavigate } from "react-router-dom";
@@ -8,6 +8,10 @@ import sourceLayout from "../../features/yard-design/tienSaLayout.json";
 import YardSlotReservationModal from "../../components/Yard/YardSlotReservationModal";
 import { yardReservationStore } from "../../services/yardReservationStore";
 import Select from '../../components/ui/Select'
+import MovementTimer from '../../components/Yard/MovementTimer'
+import { movementDurationMinutes } from '../../features/yard-design/movementTiming'
+import apiClient from '../../services/apiClient'
+import { relocationCandidates, selectRelocationDestination } from '../../features/yard-design/relocationDestination'
 
 // Helper to parse position string "A01-03-02-2" or "A01.03.02.2" → { block, bay, row, tier, isStandard }
 const parsePosition = (pos) => {
@@ -113,6 +117,35 @@ const SHIFTING_REASONS = [
 
 // Mock Yard Grid matrix for visual slot picker
 
+  // Helper to normalize container type to match dropdown options
+  const normalizeDropdownType = (rawType) => {
+    let norm = (rawType || "").toUpperCase().trim();
+    if (!norm) return "";
+    if (norm.includes("20")) {
+      if (norm.includes("RF") || norm.includes("RH") || norm.includes("REEFER") || norm.includes("LẠNH")) {
+        return "20FT RF";
+      } else if (norm.includes("TANK") || norm.includes("TK") || norm.includes("BỒN")) {
+        return "20FT TANK";
+      } else if (norm.includes("OT")) {
+        return "20FT OT";
+      } else {
+        return "20FT ST";
+      }
+    } else if (norm.includes("45")) {
+      return "45FT HC";
+    } else {
+      if (norm.includes("RF") || norm.includes("RH") || norm.includes("REEFER") || norm.includes("LẠNH")) {
+        return "40FT RF";
+      } else if (norm.includes("DC") || norm.includes("GP") || norm.includes("ST")) {
+        return "40FT DC";
+      } else if (norm.includes("TANK") || norm.includes("TK") || norm.includes("BỒN")) {
+        return "40FT TANK";
+      } else {
+        return "40FT HC";
+      }
+    }
+  };
+
 export default function YardMovementOperations() {
   const navigate = useNavigate();
   const [headerSlot, setHeaderSlot] = useState(null);
@@ -143,17 +176,25 @@ export default function YardMovementOperations() {
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
 
   // Live Clock & Active Task Execution
-  const [currentTime, setCurrentTime] = useState(
-    new Date().toLocaleTimeString("vi-VN"),
-  );
   const [activeTask, setActiveTask] = useState(null);
   const [confirmedPosInput, setConfirmedPosInput] = useState("");
   const [receiptPhotos, setReceiptPhotos] = useState([]); // ảnh container khi nhận (data URL đã nén), tối đa 4
   const [receiptCondition, setReceiptCondition] = useState("Good");
   const [receiptSeal, setReceiptSeal] = useState("");
   const [receiptBusy, setReceiptBusy] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const timerRef = useRef(null);
+  const pendingActions = useRef(new Set());
+  const [pendingActionIds, setPendingActionIds] = useState([]);
+  const runTaskAction = async (task, action) => {
+    const key = task.taskId || task.id;
+    if (pendingActions.current.has(key)) return;
+    pendingActions.current.add(key);
+    setPendingActionIds([...pendingActions.current]);
+    try { return await action(task); }
+    finally {
+      pendingActions.current.delete(key);
+      setPendingActionIds([...pendingActions.current]);
+    }
+  };
 
   // Modals & Drawers
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -185,17 +226,31 @@ export default function YardMovementOperations() {
   const [newTargetBlock, setNewTargetBlock] = useState("B02");
   const [newTargetBay, setNewTargetBay] = useState("02");
   const [newTargetRow, setNewTargetRow] = useState("02");
-  const [newTargetTier, setNewTargetTier] = useState("3");
+  const [newTargetTier, setNewTargetTier] = useState("1");
   const [newShiftingReason, setNewShiftingReason] = useState(
     SHIFTING_REASONS[0],
   );
   const [newPriority, setNewPriority] = useState("Normal");
   const [destinationSelected, setDestinationSelected] = useState(false);
   const [newEquipmentId, setNewEquipmentId] = useState("");
-  const [newOperatorName, setNewOperatorName] = useState("");
+  const [creatorName] = useState(() => {
+    try {
+      const account = JSON.parse(localStorage.getItem('user') || sessionStorage.getItem('user') || 'null');
+      return account?.username || account?.fullName || account?.name || '';
+    } catch { return ''; }
+  });
   const [newNotes, setNewNotes] = useState("");
   const [slotValidation, setSlotValidation] = useState(null);
   const [validatingSlot, setValidatingSlot] = useState(false);
+  const [selectingDestination, setSelectingDestination] = useState(false);
+  const destinationRequest = useRef(0);
+  const autoDestinationKey = useRef("");
+  useEffect(() => {
+    destinationRequest.current++;
+    setSelectingDestination(false);
+    return () => { destinationRequest.current++; };
+  }, [newContainerNo, createModalOpen, selectedZone]);
+  const slotValidationRequest = useRef(0);
 
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
 
@@ -366,18 +421,9 @@ export default function YardMovementOperations() {
     setTimeout(() => setToastMessage(""), 4500);
   };
 
-  // Real-time Clock
-  useEffect(() => {
-    const clockInterval = setInterval(() => {
-      setCurrentTime(new Date().toLocaleTimeString("vi-VN"));
-    }, 1000);
-    return () => clearInterval(clockInterval);
-  }, []);
-
   // Load relocation tasks from live API
   const loadTasks = async () => {
     try {
-      setLoading(true);
       const data = await yardTaskService.getRelocationTasks();
       if (Array.isArray(data) && data.length > 0) {
         const mapped = data.map((t) => ({
@@ -450,13 +496,6 @@ export default function YardMovementOperations() {
         setCustomTargetContInput((prev) =>
           !prev ? data[0].containerNo : prev,
         );
-        setNewContainerNo((prev) => (!prev ? data[0].containerNo : prev));
-        setNewContainerType((prev) =>
-          !prev ? normalizeDropdownType(data[0].type) : prev,
-        );
-        setNewFromLocation((prev) =>
-          !prev ? (data[0].location || "") : prev,
-        );
       } else {
         setAvailableContainers([]);
         setNewFromLocation("");
@@ -473,16 +512,12 @@ export default function YardMovementOperations() {
     setSlotValidation(null);
     setContainerSearch("");
     loadAvailableContainers();
-    const list = availableContainers;
-    if (list.length > 0) {
-      const currentExists = list.some((c) => c.containerNo === newContainerNo);
-      if (!currentExists || !newContainerNo) {
-        const first = list[0];
-        setNewContainerNo(first.containerNo);
-        setNewContainerType(normalizeDropdownType(first.type));
-        setNewFromLocation(first.location || "");
-      }
-    }
+    setNewContainerNo("");
+    setNewContainerType("");
+    setNewFromLocation("");
+    setNewTargetTier("1");
+    setContainerPage(1);
+    setPickerBlock(null);
     setCreateModalOpen(true);
   };
 
@@ -526,27 +561,6 @@ export default function YardMovementOperations() {
       })
       .catch(() => {});
   }, []);
-
-  // Timer effect for active task
-  useEffect(() => {
-    if (activeTask && activeTask.flowStep === 1) {
-      timerRef.current = setInterval(() => {
-        setElapsedSeconds((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-      setElapsedSeconds(0);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [activeTask]);
-
-  const formatTimer = (totalSeconds) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  };
 
   // KPI Stats
   const kpiStats = useMemo(() => {
@@ -653,35 +667,11 @@ export default function YardMovementOperations() {
   }, [newTargetBlock, newTargetBay, newTargetRow, newTargetTier]);
 
   useEffect(() => { setSlotValidation(null); setDestinationSelected(false); }, [newContainerNo]);
-  useEffect(() => { setSlotValidation(null); }, [newTargetBay, newTargetRow, newTargetTier, newContainerType]);
-
-  // Helper to normalize container type to match dropdown options
-  const normalizeDropdownType = (rawType) => {
-    let norm = (rawType || "").toUpperCase().trim();
-    if (norm.includes("20")) {
-      if (norm.includes("RF") || norm.includes("RH") || norm.includes("REEFER") || norm.includes("LẠNH")) {
-        return "20FT RF";
-      } else if (norm.includes("TANK") || norm.includes("TK") || norm.includes("BỒN")) {
-        return "20FT TANK";
-      } else if (norm.includes("OT")) {
-        return "20FT OT";
-      } else {
-        return "20FT ST";
-      }
-    } else if (norm.includes("45")) {
-      return "45FT HC";
-    } else {
-      if (norm.includes("RF") || norm.includes("RH") || norm.includes("REEFER") || norm.includes("LẠNH")) {
-        return "40FT RF";
-      } else if (norm.includes("DC") || norm.includes("GP") || norm.includes("ST")) {
-        return "40FT DC";
-      } else if (norm.includes("TANK") || norm.includes("TK") || norm.includes("BỒN")) {
-        return "40FT TANK";
-      } else {
-        return "40FT HC";
-      }
-    }
-  };
+  useEffect(() => {
+    slotValidationRequest.current++;
+    setSlotValidation(null);
+    setValidatingSlot(false);
+  }, [newTargetBlock, newTargetBay, newTargetRow, newTargetTier, newContainerType, newContainerNo]);
 
   // Handle Container selection in Create Modal
   const handleSelectPredefinedContainer = (c) => {
@@ -693,7 +683,11 @@ export default function YardMovementOperations() {
 
   // Auto-detect container info from availableContainers if user types / pastes container number
   useEffect(() => {
-    if (!newContainerNo || !availableContainers.length) return;
+    if (!newContainerNo) {
+      setNewContainerType("");
+      setNewFromLocation("");
+      return;
+    }
     const cleanNo = newContainerNo.trim().toUpperCase();
     const found = availableContainers.find(
       (c) => c.containerNo?.toUpperCase() === cleanNo
@@ -703,13 +697,78 @@ export default function YardMovementOperations() {
       setNewContainerType(matched);
       setNewFromLocation(found.location || "");
     } else {
+      setNewContainerType("");
       setNewFromLocation("");
     }
   }, [newContainerNo, availableContainers]);
 
 
+  const handleSelectTargetBlock = useCallback(async (block) => {
+    if (!newContainerNo || !newFromLocation || !newContainerType) return;
+    const code = block.blockCode || block.code;
+    autoDestinationKey.current = [newContainerNo, newContainerType, newFromLocation, code].join("|");
+    const request = ++destinationRequest.current;
+    const isCurrent = () => request === destinationRequest.current;
+    slotValidationRequest.current++;
+    setValidatingSlot(false);
+    setNewTargetBlock(code);
+    setDestinationSelected(false);
+    setSlotValidation(null);
+    setSelectingDestination(true);
+    try {
+      const [response, reservations] = await Promise.all([
+        apiClient.get('/yard/layout'),
+        yardReservationStore.getReservationsAsync(),
+      ]);
+      if (!isCurrent()) return;
+      const slots = response?.data?.slots || response?.slots || response?.data?.data?.slots;
+      if (!Array.isArray(slots)) throw new Error("Không tải được sơ đồ bãi.");
+      const pendingDestinations = tasks.filter(task => !["COMPLETED", "CANCELLED", "CANCELED"].includes(task.status))
+        .map(task => ({ ...parsePosition(task.to), containerLengthFt: /20/.test(task.containerType) ? 20 : 40 }));
+      const container = availableContainers.find(item => item.containerNo === newContainerNo);
+      const candidates = relocationCandidates(slots, {
+        blockCode: code, containerType: newContainerType, fromLocation: newFromLocation,
+        reservations: [...(reservations || []), ...pendingDestinations],
+        grossWeightKg: Number(container?.grossWeightKg || 0),
+      });
+      const result = await selectRelocationDestination(candidates, targetLocation => yardTaskService.validateTargetSlot({
+        targetLocation, containerNo: newContainerNo, containerType: newContainerType,
+      }), isCurrent);
+      if (!isCurrent()) return;
+      if (!result) {
+        setSlotValidation({ isValid: false, message: "Block không còn ô phù hợp." });
+        return;
+      }
+      setNewTargetBay(String(result.slot.bay).padStart(2, "0"));
+      setNewTargetRow(String(result.slot.row).padStart(2, "0"));
+      setNewTargetTier(String(Number(result.slot.tier)));
+      setDestinationSelected(true);
+    } catch (err) {
+      if (isCurrent()) setSlotValidation({ isValid: false, message: err?.response?.data?.message || err.message || "Không chọn được vị trí đích." });
+    } finally {
+      if (isCurrent()) setSelectingDestination(false);
+    }
+  }, [newContainerNo, newFromLocation, newContainerType, tasks, availableContainers]);
+
+  // Resolve a destination as soon as container details and the selected block are ready.
+  // The key also preserves a manual slot override through unrelated renders.
+  useEffect(() => {
+    if (!createModalOpen) {
+      autoDestinationKey.current = "";
+      return;
+    }
+    const container = availableContainers.find(item => item.containerNo?.toUpperCase() === newContainerNo.trim().toUpperCase());
+    if (!container || !newFromLocation || !newContainerType || !newTargetBlock
+      || container.location !== newFromLocation || normalizeDropdownType(container.type) !== newContainerType) return;
+    const key = [newContainerNo, newContainerType, newFromLocation, newTargetBlock].join("|");
+    if (autoDestinationKey.current === key) return;
+    void handleSelectTargetBlock({ blockCode: newTargetBlock });
+  }, [createModalOpen, newContainerNo, newContainerType, newFromLocation, newTargetBlock, availableContainers, handleSelectTargetBlock]);
+
   // Handle Live Slot Validation
   const handleValidateSlot = async () => {
+    if (!destinationSelected || !newContainerNo) return;
+    const request = ++slotValidationRequest.current;
     setValidatingSlot(true);
     try {
       const res = await yardTaskService.validateTargetSlot({
@@ -717,6 +776,7 @@ export default function YardMovementOperations() {
         containerNo: newContainerNo,
         containerType: newContainerType,
       });
+      if (request !== slotValidationRequest.current) return;
       setSlotValidation(res);
       if (res.isValid) {
         showToast(
@@ -727,10 +787,11 @@ export default function YardMovementOperations() {
         showToast(`⚠️ Vị trí đích không hợp lệ: ${res.message}`, "error");
       }
     } catch (err) {
+      if (request !== slotValidationRequest.current) return;
       setSlotValidation({ isValid: false, message: "Không kiểm tra được vị trí. Vui lòng thử lại.", warnings: [] });
       showToast(err?.response?.data?.message || "Không kiểm tra được vị trí đích.", "error");
     } finally {
-      setValidatingSlot(false);
+      if (request === slotValidationRequest.current) setValidatingSlot(false);
     }
   };
 
@@ -742,8 +803,8 @@ export default function YardMovementOperations() {
       return;
     }
     if (
-      newFromLocation.trim().toUpperCase() ===
-      computedDestLocation.trim().toUpperCase()
+      newFromLocation.trim().toUpperCase().replaceAll("-", ".") ===
+      computedDestLocation.trim().toUpperCase().replaceAll("-", ".")
     ) {
       showToast(
         "❌ Vị trí đích không được trùng với vị trí gốc hiện tại!",
@@ -774,7 +835,6 @@ export default function YardMovementOperations() {
         shiftingReason: newShiftingReason,
         priority: newPriority,
         equipmentId: newEquipmentId || undefined,
-        operatorName: newOperatorName,
         notes: newNotes,
       };
 
@@ -934,7 +994,7 @@ export default function YardMovementOperations() {
   // Handle "XÁC NHẬN HOÀN THÀNH & HẠ BÃI" (Step 3 - Final)
   const handleConfirmComplete = async (task) => {
     const finalPos = confirmedPosInput.trim() || task.to;
-    const duration = Math.max(1, Math.round(elapsedSeconds / 60) || 5);
+    const duration = movementDurationMinutes(task.startTime);
 
     const updated = {
       ...task,
@@ -965,25 +1025,9 @@ export default function YardMovementOperations() {
       : null;
 
     if (nextStepTask) {
-      const nextActive = {
-        ...nextStepTask,
-        status: "IN PROGRESS",
-        flowStep: 1,
-        startTime: new Date().toISOString(),
-      };
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id === task.id) return updated;
-          if (t.id === nextStepTask.id) return nextActive;
-          return t;
-        }),
-      );
-      setActiveTask(nextActive);
-      setConfirmedPosInput(nextActive.to);
-      showToast(
-        `✅ HOÀN TẤT LỆNH ${task.id}! Tự động kích hoạt bước tiếp theo trong chuỗi gỡ xung đột: Cẩu ${nextActive.containerId} ➔ ${nextActive.to}.`,
-        "success",
-      );
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
+      setActiveTask(null);
+      await runTaskAction(nextStepTask, handleStartTask);
       return;
     }
 
@@ -998,26 +1042,20 @@ export default function YardMovementOperations() {
   };
 
   // Bulk Start Tasks
-  const handleBulkStartTasks = () => {
-    if (selectedTaskIds.length === 0) return;
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (selectedTaskIds.includes(t.id) && t.status !== "COMPLETED") {
-          return {
-            ...t,
-            status: "IN PROGRESS",
-            flowStep: 1,
-            startTime: new Date().toISOString(),
-          };
-        }
-        return t;
-      }),
-    );
-    showToast(
-      `⚡ ĐÃ BẮT ĐẦU CẨU ĐỒNG THỜI ${selectedTaskIds.length} LỆNH ĐƯỢC CHỌN!`,
-      "success",
-    );
-    setSelectedTaskIds([]);
+  const handleBulkStartTasks = async () => {
+    const selected = tasks.filter(t => selectedTaskIds.includes(t.id)
+      && ["ASSIGNED", "READY", "PENDING"].includes(t.status) && t.taskId);
+    if (!selected.length) return;
+    const results = await Promise.allSettled(selected.map(task => runTaskAction(task, async () => {
+      const saved = await yardTaskService.startLift(task.taskId, { notes: "Bắt đầu chuyển bãi" });
+      const updated = { ...task, status: "IN PROGRESS", flowStep: 1, startTime: saved?.startTime || new Date().toISOString() };
+      setTasks(prev => prev.map(t => t.id === task.id ? updated : t));
+      return task.id;
+    })));
+    const started = results.filter(r => r.status === "fulfilled" && r.value).map(r => r.value);
+    setSelectedTaskIds(prev => prev.filter(id => !started.includes(id)));
+    const failed = results.filter(r => r.status === "rejected").length;
+    showToast(`Đã bắt đầu ${started.length}/${selected.length} lệnh.${failed ? ` ${failed} lệnh lỗi, vui lòng thử lại.` : ""}`, failed ? "warning" : "success");
   };
 
   // 1-Click AI Auto-Optimize Conflict Resolution (BRP Solver - NXP-126)
@@ -1576,7 +1614,7 @@ export default function YardMovementOperations() {
             </div>
             <div className="flex items-center gap-2">
               <span className="font-sans tabular-nums text-sm font-semibold text-slate-700 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">
-                {formatTimer(elapsedSeconds)}
+                <MovementTimer startTime={activeTask.startTime} running={activeTask.flowStep === 1} />
               </span>
               <button
                 onClick={() => setIncidentTask(activeTask)}
@@ -1664,7 +1702,8 @@ export default function YardMovementOperations() {
                 <>
                   <p className="text-sm text-slate-600">Sẵn sàng cẩu container vào ô đích.</p>
                   <button
-                    onClick={() => handleStartTask(activeTask)}
+                    disabled={pendingActionIds.includes(activeTask.taskId || activeTask.id)}
+                    onClick={() => runTaskAction(activeTask, handleStartTask)}
                     className="w-full py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm rounded-xl cursor-pointer"
                   >
                     Bắt đầu cẩu
@@ -1690,7 +1729,8 @@ export default function YardMovementOperations() {
                     Container hạ tại <span className="font-sans tabular-nums font-bold text-slate-900">{activeTask.to}</span>.
                   </p>
                   <button
-                    onClick={() => handleConfirmComplete(activeTask)}
+                    disabled={pendingActionIds.includes(activeTask.taskId || activeTask.id)}
+                    onClick={() => runTaskAction(activeTask, handleConfirmComplete)}
                     className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl cursor-pointer"
                   >
                     Xác nhận hạ bãi
@@ -1821,6 +1861,7 @@ export default function YardMovementOperations() {
               </span>
               <div className="flex gap-2">
                 <button
+                  disabled={pendingActionIds.length > 0}
                   onClick={handleBulkStartTasks}
                   className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-black rounded-xl cursor-pointer shadow-sm"
                 >
@@ -1911,7 +1952,8 @@ export default function YardMovementOperations() {
                           <div className="flex justify-end items-center gap-1.5">
                             {canStart && (
                               <button
-                                onClick={() => handleStartTask(task)}
+                                disabled={pendingActionIds.includes(task.taskId || task.id)}
+                                onClick={() => runTaskAction(task, handleStartTask)}
                                 className="px-3.5 py-1.5 bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs rounded-lg cursor-pointer"
                               >
                                 Bắt đầu
@@ -2898,14 +2940,17 @@ export default function YardMovementOperations() {
                           : "bg-orange-100 text-orange-700 border border-orange-200"
                       }`}
                     >
-                      {newContainerType.includes("20") ? "20 ft" : "40 ft"}
+                      {newContainerType ? `${newContainerType.match(/20|40|45/)?.[0] || ""} ft` : "—"}
                     </span>
                   </label>
                   <Select
                     value={newContainerType}
-                    onChange={(e) => setNewContainerType(e.target.value)}
+                    disabled
+                    aria-label="Loại container"
+                    title="Tự động lấy theo container đã chọn"
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:border-orange-400 text-slate-900 font-bold focus:outline-none"
                   >
+                    <option value="">Chọn container để xem loại</option>
                     <option value="20FT ST">20FT Standard (ST) - Hàng Khô</option>
                     <option value="20FT RF">20FT Reefer (RF) - Hàng Lạnh</option>
                     <option value="20FT TANK">20FT Tank (Bồn Hóa Chất)</option>
@@ -2941,7 +2986,7 @@ export default function YardMovementOperations() {
                     type="text"
                     value={newFromLocation}
                     readOnly
-                    placeholder="VD: A01.03.02.2"
+                    placeholder="Tự động theo container đã chọn"
                     required
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:border-orange-400 font-sans tabular-nums font-bold text-sm focus:outline-none focus:border-slate-900"
                   />
@@ -2957,17 +3002,14 @@ export default function YardMovementOperations() {
                       Vị trí đích
                     </span>
                     <div className="text-base font-bold text-slate-900 font-sans tabular-nums mt-0.5">
-                      Block {newTargetBlock} · Bay {newTargetBay} · Hàng {newTargetRow} · Tầng {newTargetTier}
-                      <span className="ml-2 text-xs text-emerald-800 font-bold">
-                        {destinationSelected ? computedDestLocation : "Chưa chọn ô đích"}
-                      </span>
+                      {selectingDestination ? "Đang chọn vị trí…" : destinationSelected ? computedDestLocation : "Chưa chỉ định"}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleValidateSlot}
-                      disabled={validatingSlot}
+                      disabled={validatingSlot || selectingDestination || !destinationSelected || !newContainerNo}
                       className="px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1 shadow-2xs"
                     >
                       <span className="material-symbols-outlined text-sm">rule</span>
@@ -3012,6 +3054,8 @@ export default function YardMovementOperations() {
                           key={zone.code}
                           type="button"
                           onClick={() => {
+                            if (zone.code === selectedZone) return;
+                            autoDestinationKey.current = "";
                             setSelectedZone(zone.code);
                             const firstInZone = combinedBlocks.find(
                               (b) =>
@@ -3072,7 +3116,8 @@ export default function YardMovementOperations() {
                     ) : (
                       currentZoneBlocks.map((block) => {
                         const code = block.blockCode || block.code;
-                        const isChosenBlock = newTargetBlock === code;
+                        const isTargetBlock = newTargetBlock === code;
+                        const isChosenBlock = isTargetBlock && destinationSelected;
 
                         return (
                           <div
@@ -3099,10 +3144,8 @@ export default function YardMovementOperations() {
 
                             <button
                               type="button"
-                              onClick={() => {
-                                setNewTargetBlock(code); setDestinationSelected(false);
-                                setPickerBlock(block);
-                              }}
+                              disabled={!newContainerNo || !newFromLocation || !newContainerType || loadingContainers}
+                              onClick={() => handleSelectTargetBlock(block)}
                               className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer ${
                                 isChosenBlock
                                   ? "bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -3113,9 +3156,17 @@ export default function YardMovementOperations() {
                                 grid_view
                               </span>
                               <span>
-                                {isChosenBlock ? "Đổi bay / ô" : "Chọn bay / ô"}
+                                {isTargetBlock && selectingDestination ? "Đang chọn…" : isChosenBlock ? "Chọn lại" : "Chọn block"}
                               </span>
                             </button>
+                            {isTargetBlock && !selectingDestination && newFromLocation && (
+                              <button type="button" onClick={() => {
+                                destinationRequest.current++;
+                                setPickerBlock(block);
+                              }} className="py-1 text-xs font-semibold text-slate-600 hover:text-orange-600">
+                                Đổi vị trí
+                              </button>
+                            )}
                           </div>
                         );
                       })
@@ -3167,13 +3218,14 @@ export default function YardMovementOperations() {
                 </div>
                 <div>
                   <label className="block text-slate-600 text-xs font-semibold mb-1.5">
-                    Cần thủ
+                    Người vận hành (tài khoản tạo lệnh)
                   </label>
                   <input
                     type="text"
-                    value={newOperatorName}
-                    onChange={(e) => setNewOperatorName(e.target.value)}
-                    placeholder="Tên người vận hành"
+                    value={creatorName}
+                    readOnly
+                    aria-label="Người vận hành tạo lệnh"
+                    placeholder="Chưa xác định tài khoản"
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:border-orange-400 font-bold focus:outline-none"
                   />
                 </div>
@@ -3217,7 +3269,7 @@ export default function YardMovementOperations() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingTask || !destinationSelected || !newFromLocation || loadingContainers}
+                  disabled={isSubmittingTask || selectingDestination || !destinationSelected || !newFromLocation || loadingContainers}
                   className="flex-1 h-12 bg-orange-500 hover:bg-orange-600 active:scale-98 text-white font-bold rounded-xl cursor-pointer shadow-md flex items-center justify-center gap-2"
                 >
                   <span className="material-symbols-outlined text-base">
@@ -3244,10 +3296,13 @@ export default function YardMovementOperations() {
           selectionOnly
           skipAutoSync
           onConfirm={(slotInfo) => {
+            destinationRequest.current++;
+            setSlotValidation(null);
             const bayStr = String(slotInfo.bay || "02").padStart(2, "0");
             const rowStr = String(slotInfo.row || "01").padStart(2, "0");
             const tierNum = Number(slotInfo.tier) || 1;
             const blockCode = slotInfo.blockCode || pickerBlock.blockCode;
+            autoDestinationKey.current = [newContainerNo, newContainerType, newFromLocation, blockCode].join("|");
             setNewTargetBlock(blockCode);
             setNewTargetBay(bayStr);
             setNewTargetRow(rowStr);
