@@ -79,6 +79,36 @@ function OutcomeDetail({ outcomeId, onClose }) {
   </DetailDialog>
 }
 
+const TABS = [
+  { key: 'mine', label: 'Cần tôi xử lý', test: (item, role) => needsMyAction(item, role) },
+  { key: 'all', label: 'Tất cả', test: () => true },
+  { key: 'carrier', label: 'Chờ chủ hàng', test: item => ['AWAIT_CARRIER', 'OVERDUE'].includes(rolloverStage(item)) },
+  { key: 'line', label: 'Chờ hãng tàu', test: item => rolloverStage(item) === 'AWAIT_LINE' },
+  { key: 'done', label: 'Đã duyệt', test: item => ['AWAIT_FEE', 'DONE', 'AWAIT_SCHEDULE', 'PICKUP_OVERDUE', 'PICKUP_SCHEDULED', 'PICKED_UP'].includes(rolloverStage(item)) },
+  { key: 'not-arrived', label: 'Chưa vào cảng', test: item => item.outcome === 'CANCELLED_NO_ARRIVAL' },
+]
+
+function actionLabel(item, role) {
+  if (!needsMyAction(item, role)) return 'Xem chi tiết'
+  const stage = rolloverStage(item)
+  if (stage === 'AWAIT_LINE') return 'Xác nhận'
+  if (stage === 'AWAIT_FEE') return 'Thanh toán phí'
+  if (stage === 'AWAIT_SCHEDULE' || stage === 'PICKUP_OVERDUE') return 'Đặt lịch lấy cont'
+  return 'Chọn hướng xử lý'
+}
+
+function NextStep({ item }) {
+  const r = item.rollover, stage = rolloverStage(item)
+  const open = r && ['PENDING_LINE', 'APPROVED'].includes(r.status)
+  return <div className="tvo-next-step">
+    <span className={`tvo-pill ${STAGES[stage].tone}`}>{STAGES[stage].label}</span>
+    {open && <small>{DECISION[r.decision]}{r.toVoyage ? ` → ${r.toVoyage.voyageNumber}` : ''}{r.status === 'APPROVED' && r.decidedBy?.name ? ` · ${r.decidedBy.name}` : ''}</small>}
+    {(stage === 'AWAIT_CARRIER' || stage === 'OVERDUE') && <small>Hạn {time(item.decisionDeadline)}</small>}
+    {stage === 'AWAIT_FEE' && <small>{unpaidStorage(r).toLocaleString('vi-VN')} đ chưa thanh toán</small>}
+    {['AWAIT_SCHEDULE', 'PICKUP_OVERDUE', 'PICKUP_SCHEDULED'].includes(stage) && r?.takeBack && <small>{r.takeBack.booking ? `${r.takeBack.booking.code} · ${r.takeBack.booking.plate} · ` : ''}Hạn lấy {time(r.takeBack.deadline)}</small>}
+  </div>
+}
+
 export default function DepartureOutcomes() {
   const { id } = useParams()
   const navigate = useNavigate()
